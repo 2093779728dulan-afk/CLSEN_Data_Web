@@ -136,7 +136,7 @@ it("keeps snapshot-covered corrections and ledger returns visible without receip
   expect(within(table).getByText("冲销更正")).toBeVisible();
   expect(within(table).getByText("-1")).toBeVisible();
   expect(within(table).getByText("客户实物退回")).toBeVisible();
-  expect(within(table).getByText("快照已覆盖 · 2026-11-14")).toBeVisible();
+  expect(within(table).getByText("较新结存记录 · 2026-11-14")).toBeVisible();
   expect(screen.queryByRole("button",{name:"匹配本批接收来源"})).not.toBeInTheDocument();
   await userEvent.click(screen.getByText("逐行核对与更正"));
   expect(screen.getByRole("checkbox",{name:"选择原表第2行"})).toBeDisabled();

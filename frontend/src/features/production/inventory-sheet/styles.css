@@ -150,6 +150,9 @@
 @media (prefers-reduced-motion: reduce) { .inventory-overview-sheet *, .inventory-overview-sheet *::before, .inventory-overview-sheet *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 .inventory-overview-sheet { min-width: 0; }
+.inventory-overview-sheet .stock-data-status { margin: 4px 0 8px; font-size: 16px; color: var(--color-text-muted); }
+.inventory-overview-sheet .stock-data-status.is-fullscreen { position: fixed; top: 8px; left: 12px; max-width: calc(100vw - 72px); z-index: calc(var(--z-fixed-action) + 1); margin: 0; background: var(--color-surface); }
+.inventory-overview-sheet:has(.stock-data-status.is-fullscreen) .sheet.is-fullscreen > section { padding-top: 40px; box-sizing: border-box; }
 .inventory-overview-sheet .source-review { padding: 8px; margin: 8px 0; border: 1px solid var(--color-border); border-radius: 6px; background: white; min-width: 0; }
 .inventory-overview-sheet .source-review > summary { cursor: pointer; font-weight: 600; }
 .inventory-overview-sheet .source-review p { margin: 6px 0; overflow-wrap: anywhere; }

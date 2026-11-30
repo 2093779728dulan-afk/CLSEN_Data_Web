@@ -66,6 +66,49 @@ def test_opening_reads_only_shipped_units_and_preserves_report_date(basis: Any) 
     )
 
 
+def test_partial_receipt_and_signed_correction_settle_only_the_original_source(
+    basis: Any,
+) -> None:
+    source = load_transit_opening(*basis)
+    source["settlements"] = [
+        {
+            "event_id": "1",
+            "source_id": source["digest"],
+            "source_row": "2",
+            "sku_id": "10",
+            "units": "8",
+            "business_date": "2026-11-17",
+        },
+        {
+            "event_id": "2",
+            "source_id": source["digest"],
+            "source_row": "2",
+            "sku_id": "10",
+            "units": "-1",
+            "business_date": "2026-11-20",
+        },
+    ]
+    assert opening_records(source, date(2026, 11, 16))[0]["remaining_units"] == "11"
+    assert opening_records(source, date(2026, 11, 18))[0]["received_units"] == "8"
+    records = opening_records(source, date(2026, 11, 21))
+    assert records[0]["units"] == "11" and records[0]["received_units"] == "7"
+    assert records[0]["remaining_units"] == "4"
+    assert (
+        records[1]["received_units"] is None and records[1]["remaining_units"] == "140"
+    )
+    summary = merge_transit_view(
+        {"items": [], "totals": {"in_transit_units": "0"}},
+        source,
+        "transport-summary",
+        {},
+        date(2026, 11, 21),
+    )
+    assert summary["totals"]["in_transit_units"] == "144"
+    source["settlements"].append(source["settlements"][0])
+    with pytest.raises(ApiError):
+        opening_records(source, date(2026, 11, 21))
+
+
 def test_opening_does_not_move_into_earlier_dates_and_remains_after_cutoff(
     basis: Any,
 ) -> None:

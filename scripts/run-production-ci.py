@@ -399,7 +399,7 @@ def run(output: Path, *, offline: bool) -> dict[str, object]:
         for source in [
             "backend-java/Dockerfile",
             "ops/production-entrypoint.sh",
-            "backend-java/target/dataweb-production-1.1.0-SNAPSHOT.jar",
+            "backend-java/target/dataweb-production-1.2.0.jar",
         ]:
             target = context / source
             target.parent.mkdir(parents=True, exist_ok=True)

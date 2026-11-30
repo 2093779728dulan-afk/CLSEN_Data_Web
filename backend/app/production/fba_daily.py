@@ -4,7 +4,7 @@
 import hashlib
 import json
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,9 @@ def report_projection(
     scope: dict[str, Any],
     identities: list[dict[str, Any]],
     actions: list[dict[str, Any]],
+    *,
+    snapshot_cutoffs: dict[str, str] | None = None,
+    as_of: date | None = None,
 ) -> dict[str, Any]:
     """Published sales deduct stock; accepted physical returns restore stock."""
     by_code = {
@@ -28,13 +31,60 @@ def report_projection(
     }
     sales: dict[tuple[str, str], int] = defaultdict(int)
     sales_versions: dict[tuple[str, str], set[str]] = defaultdict(set)
+    sales_sources: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     returns: dict[str, dict[str, Any]] = {}
     conflicting_returns: set[str] = set()
     issues = []
+    covered_issues = []
     report_ids = set()
     report_types: dict[str, set[str]] = defaultdict(set)
     report_dates = set()
+    cutoffs = snapshot_cutoffs or {}
+
+    def covered(sku: str, quality: str, day: str) -> bool:
+        cutoff = cutoffs.get(f"{sku}:{quality}")
+        return cutoff is not None and day <= cutoff
+
+    def add_return_issue(
+        row: dict[str, Any], sku: str, identity: dict[str, Any], issue: dict[str, Any]
+    ) -> None:
+        # A later verified balance settles current stock, not missing source
+        # fields. Preserve the source gap without asking to book it again.
+        cutoff = cutoffs.get(f"{sku}:QUALIFIED")
+        stamp = row["return_date"]
+        if isinstance(stamp, str):
+            stamp = datetime.fromisoformat(stamp)
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=UTC)
+        day = stamp.astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
+        if (
+            cutoff
+            and day <= cutoff
+            and str(row["report_date"]) <= cutoff
+            and (as_of is None or cutoff <= as_of.isoformat())
+            and str(row["detailed_disposition"]).strip().upper() == "SELLABLE"
+            and int(row["quantity"]) > 0
+            and row["asin"] == identity["asin"]
+            and (not row["fnsku"] or row["fnsku"] == identity["fnsku"])
+        ):
+            covered_issues.append(
+                {
+                    **issue,
+                    "original_code": issue["code"],
+                    "original_message": issue["message"],
+                    "message": "已赔付，未补入库"
+                    if str(row["status"]).strip().casefold() == "reimbursed"
+                    else "缺少LPN，原始资料保留",
+                    "code": "snapshot_covered_source",
+                    "snapshot_on": cutoff,
+                }
+            )
+        else:
+            issues.append(issue)
+
     for row in reports:
+        if as_of is not None and str(row["report_date"]) > as_of.isoformat():
+            continue
         report_ids.add(str(row["version_id"]))
         report_types[row["report_type"]].add(str(row["version_id"]))
         report_dates.add(str(row["report_date"]))
@@ -83,15 +133,26 @@ def report_projection(
                 continue
             sales[str(row["report_date"]), sku] += amount
             sales_versions[str(row["report_date"]), sku].add(str(row["version_id"]))
+            sales_sources[str(row["report_date"]), sku].append(
+                {
+                    "report_date": str(row["report_date"]),
+                    "version_id": str(row["version_id"]),
+                    "source_row": row["source_row"],
+                }
+            )
             continue
+
         if str(row["status"]).strip().casefold() != "unit returned to inventory":
-            issues.append(
+            add_return_issue(
+                row,
+                sku,
+                identity,
                 issue_context
                 | {
                     "code": "return_status",
                     "message": "实物退回状态待核",
                     "label": f"{location} {code} 实物退回状态待核",
-                }
+                },
             )
             continue
         has_manual_return = any(
@@ -117,13 +178,16 @@ def report_projection(
             )
             continue
         if not row["license_plate_number"] or int(row["quantity"]) < 1:
-            issues.append(
+            add_return_issue(
+                row,
+                sku,
+                identity,
                 issue_context
                 | {
                     "code": "return_identity",
                     "message": "缺少有效退回数量或LPN",
                     "label": f"{location} {code} 缺少有效退回数量或LPN",
-                }
+                },
             )
             continue
         if row["asin"] != identity["asin"] or (
@@ -144,6 +208,8 @@ def report_projection(
         if stamp.tzinfo is None:
             stamp = stamp.replace(tzinfo=UTC)
         local = stamp.astimezone(ZoneInfo("America/Los_Angeles"))
+        if as_of is not None and local.date() > as_of:
+            continue
         if local.date().isoformat() <= str(scope["cutoff_on"]):
             continue
         event = hashlib.sha256(
@@ -251,6 +317,10 @@ def report_projection(
     sync_issues = []
     labels = {str(item["sku_id"]): item["seller_sku"] for item in by_code.values()}
     for key in sorted(sales.keys() | automatic.keys()):
+        if covered(key[1], "QUALIFIED", key[0]) or (
+            as_of is not None and key[0] > as_of.isoformat()
+        ):
+            continue
         if key not in sales and issues:
             continue
         expected = max(0, sales.get(key, 0) - manual[key])
@@ -292,11 +362,22 @@ def report_projection(
             item = (
                 expected_return if expected_return is not None else posted_returns[key]
             )
+            day = (
+                datetime.fromisoformat(item["occurred_at"])
+                .astimezone(ZoneInfo("America/Los_Angeles"))
+                .date()
+                .isoformat()
+            )
+            if covered(str(item["sku_id"]), str(item["quality"]), day) or (
+                as_of is not None and day > as_of.isoformat()
+            ):
+                continue
             sync_issues.append(
                 {
                     "code": "return_pending",
                     "message": "退货库存待更新",
                     "sku_id": str(item["sku_id"]),
+                    "report_date": day,
                     "seller_sku": labels.get(str(item["sku_id"]), str(item["sku_id"])),
                     "label": (
                         f"{labels.get(str(item['sku_id']), str(item['sku_id']))}"
@@ -307,15 +388,116 @@ def report_projection(
     return {
         "sales_units": str(sum(sales.values())),
         "sales": sales_updates,
+        "sales_sources": {
+            f"{day}:{sku}": rows for (day, sku), rows in sales_sources.items()
+        },
         "sync_issues": sync_issues,
         "returns": list(returns.values()),
         "issues": issues,
+        "covered_issues": covered_issues,
         "report_version_ids": sorted(report_ids),
         "report_count": len(report_ids),
         "business_report_count": len(report_types["business_report"]),
         "return_report_count": len(report_types["return_report"]),
         "latest_report_on": max(report_dates) if report_dates else None,
         "return_units": str(sum(int(item["units"]) for item in returns.values())),
+    }
+
+
+def prepare_stock_sync(
+    projection: dict[str, Any], state: dict[str, Any], scope: dict[str, Any]
+) -> dict[str, Any]:
+    """Keep insufficient SKU groups pending without changing their prior facts."""
+    cutoffs = state.get("snapshot_cutoffs", {}).get(str(scope["id"]), {})
+    available = {
+        str(item["sku_id"]): int(item["sellable"])
+        for item in state["identities"]
+        if str(item["scope_id"]) == str(scope["id"])
+    }
+    current_available = dict(available)
+    manual: dict[tuple[str, str], int] = defaultdict(int)
+    automatic: dict[tuple[str, str], int] = defaultdict(int)
+    posted_returns: dict[str, dict[str, Any]] = {}
+    for action in state["actions"]:
+        if str(action["scope_id"]) != str(scope["id"]) or action["status"] != "POSTED":
+            continue
+        payload = action["payload"]
+        if action["kind"] == "RETURN" and payload.get("report_return_key"):
+            posted_returns[payload["report_return_key"]] = payload["lines"][0]
+        if action["kind"] != "FULFILLMENT":
+            continue
+        day = (
+            datetime.fromisoformat(action["occurred_at"])
+            .astimezone(ZoneInfo("America/Los_Angeles"))
+            .date()
+            .isoformat()
+        )
+        target = automatic if payload.get("report_sales_key") else manual
+        for line in payload["lines"]:
+            target[day, str(line["sku_id"])] += int(line["units"])
+    for item in projection["returns"]:
+        sku = str(item["sku_id"])
+        day = (
+            datetime.fromisoformat(item["occurred_at"])
+            .astimezone(ZoneInfo("America/Los_Angeles"))
+            .date()
+            .isoformat()
+        )
+        if item["quality"] != "QUALIFIED" or day <= cutoffs.get(f"{sku}:QUALIFIED", ""):
+            continue
+        previous = posted_returns.get(item["source_event_ref"], {})
+        available[sku] += int(item["units"]) - (
+            int(previous.get("units", 0))
+            if previous.get("quality") == "QUALIFIED"
+            else 0
+        )
+    required: dict[str, int] = defaultdict(int)
+    for sale in projection["sales"]:
+        day, sku = sale["business_date"], str(sale["sku_id"])
+        if day > cutoffs.get(f"{sku}:QUALIFIED", ""):
+            required[sku] += (
+                max(0, int(sale["report_units"]) - manual[day, sku])
+                - automatic[day, sku]
+            )
+    blocked = {sku for sku, units in required.items() if units > available[sku]}
+    labels = {
+        str(item["sku_id"]): item.get("seller_sku", str(item["sku_id"]))
+        for item in state["identities"]
+        if str(item["scope_id"]) == str(scope["id"])
+    }
+    return {
+        **projection,
+        "sales": [
+            sale for sale in projection["sales"] if str(sale["sku_id"]) not in blocked
+        ],
+        "issues": projection["issues"]
+        + [
+            {
+                "code": "sales_stock_shortage",
+                "sku_id": sku,
+                "seller_sku": labels[sku],
+                "message": "库存不足，销售未扣减",
+                "pending_units": str(required[sku]),
+                "available_units": str(current_available[sku]),
+                "shortage_units": str(required[sku] - available[sku]),
+                "reports": [
+                    report
+                    for sale in projection["sales"]
+                    if str(sale["sku_id"]) == sku
+                    and sale["business_date"] > cutoffs.get(f"{sku}:QUALIFIED", "")
+                    and max(
+                        0,
+                        int(sale["report_units"]) - manual[sale["business_date"], sku],
+                    )
+                    != automatic[sale["business_date"], sku]
+                    for report in projection.get("sales_sources", {}).get(
+                        f"{sale['business_date']}:{sku}", []
+                    )
+                ],
+                "label": f"{labels[sku]}：库存不足，销售入账待核",
+            }
+            for sku in sorted(blocked)
+        ],
     }
 
 

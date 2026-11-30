@@ -8,7 +8,8 @@ export type SourceReview = { backup_at: string; reports_through: string; stock_d
   packings: { filename: string; batch_date: string; boxes: number; packed_units: string; received_units: string | null; reference_id: string | null; differences: string[] }[]; issues: string[] };
 export type SheetSku = { production_statuses?: { order_id: string; order_number: string; status: string }[]; sku_id: string; style_id: string; style_code: string; sku: string; standard_color: string; standard_size: string; values: Record<string, Quantity>; alert: { level: string; configurable: boolean }; };
 export type SheetResponse = { version: string; today: string; as_of: string; reporting_timezone: string; rows: SheetSku[]; totals: Record<string, Quantity>; cumulative_from: string | null; source_review?: SourceReview | null;
-  resolved_scope: { fba: { id: string }; domestic: { warehouse_id: string; owner_id: string } };
+  stock_status?: { reports_through: string | null; pending_count: number; missing_after: boolean; label: string };
+  resolved_scope: { fba: { id: string; warehouse_id?: string; owner_id?: string }; domestic: { warehouse_id: string; owner_id: string } };
   settings: { revision: string; style_ids: string[]; sku_alert_settings: Record<string, StockSettings>; can_manage: boolean; can_manage_styles?: boolean }; display_styles: DisplayStyle[]; issues: { label: string }[]; };
 export type ScopeOptions = { today: string; default_as_of?: string; reporting_timezone: string; domestic: { warehouse_id: string; owner_id: string; warehouse_name: string; owner_name: string; type: string }[]; fba: { id: string; warehouse_name: string; store_evidence: string }[] };
 export const MIN_DATE = '1900-01-01';

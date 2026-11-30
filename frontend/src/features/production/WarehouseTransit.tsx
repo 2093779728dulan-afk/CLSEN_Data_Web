@@ -21,7 +21,7 @@ const qty=(value:string|null)=>value===null?"待核":units(value);
 function transitCsv(data:TransitPage){
   const head=["用途：当前页汇总查看，不可直接作为业务明细导入","货权","方向","来源仓","目的仓","SKU ID","商品规格","已发件数","累计实收件数","未收件数","运输状态","实际发出原文","发出时区","预计到达原文","预计到达时区","实际到达原文","到达时区","仓库实收日","运输耗时小时","读取时点UTC"];
   const body=data.items.flatMap(item=>item.sources.map(source=>[item.business_number||item.system_number,item.owner_id,data.direction==="incoming"?"待运入":"已运出",item.source_name||"未登记",item.destination_name||"未登记",source.sku_id,source.sku_label,source.actual_units,qty(source.received_units),qty(source.unreceived_units),transitStages[item.stage],item.departed?.occurred_local||"未填写",item.departed?.timezone||"",item.transport.record?.arrival_local||"未填写",item.transport.record?.arrival_timezone||"",item.arrived?.occurred_local||"未填写",item.arrived?.timezone||"",item.receipt_dates.join(" / ")||"未登记",item.duration_hours??"未知",data.as_of]));
-  for(const row of data.opening_balances??[]) body.push([`平台在途期初 ${row.snapshot_on}`,data.owner_id,"待运入","","",row.sku_id,row.sku_label,"","",row.units,"平台已发","","","","","","","","",data.as_of]);
+  for(const row of data.opening_balances??[]) body.push([`平台在途期初 ${row.snapshot_on}（原期初${row.units}件）`,data.owner_id,"待运入","","",row.sku_id,row.sku_label,"",row.received_units??"待核",row.remaining_units??row.units,"期初待核销","","","","","","","","",data.as_of]);
   const cell=(input:string|undefined)=>{const value=input??"";return `"${(/^[=+@\t\r-]/.test(value)?"'":"")+value.replaceAll('"','""')}"`;};
   return "\ufeff"+[head,...body].map(row=>row.map(cell).join(",")).join("\r\n");
 }

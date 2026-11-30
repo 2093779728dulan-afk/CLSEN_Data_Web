@@ -55,7 +55,7 @@ function aggregateRows(id: string, label: string, rows: GridRow[]): GridRow {
     values[key] = unknown ? null : sum;
     const partial = entries.find(value => value.partial);
     states[key] = { value: unknown ? null : sum.toString(), state: partial?.state ?? 'ready', partial: Boolean(partial),
-      reason: [...new Set(entries.map(value => value.reason).filter(Boolean))].join('；') };
+      reason: [...new Set(entries.flatMap(value => value.reason.split('；')).filter(Boolean))].join('；') };
     const evidence = entries.flatMap(value => value.evidence ? [value.evidence] : []);
     if (evidence.length && new Set(evidence.map(value => value.label)).size === 1) {
       states[key].evidence = { label: evidence[0]!.label, units: evidence.reduce((total, value) => total + BigInt(value.units), 0n).toString() };
@@ -329,7 +329,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     const background: { element: HTMLElement; inert: boolean }[] = [];
     for (let element: HTMLElement | null = sheet.current; element?.parentElement; element = element.parentElement) {
       for (const sibling of element.parentElement.children) {
-        if (sibling instanceof HTMLElement && sibling !== element) {
+        if (sibling instanceof HTMLElement && sibling !== element && !sibling.matches('.stock-data-status')) {
           background.push({ element: sibling, inert: sibling.inert }); sibling.inert = true;
         }
       }
@@ -797,6 +797,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
       </div>
     </div>
     {leave.prompt}
+    {data?.stock_status && <p className={`stock-data-status${fullscreen ? ' is-fullscreen' : ''}`} role="status">{data.stock_status.label}{data.stock_status.pending_count > 0 && data.resolved_scope.fba.warehouse_id && <LinkButton variant="quiet" to={`/production/warehouses/${data.resolved_scope.fba.warehouse_id}?owner=${data.resolved_scope.fba.owner_id}&tab=stock&fba_view=updates`}>核对</LinkButton>}</p>}
     {stylePicker && data && <StyleDisplayPicker styles={data.display_styles} selected={data.settings.style_ids} busy={saving || updating} unknown={saveUnknown} save={ids => saveSettings(ids)} close={() => setStylePicker(false)} onDirtyChange={setSettingsDirty} />}
     {sourceOpen && data && <section className="source-review" aria-label="数据来源与口径">
       <div className="detail-header"><h3>数据来源与口径</h3><Button variant="quiet" icon={<X size={16} />} aria-label="关闭数据来源" onClick={() => setSourceOpen(false)} /></div>
@@ -829,7 +830,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
               </button>
               : group.defaultKeys
               ? <button className="group-toggle" aria-label={group.key === 'inventory' ? '库存明细' : group.key === 'production' ? '未完成订单明细' : `${PERIOD_LABELS[group.key as keyof typeof PERIOD_LABELS]}数据`} aria-expanded={expandedGroups.includes(group.key)} onClick={() => toggleGroup(group.key)}>
-                {group.label} · {expandedGroups.includes(group.key) ? "收起" : "查看"}
+                {group.label}
               </button>
               : <span className="group-label">{group.label}</span>}
           </th>{group.key === 'inventory' && <>
@@ -867,7 +868,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
                   data-zero={column.headerLabel && row.values[column.key] === 0n || undefined} className={index === 0 ? 'group-start' : ''}>{cellValue(row, column)}</td>)}
                 {group.key === 'inventory' && <th className="identity-cell" scope="row">{isStyle ? <button className="style-button" aria-label={`${styleOpen ? '收起' : '展开'}款号${style.code}`} aria-expanded={styleOpen}
                 onClick={() => afterSettings(() => { setExpandedStyles(current => styleOpen ? current.filter(id => id !== style.id) : [...current, style.id]); setDetail(undefined); })}>
-                {style.code} · {styleOpen ? "收起" : "查看"}
+                {style.code}
               </button> : <span className="sku-label">{row.sku}{row.items[0]?.production_statuses?.length ? <span className="production-label" title={row.items[0].production_statuses.map(item => `${item.order_number}：${item.status}`).join("；")}>{[...new Set(row.items[0].production_statuses.map(item => item.status))].join(" / ")}</span> : null}</span>}</th>}
               </Fragment>)}
             </tr>

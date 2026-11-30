@@ -397,6 +397,9 @@ def parse_review_payload(raw: bytes, batch: dict[str, Any]) -> dict[str, Any]:
             if decision[0] != list(columns) or len(decision) != len(batch["rows"]) + 1:
                 raise ValueError("decisions")
             result = []
+            previous_decisions = {
+                str(d["source_row"]): d for d in batch.get("decisions", [])
+            }
             for r, original in zip(decision[1:], batch["rows"], strict=True):
                 if r[0] != str(original["source_row"]) or len(r) != len(columns):
                     raise ValueError("row")
@@ -424,6 +427,37 @@ def parse_review_payload(raw: bytes, batch: dict[str, Any]) -> dict[str, Any]:
                         result[-1]["quantity"] = r[8]
                     result[-1]["receipt_links"] = links
                     result[-1]["adjustment_reason"] = r[10]
+                previous = previous_decisions.get(r[0], {})
+                if previous.get("historical_receipt"):
+                    # A workbook edits decisions, never grants historical authority.
+                    # Retain the server's proof for this same original batch/row.
+                    result[-1]["historical_receipt"] = True
+                    if "historical_source" in previous:
+                        result[-1]["historical_source"] = previous["historical_source"]
+
+                    defaults: dict[str, Any] = dict.fromkeys(
+                        (
+                            "source_row",
+                            "decision",
+                            "event_key",
+                            "correction_of",
+                            "reason",
+                            "existing_event_id",
+                            "adjustment_reason",
+                        ),
+                        "",
+                    )
+                    defaults.update(
+                        allocations=[],
+                        receipt_links=[],
+                        independent_occurrence=False,
+                        quantity=original["quantity"],
+                    )
+                    if all(
+                        result[-1].get(field, default) == previous.get(field, default)
+                        for field, default in defaults.items()
+                    ):
+                        result[-1] = dict(previous)
             # Keep the workbook revision in the command. The transaction checks
             # it after receipt lookup, so an identical retry can replay safely.
             return {"expected_revision": info["修订"], "decisions": result}

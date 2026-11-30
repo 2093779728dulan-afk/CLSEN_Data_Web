@@ -90,9 +90,25 @@ def read(
     resource: str,
     query: list[tuple[str, str]] | None = None,
 ) -> Any:
-    return production_request(
+    result = production_request(
         request.app.state.settings, context, "GET", "inventory/" + resource, query=query
     )
+    if (
+        resource.startswith("fba-batches/")
+        and isinstance(result, dict)
+        and any(
+            row.get("historical_source_candidate") for row in result.get("rows", [])
+        )
+    ):
+        from app.production.fba_historical import annotate_batch
+
+        result = annotate_batch(
+            result,
+            request.app.state.settings,
+            context,
+            str(request.app.state.database_engine.url.database),
+        )
+    return result
 
 
 def send(
@@ -131,6 +147,54 @@ def send(
             read(request, context, f"fba-batches/{int(payload.get('batch_id', 0))}"),
         )
         payload["scope_id"] = batch["scope_id"]
+    if command in {"batch-save", "batch-confirm"}:
+        decisions = (
+            payload.get("decisions", [])
+            if command == "batch-save"
+            else batch["decisions"]
+        )
+        if any(d.get("historical_receipt") for d in decisions):
+            source_batch = (
+                batch
+                if command == "batch-confirm"
+                else cast(
+                    dict[str, Any],
+                    read(
+                        request,
+                        context,
+                        f"fba-batches/{int(payload.get('batch_id', 0))}",
+                    ),
+                )
+            )
+            scope = cast(
+                dict[str, Any],
+                read(request, context, f"fba-scopes/{int(source_batch['scope_id'])}"),
+            )
+            if scope.get("simulated") not in (True, "true", "1", 1):
+                from app.production.fba_transit_opening import load_transit_opening
+
+                settings = request.app.state.settings
+                catalog = catalog_for_report_scope(
+                    engine,
+                    context,
+                    production_skus(settings, context, engine),
+                    int(scope["report_source_scope_id"]),
+                )
+                opening = load_transit_opening(
+                    settings, context, engine, catalog, scope
+                )
+                if opening is None:
+                    raise ApiError(
+                        409,
+                        "fba_historical_source_conflict",
+                        "没有已核实的真实期初在途原件，请保留待核。",
+                    )
+                payload["_verified_historical_source"] = opening["digest"]
+                from app.production.fba_historical import verified_exclusions
+
+                payload["_verified_projection_snapshots"] = verified_exclusions(
+                    source_batch, decisions, settings, context, str(engine.url.database)
+                )
     if (
         command
         in {
@@ -152,7 +216,16 @@ def send(
         )
         if setup:
             payload["_auto_setup"] = setup
-    return _stock_command("fba-" + command, request, context, engine, payload, key)
+    result = _stock_command("fba-" + command, request, context, engine, payload, key)
+    if isinstance(result, dict) and any(
+        row.get("historical_source_candidate") for row in result.get("rows", [])
+    ):
+        from app.production.fba_historical import annotate_batch
+
+        result = annotate_batch(
+            result, request.app.state.settings, context, str(engine.url.database)
+        )
+    return result
 
 
 def receipt_product_setup(
@@ -323,8 +396,23 @@ def state(
                     scope,
                     result["identities"],
                     result["actions"],
+                    snapshot_cutoffs=result.get("snapshot_cutoffs", {}).get(
+                        str(scope["id"]), {}
+                    ),
                 )
-                projection["issues"].extend(projection.pop("sync_issues"))
+                from app.production.fba_daily import prepare_stock_sync
+
+                projection = prepare_stock_sync(projection, result, scope)
+                blocked = {
+                    item["sku_id"]
+                    for item in projection["issues"]
+                    if item["code"] == "sales_stock_shortage"
+                }
+                projection["issues"].extend(
+                    issue
+                    for issue in projection.pop("sync_issues")
+                    if issue.get("sku_id") not in blocked
+                )
                 result["daily"][str(scope["id"])] = projection
     return result
 
@@ -376,7 +464,13 @@ def _sync_daily_locked(
             scope,
             current["identities"],
             current["actions"],
+            snapshot_cutoffs=current.get("snapshot_cutoffs", {}).get(
+                str(scope["id"]), {}
+            ),
         )
+    from app.production.fba_daily import prepare_stock_sync
+
+    projection = prepare_stock_sync(projection, current, scope)
     sync_key = (
         child_stock_key(key, "daily:" + ",".join(projection["report_version_ids"]))
         if derive_key

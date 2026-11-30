@@ -1,6 +1,7 @@
+from datetime import date
 from typing import Any
 
-from app.production.fba_daily import report_projection
+from app.production.fba_daily import prepare_stock_sync, report_projection
 from app.production.fba_receipts import prepare_receipt_decisions
 
 SCOPE: dict[str, Any] = {"id": "1", "cutoff_on": "2026-10-01"}
@@ -246,3 +247,144 @@ def test_daily_issue_metadata_preserves_original_location_for_grouped_review() -
     assert result["issues"][1]["sku_id"] is None
     assert result["issues"][1]["code"] == "unmatched_product"
     assert not result["returns"]
+
+
+def test_snapshot_coverage_and_future_reports_remain_separate() -> None:
+    sale = {
+        "version_id": 3,
+        "report_date": "2026-11-05",
+        "source_row": 2,
+        "report_type": "business_report",
+        "sku": "TEST-SKU",
+        "units_ordered": 2,
+    }
+    result = report_projection(
+        [returned(), sale, {**sale, "report_date": "2026-11-07"}],
+        SCOPE,
+        IDENTITIES,
+        [],
+        snapshot_cutoffs={"2:QUALIFIED": "2026-11-05"},
+        as_of=date(2026, 11, 6),
+    )
+    assert not result["sync_issues"]
+    assert result["latest_report_on"] == "2026-11-05"
+    assert result["sales_units"] == "2"
+    damaged = report_projection(
+        [returned(detailed_disposition="DEFECTIVE")],
+        SCOPE,
+        IDENTITIES,
+        [],
+        snapshot_cutoffs={"2:QUALIFIED": "2026-11-05"},
+    )
+    assert damaged["sync_issues"][0]["code"] == "return_pending"
+
+
+def test_sync_keeps_only_shortage_sku_pending_and_preserves_previous_facts() -> None:
+    sales = [
+        {"sku_id": sku, "report_units": "2", "business_date": "2026-11-07"}
+        for sku in ("2", "3")
+    ]
+    projection = {"sales": sales, "returns": [], "issues": []}
+    state = {
+        "identities": [
+            {"scope_id": "1", "sku_id": sku, "sellable": value}
+            for sku, value in (("2", "0"), ("3", "4"))
+        ],
+        "actions": [],
+        "snapshot_cutoffs": {"1": {"2:QUALIFIED": "2026-11-05"}},
+    }
+    prepared = prepare_stock_sync(projection, state, SCOPE)
+    assert [s["sku_id"] for s in prepared["sales"]] == ["3"]
+    assert prepared["issues"][0]["sku_id"] == "2"
+    assert projection["sales"] == sales
+    state["actions"] = [
+        {
+            "scope_id": "1",
+            "status": "POSTED",
+            "kind": "FULFILLMENT",
+            "occurred_at": "2026-11-07T23:59:59-08:00",
+            "payload": {
+                "report_sales_key": "report-sales:2026-11-07:2",
+                "lines": [{"sku_id": "2", "units": "2"}],
+            },
+        }
+    ]
+    assert not prepare_stock_sync(projection, state, SCOPE)["issues"]
+
+
+def test_sync_budget_credits_only_uncovered_returns() -> None:
+    projection = project([returned()])
+    projection["sales"] = [
+        {"sku_id": "2", "report_units": "1", "business_date": "2026-11-07"}
+    ]
+    state = {
+        "identities": [{"scope_id": "1", "sku_id": "2", "sellable": "0"}],
+        "actions": [],
+    }
+    assert not prepare_stock_sync(projection, state, SCOPE)["issues"]
+    state["snapshot_cutoffs"] = {"1": {"2:QUALIFIED": "2026-11-05"}}
+    assert (
+        prepare_stock_sync(projection, state, SCOPE)["issues"][0]["code"]
+        == "sales_stock_shortage"
+    )
+
+
+def test_covered_source_gaps_are_preserved_without_requesting_duplicate_stock() -> None:
+    rows = [
+        returned(license_plate_number="", detailed_disposition="SELLABLE"),
+        returned(status="Reimbursed", detailed_disposition="SELLABLE"),
+    ]
+    result = report_projection(
+        rows, SCOPE, IDENTITIES, [], snapshot_cutoffs={"2:QUALIFIED": "2026-11-05"}
+    )
+    assert not result["issues"]
+    assert not result["returns"]
+    assert len(result["covered_issues"]) == 2
+    assert result["covered_issues"][0]["original_code"] == "return_identity"
+    assert result["covered_issues"][0]["snapshot_on"] == "2026-11-05"
+    assert result["covered_issues"][0]["source_row"] == 2
+    # A future count, different quality or mismatched platform identity cannot
+    # settle a source gap for this historical query or a different inventory.
+    for changes in [
+        dict(as_of=date(2026, 11, 4)),
+        dict(snapshot_cutoffs={"2:DEFECTIVE": "2026-11-05"}),
+    ]:
+        args = {"snapshot_cutoffs": {"2:QUALIFIED": "2026-11-05"}, **changes}
+        assert report_projection(rows, SCOPE, IDENTITIES, [], **args)["issues"]
+    assert report_projection(
+        [
+            returned(
+                asin="OTHER", license_plate_number="", detailed_disposition="SELLABLE"
+            )
+        ],
+        SCOPE,
+        IDENTITIES,
+        [],
+        snapshot_cutoffs={"2:QUALIFIED": "2026-11-05"},
+    )["issues"]
+
+
+def test_pending_sales_explain_quantity_gap_and_keep_report_locations() -> None:
+    sale = {
+        "version_id": 4,
+        "report_date": "2026-11-07",
+        "source_row": 8,
+        "report_type": "business_report",
+        "sku": "TEST-SKU",
+        "units_ordered": 4,
+    }
+    state = {"identities": [{**IDENTITIES[0], "sellable": "3"}], "actions": []}
+    result = prepare_stock_sync(project([sale]), state, SCOPE)
+    issue = result["issues"][0]
+    assert (
+        issue["pending_units"],
+        issue["available_units"],
+        issue["shortage_units"],
+    ) == ("4", "3", "1")
+    assert issue["reports"] == [
+        {"report_date": "2026-11-07", "version_id": "4", "source_row": 8}
+    ]
+    assert issue["message"] == "库存不足，销售未扣减"  # noqa: RUF001
+    # Once a verified count covers that date, retry must not charge it again.
+    state["snapshot_cutoffs"] = {"1": {"2:QUALIFIED": "2026-11-07"}}
+    assert not prepare_stock_sync(project([sale]), state, SCOPE)["issues"]

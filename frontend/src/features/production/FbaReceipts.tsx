@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, FormField, Input, LinkButton, StatusMessage } from "../../design-system";
 import { FbaFileUpload } from "./FbaFileUpload";
+import { FbaHistoricalReview } from "./FbaHistoricalReview";
 import { FbaUnifiedReceipt } from "./FbaUnifiedReceipt";
 import { ReceiptQuantityPreview } from "./ReceiptQuantityPreview";
 import { useCommand, useLoad } from "./useProductionApi";
@@ -101,9 +102,10 @@ function FbaBatchReview({batch,canWrite,saved,onGuardChange,onUploadGuardChange,
   const initial=batch.rows.map(row=>batch.decisions.find(d=>String(d.source_row)===String(row.source_row))||{source_row:String(row.source_row),decision:"PENDING" as const});
   const [decisions,setDecisions]=useState<FbaDecision[]>(initial);const resolved=new Set(batch.resolved.map(r=>Number(r.source_row)));
   const [selected,setSelected]=useState(batch.rows.filter(r=>!r.posting_block&&!resolved.has(r.source_row)).map(r=>String(r.source_row)));const [prefix,setPrefix]=useState(batch.decisions.find(d=>d.event_key)?.event_key?.replace(/-行\d+$/,"")||"");const [reason,setReason]=useState(batch.decisions.find(d=>d.reason)?.reason||"");
+  const [historicalGuard,setHistoricalGuard]=useState<OverviewGuard>({dirty:false,busy:false,unknown:false});
   const command=useCommand<FbaBatch>(saved);const disabled=!canWrite||command.busy||command.unknown||!["DRAFT","PARTIAL"].includes(batch.status);const dirty=JSON.stringify(initial)!==JSON.stringify(decisions);
   const touched=dirty||reason!==(batch.decisions.find(d=>d.reason)?.reason||"")||prefix!==(batch.decisions.find(d=>d.event_key)?.event_key?.replace(/-行\d+$/,"")||"");
-  useEffect(()=>{onGuardChange?.({dirty:touched,busy:command.busy,unknown:command.unknown});},[touched,command.busy,command.unknown,onGuardChange]);
+  useEffect(()=>{onGuardChange?.({dirty:touched||historicalGuard.dirty,busy:command.busy||historicalGuard.busy,unknown:command.unknown||historicalGuard.unknown});},[touched,command.busy,command.unknown,historicalGuard,onGuardChange]);
   useEffect(()=>()=>onGuardChange?.({dirty:false,busy:false,unknown:false}),[onGuardChange]);
   function receiptQuantity(row:FbaBatch["rows"][number]) {
     const decision=batch.decisions.find(value=>String(value.source_row)===String(row.source_row));
@@ -114,7 +116,7 @@ function FbaBatchReview({batch,canWrite,saved,onGuardChange,onUploadGuardChange,
     const linked=resolution?.linked_units ?? (decision?.receipt_links||[]).reduce((sum,link)=>sum+BigInt(link.units),0n).toString();
     return (BigInt(quantity)-BigInt(linked)).toString();
   }
-  const ready=batch.rows.filter(row=>!row.posting_block&&!resolved.has(row.source_row)&&/^[1-9][0-9]*$/.test(row.quantity)&&!row.existing_candidates.length&&!row.same_file_candidates.length&&!batch.issues.some(issue=>issue.row===row.source_row)&&batch.decisions.some(d=>String(d.source_row)===String(row.source_row)&&d.decision==="NEW"&&!d.correction_of&&!!d.allocations?.length&&!!d.reason));
+  const ready=batch.rows.filter(row=>!row.posting_block&&!resolved.has(row.source_row)&&/^-?[1-9][0-9]*$/.test(row.quantity)&&!row.existing_candidates.length&&!row.same_file_candidates.length&&!batch.issues.some(issue=>issue.row===row.source_row)&&batch.decisions.some(d=>String(d.source_row)===String(row.source_row)&&d.decision==="NEW"&&(d.historical_receipt?(BigInt(row.quantity)>0n||!!d.correction_of):(!d.correction_of&&!!d.allocations?.length&&BigInt(row.quantity)>0n))&&!!d.reason));
   const readyUnits=ready.reduce((sum,row)=>sum+BigInt(receiptQuantity(row)),0n).toString();
   const planned = new Map<string, { sku: string; units: bigint; available: bigint }>();
   for (const row of ready) {
@@ -156,7 +158,8 @@ function FbaBatchReview({batch,canWrite,saved,onGuardChange,onUploadGuardChange,
     if(exceptionReview.current){exceptionReview.current.open=true;exceptionReview.current.scrollIntoView({block:"start"});exceptionReview.current.focus();}
   }
   return <section className={`${styles.panel} ${styles.receiptReview}`} aria-label="FBA接收审核"><header className={styles.receiptToolbar}><h3>{batch.filename}</h3><span className={styles.receiptState}>{fbaBatchStates[batch.status]||"待核"}</span></header>{command.feedback}
-    {batch.rows.some(row => row.ledger_kind) && <div className={styles.scroll}><table className={styles.table} aria-label="分类账核对"><thead><tr><th>日期</th><th>商品规格</th><th>类型</th><th>数量</th><th>处理</th></tr></thead><tbody>{batch.rows.map(row => <tr key={row.source_row}><td>{row.business_date}</td><th scope="row">{row.raw.MSKU}</th><td>{{RECEIPT:"货件接收",CORRECTION:"冲销更正",CUSTOMER_RETURN:"客户实物退回",ADJUSTMENT:"其他库存调整",UNKNOWN:"待核"}[row.ledger_kind || "UNKNOWN"]}</td><td>{row.quantity}</td><td>{row.posting_block === "SNAPSHOT_COVERED" ? `快照已覆盖 · ${row.snapshot_on}` : row.posting_block ? "待核" : resolved.has(row.source_row) ? "已处理" : row.ledger_kind === "CORRECTION" ? "关联原事件" : "待确认"}</td></tr>)}</tbody></table></div>}
+    {!disabled&&<FbaHistoricalReview batch={batch} disabled={touched} saved={saved} onGuardChange={setHistoricalGuard}/>}
+    {batch.rows.some(row => row.ledger_kind) && <div className={styles.scroll}><table className={styles.table} aria-label="分类账核对"><thead><tr><th>日期</th><th>商品规格</th><th>类型</th><th>数量</th><th>处理</th></tr></thead><tbody>{batch.rows.map(row => <tr key={row.source_row}><td>{row.business_date}</td><th scope="row">{row.raw.MSKU}</th><td>{{RECEIPT:"货件接收",CORRECTION:"冲销更正",CUSTOMER_RETURN:"客户实物退回",ADJUSTMENT:"其他库存调整",UNKNOWN:"待核"}[row.ledger_kind || "UNKNOWN"]}</td><td>{row.quantity}</td><td>{row.posting_block === "BOOK_PROJECTION_REVIEW" ? "账面推算未含本次接收 · 待核对" : row.posting_block === "SNAPSHOT_COVERED" ? `较新结存记录 · ${row.snapshot_on}` : row.posting_block ? "待核" : resolved.has(row.source_row) ? "已处理" : row.ledger_kind === "CORRECTION" ? "关联原事件" : "待确认"}</td></tr>)}</tbody></table></div>}
     {batch.issues.filter(issue => issue.code !== "fba_event_type_invalid").map((issue,index)=><StatusMessage key={index} kind="danger" title={`原表第${issue.row}行 · ${issue.column}`}>{issue.message} 原值：{issue.raw||"（空白）"}。代码：{issue.code}</StatusMessage>)}
     {!!overages.length&&<StatusMessage kind="warning" title={overages.every(value => value.available <= 0n) ? "本批已收齐，当前报告可能重复" : "接收数量超出待收"}>请核对下表标红的数量，再决定更换文件或处理异常。<div className={styles.actions}><Button variant="secondary" onClick={openReceiptHistory}>查看已入库记录</Button>{canWrite&&<Button variant="quiet" disabled={command.busy||command.unknown||touched} onClick={onReplaceFile}>更换文件</Button>}</div></StatusMessage>}
     {[...groups].map(([key, group]) => {
@@ -165,7 +168,7 @@ function FbaBatchReview({batch,canWrite,saved,onGuardChange,onUploadGuardChange,
       const remaining = shipped > received ? shipped - received : 0n;
       return <section key={key} className={styles.receiptGroup}>
         {group.shipment && <ShipmentDateNotice shipmentId={group.shipment} receivedOn={group.rows.filter(row => selected.includes(String(row.source_row))).map(row => row.business_date)} canWrite={canWrite} />}
-        <header className={styles.receiptGroupHeading}><strong>{group.reference || "货件待核"} · {group.style}</strong><span>{group.bindings.length ? `出货 #${group.shipment} · 已发${shipped}件 · 累计接收${received}件 · 本批待收${remaining}件` : "出货来源待核"}</span></header>
+        <header className={styles.receiptGroupHeading}><strong>{group.reference || "货件待核"} · {group.style}</strong><span>{group.bindings.length ? `出货 #${group.shipment} · 已发${shipped}件 · 累计接收${received}件 · 本批待收${remaining}件` : group.rows.some(row=>batch.decisions.some(d=>String(d.source_row)===String(row.source_row)&&d.historical_receipt))?"含真实期初在途核对":"出货来源待核"}</span></header>
         <div className={styles.scroll}><table className={`${styles.table} ${styles.receiptReviewTable}`} aria-label={`${shipmentIds.size > 1 ? `出货 #${group.shipment} ` : ""}${group.style} 本批接收核对`}>
           <thead><tr><th>商品规格</th><th title="本批已入库数量，确认后更新">已入库</th><th>本次接收</th><th>核对结果</th></tr></thead>
           <tbody>{[...new Set(group.rows.map(row => row.identity?.sku_id || row.raw.MSKU))].map(sku => {
@@ -188,7 +191,7 @@ function FbaBatchReview({batch,canWrite,saved,onGuardChange,onUploadGuardChange,
             const status = unknown ? "来源分配待核" : over > 0n ? `超出${over}件` : pending ? `${pending}行待核` : items.every(row => resolved.has(row.source_row)) ? "已处理" : "可确认";
             return <tr key={sku} className={over > 0n ? styles.overageRow : undefined}>
               <th scope="row">{items[0]!.raw.MSKU}</th>
-              <td><ReceiptQuantityPreview before={bindings.length ? before.toString() : undefined} added={!over && !unknown ? amount : 0n} label={items[0]!.raw.MSKU || sku!} /></td>
+              <td><ReceiptQuantityPreview before={bindings.length ? before.toString() : items.some(row=>batch.decisions.some(d=>String(d.source_row)===String(row.source_row)&&d.historical_receipt))?items[0]!.historical_source_candidate?.received_units:undefined} added={!over && !unknown ? amount : 0n} label={items[0]!.raw.MSKU || sku!} /></td>
               <td>{unknown ? "待核" : amount.toString()}</td><td>{status}</td>
             </tr>;
           })}</tbody>
@@ -197,7 +200,7 @@ function FbaBatchReview({batch,canWrite,saved,onGuardChange,onUploadGuardChange,
     })}
     {!disabled&&<div className={styles.receiptReviewActions}>
       {overages.length>0?<><span>数量核对完成后可入库</span><Button variant="secondary" onClick={openExceptionReview}>处理异常</Button></>:<>
-        {!!ready.length&&<><span>确认后更新库存</span><Button className={styles.receiptConfirm} variant="primary" disabled={touched||command.busy||command.unknown} onClick={()=>command.submit(`${api}/commands/batch-confirm`,{batch_id:batch.id,expected_revision:batch.revision,source_rows:ready.map(row=>String(row.source_row)),reason:"用户整批核对接收原表，确认本次实际入库"})}>确认本次入库 {readyUnits} 件</Button></>}
+        {!!ready.length&&<><span>确认后更新库存</span><Button className={styles.receiptConfirm} variant="primary" disabled={touched||command.busy||command.unknown} onClick={()=>command.submit(`${api}/commands/batch-confirm`,{batch_id:batch.id,expected_revision:batch.revision,source_rows:ready.map(row=>String(row.source_row)),reason:"用户整批核对接收原表，确认本次实际入库"})}>{ready.some(row=>BigInt(row.quantity)<0n)?"确认本次更正":"确认本次入库"} {readyUnits} 件</Button></>}
         {!ready.length&&batch.rows.some(row=>!row.posting_block&&!resolved.has(row.source_row))&&<Button disabled={touched||command.busy||command.unknown} onClick={()=>command.submit(`${api}/batches/${batch.id}/prepare`,{})}>匹配本批接收来源</Button>}
       </>}
     </div>}

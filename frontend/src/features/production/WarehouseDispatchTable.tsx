@@ -20,18 +20,18 @@ function AvailabilityRead({identity,path,changed}:{identity:string;path:string;c
  return null;
 }
 
-export function WarehouseDispatchTable({sources,options,warehouse,owner,warehouseName,destination,date,plans,fieldErrors,locked,refresh,change,add,remove,validationChanged}:{
+export function WarehouseDispatchTable({sources,options,warehouse,owner,warehouseName,destination,date,plans,fieldErrors,locked,refresh,refreshStock,change,add,remove,validationChanged}:{
  sources:Source[];options:{value:string;label:string}[];warehouse:string;owner:string;warehouseName:string;destination:string;date:string;plans:Plan[];fieldErrors:Record<string,string>;locked:boolean;refresh:number;
- change:(index:number,patch:Partial<Source>)=>void;add:()=>void;remove:(index:number)=>void;validationChanged:(state:DispatchTableValidation)=>void;
+ refreshStock:()=>void;change:(index:number,patch:Partial<Source>)=>void;add:()=>void;remove:(index:number)=>void;validationChanged:(state:DispatchTableValidation)=>void;
 }) {
- const [facts,setFacts]=useState<Record<string,Fact>>({});const [revision,setRevision]=useState(0);const [expanded,setExpanded]=useState<number>();
+ const [facts,setFacts]=useState<Record<string,Fact>>({});const [expanded,setExpanded]=useState<number>();
  const {generation,registerSensitivePurge}=useAuthzGeneration();
  useEffect(()=>registerSensitivePurge(()=>setFacts({})),[registerSensitivePurge]);
  const changed=useCallback((identity:string,fact:Fact)=>setFacts(current=>({...current,[identity]:fact})),[]);
  const reads=useMemo(()=>[...new Set(sources.map(s=>s.sku_id).filter(Boolean))].map(sku=>{
   const ids=[...new Set(sources.filter(s=>s.sku_id===sku).flatMap(s=>s.allocations.map(a=>a.order_line_id)).filter(Boolean))].sort().join(",");
-  return {sku,identity:`${generation}:${refresh}:${revision}:${warehouse}:${owner}:${sku}:${ids}`,path:`/api/production/inventory/availability?${new URLSearchParams({warehouse_id:warehouse,owner_id:owner,sku_id:sku,order_line_ids:ids})}`};
- }),[sources,warehouse,owner,generation,refresh,revision]);
+  return {sku,identity:`${generation}:${refresh}:${warehouse}:${owner}:${sku}:${ids}`,path:`/api/production/inventory/availability?${new URLSearchParams({warehouse_id:warehouse,owner_id:owner,sku_id:sku,order_line_ids:ids})}`};
+ }),[sources,warehouse,owner,generation,refresh]);
  const validation=useMemo<DispatchTableValidation>(()=>{
   for(const read of reads){
    const fact=facts[read.identity];
@@ -53,7 +53,7 @@ export function WarehouseDispatchTable({sources,options,warehouse,owner,warehous
  }
  return <section className={styles.workspace} aria-label="编辑本批出货商品">
   {reads.map(read=><AvailabilityRead key={read.identity} {...read} changed={changed}/>)}
-  <header className={styles.context}><strong>{warehouseName||"来源仓待选"} → {destination||"目的地待填"}</strong><span>{date}</span><Button variant="quiet" disabled={locked||!reads.length} onClick={()=>setRevision(value=>value+1)}>刷新可发量</Button></header>
+  <header className={styles.context}><strong>{warehouseName||"来源仓待选"} → {destination||"目的地待填"}</strong><span>{date}</span><Button variant="quiet" disabled={locked||!warehouse||!owner} onClick={refreshStock}>刷新可发量</Button></header>
   <div className={styles.scroll} tabIndex={0} aria-label="出货商品表格滚动区"><table ref={table} className={styles.table} aria-label="本批商品出货表"><colgroup><col className={styles.productColumn}/><col className={styles.availableColumn}/><col className={styles.quantityColumn}/><col className={styles.actionColumn}/></colgroup><thead><tr><th>商品规格</th><th>当前可发</th><th>本次出货</th><th><span className={styles.srOnly}>操作</span></th></tr></thead><tbody>
    {sources.map((source,index)=>{
     const read=reads.find(item=>item.sku===source.sku_id);const fact=read?facts[read.identity]:undefined;

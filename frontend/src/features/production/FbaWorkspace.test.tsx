@@ -150,7 +150,7 @@ it("explains restoring sellability and keeps entered rows when searching",async(
 });
 it("retains untracked balances and unknown platform observation for viewers",async()=>{
  mount(<FbaWorkspace record={record} owner="1" canWrite={false} refresh={0} reload={()=>undefined}/>,false);
- await screen.findByRole("button",{name:/^1112 · (?:查看|收起)$/});expect(screen.getByRole("table",{name:"FBA在库库存"})).toBeVisible();const primary=screen.getByRole("table",{name:"FBA在库库存"});expect(within(primary).getAllByRole("columnheader").map(cell=>cell.textContent)).toEqual(["款号","颜色","尺码待核","合计"]);expect(within(primary).getByRole("button",{name:"查看SIM-M库存变动"})).toHaveTextContent("5");expect(within(primary).getByRole("button",{name:"查看SIM-S库存变动"})).toHaveTextContent("16");expect(within(primary).getByRole("cell",{name:"SIM-M"})).toBeVisible();expect(screen.getByLabelText("FBA账面库存汇总")).toHaveTextContent("21");expect(screen.getByRole("table",{name:"FBA库存对账",hidden:true})).not.toBeVisible();
+ await screen.findByRole("button",{name:/^1112$/});expect(screen.getByRole("table",{name:"FBA在库库存"})).toBeVisible();const primary=screen.getByRole("table",{name:"FBA在库库存"});expect(within(primary).getAllByRole("columnheader").map(cell=>cell.textContent)).toEqual(["款号","颜色","尺码待核","合计"]);expect(within(primary).getByRole("button",{name:"查看SIM-M库存变动"})).toHaveTextContent("5");expect(within(primary).getByRole("button",{name:"查看SIM-S库存变动"})).toHaveTextContent("16");expect(within(primary).getByRole("cell",{name:"SIM-M"})).toBeVisible();expect(screen.getByLabelText("FBA账面库存汇总")).toHaveTextContent("21");expect(screen.getByRole("table",{name:"FBA库存对账",hidden:true})).not.toBeVisible();
  await userEvent.click(screen.getByText("库存记录与对账"));await userEvent.click(screen.getByText("查看详细对账"));
  const table=screen.getByRole("table",{name:"FBA库存对账"});expect(within(table).getByText("SIM-M")).toBeVisible();expect(within(table).getByText(/未跟踪 · 保留余额/)).not.toBeVisible();expect(within(table).getAllByText("未知，未填零")).toHaveLength(2);expect(screen.getByText(/不能宣称与Amazon实时余额相符/)).not.toBeVisible();
  await openView("销售与退货");expect(screen.queryByRole("button",{name:"确认销售出库"})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
@@ -159,7 +159,7 @@ it.each(["unknown","missing","zero"] as const)("keeps %s on-hand distinct from a
  const original=api.read.getMockImplementation()!;
  api.read.mockImplementation((path,options)=>path.includes("fba/state")?Promise.resolve({...state,inventory_view:{"7":{...state.inventory_view!["7"]!,on_hand:mode==="zero"?"16":null,groups:state.inventory_view!["7"]!.groups.map(g=>({...g,on_hand:mode==="zero"?"16":null,items:g.items.map(i=>i.sku_id==="12"?{...i,on_hand:mode==="zero"?"0":null}:i)}))}},stock:{items:mode==="missing"?state.stock.items.slice(0,1):state.stock.items.map(item=>item.sku_id==="12"?{...item,on_hand_units:mode==="zero"?"0":null}:item)}}):original(path,options));
  mount(<FbaWorkspace record={record} owner="1" canWrite={false} refresh={0} reload={()=>undefined}/>,false);
- await screen.findByRole("button",{name:/^1112 · (?:查看|收起)$/});const table=screen.getByRole("table",{name:"FBA在库库存"});if(mode==="zero") expect(within(table).queryByRole("button",{name:"查看SIM-M库存变动"})).not.toBeInTheDocument(); else expect(within(table).getByRole("button",{name:"查看SIM-M库存变动"})).toHaveTextContent("待核");expect(within(table).getByRole("row",{name:new RegExp(`本仓合计.*${mode==="zero"?"16":"待核"}`)})).toBeVisible();expect(screen.getByLabelText("FBA账面库存汇总")).toHaveTextContent(mode==="zero"?"16":"待核");expect(api.write).not.toHaveBeenCalled();
+ await screen.findByRole("button",{name:/^1112$/});const table=screen.getByRole("table",{name:"FBA在库库存"});if(mode==="zero") expect(within(table).queryByRole("button",{name:"查看SIM-M库存变动"})).not.toBeInTheDocument(); else expect(within(table).getByRole("button",{name:"查看SIM-M库存变动"})).toHaveTextContent("待核");expect(within(table).getByRole("row",{name:new RegExp(`本仓合计.*${mode==="zero"?"16":"待核"}`)})).toBeVisible();expect(screen.getByLabelText("FBA账面库存汇总")).toHaveTextContent(mode==="zero"?"16":"待核");expect(api.write).not.toHaveBeenCalled();
 });
 it("lets a manager select a whole style without sending stock or opening quantities",async()=>{
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
@@ -256,7 +256,7 @@ it("requires explicit identity reaffirmation after a catalog update",async()=>{
 
 it("opens backend movement facts from stock and reuses the report import entry without writes",async()=>{
  mount(<FbaWorkspace record={record} owner="1" canWrite={false} refresh={0} reload={()=>undefined}/>,false);
- await screen.findByRole("button",{name:/^1112 · (?:查看|收起)$/});await userEvent.click(screen.getByRole("button",{name:"查看SIM-S库存变动"}));
+ await screen.findByRole("button",{name:/^1112$/});await userEvent.click(screen.getByRole("button",{name:"查看SIM-S库存变动"}));
  const detail=screen.getByRole("region",{name:"SIM-S库存变动"});
  expect(within(detail).getByText("销售出库")).not.toBeVisible();
  await userEvent.click(within(detail).getByText("变动记录"));
@@ -310,11 +310,11 @@ it("shows the style-color-size matrix expanded and retains collapse, search and 
     })) } : value;
   });
   mount(<FbaWorkspace record={record} owner="1" canWrite={false} refresh={0} reload={() => undefined} />, false);
-  await screen.findByRole("button", { name:/^1112 · (?:查看|收起)$/ });
+  await screen.findByRole("button", { name:/^1112$/ });
   const table = screen.getByRole("table", { name: "FBA在库库存" });
   expect(within(table).getAllByRole("columnheader").map(header => header.textContent)).toEqual(["款号", "颜色", "S", "M", "合计"]);
-  const black = within(table).getByRole("row", { name: /1112 · 收起 Black 16 .*16/ });
-  const brown = within(table).getByRole("row", { name: /1112(?: · 查看| · 收起)? Brown .*5 5/ });
+  const black = within(table).getByRole("row", { name: /1112 Black 16 .*16/ });
+  const brown = within(table).getByRole("row", { name: /1112 Brown .*5 5/ });
   expect(black).toBeVisible();
   expect(brown).toBeVisible();
   expect(within(table).getByRole("row", { name: "本仓合计 16 5 21" })).toBeVisible();
@@ -324,12 +324,12 @@ it("shows the style-color-size matrix expanded and retains collapse, search and 
   const detail = screen.getByRole("region", { name: "SIM-S库存变动" });
   expect(detail.closest("tr")?.previousElementSibling).toBe(black);
   expect(detail).toHaveTextContent("已出库3");
-  await userEvent.click(screen.getByRole("button", { name:/^1112 · (?:查看|收起)$/ }));
-  expect(screen.getByText("2种颜色 · 已收起")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name:/^1112$/ }));
+  expect(screen.getByText("2种颜色")).toBeVisible();
   expect(within(table).queryByRole("button", { name: "查看SIM-S库存变动" })).not.toBeInTheDocument();
-  expect(within(table).getByRole("row", { name: /1112 · 查看 2种颜色 · 已收起 16 5 21/ })).toBeVisible();
+  expect(within(table).getByRole("row", { name: /1112 2种颜色 16 5 21/ })).toBeVisible();
   await userEvent.type(screen.getByRole("searchbox", { name: "查找FBA款号或规格" }), "Brown");
-  expect(within(table).getByRole("row", { name: /1112(?: · 查看| · 收起)? Brown .*5 5/ })).toBeVisible();
+  expect(within(table).getByRole("row", { name: /1112 Brown .*5 5/ })).toBeVisible();
   expect(within(table).getByRole("row", { name: "筛选合计 5 5" })).toBeVisible();
   expect(screen.getByLabelText("FBA账面库存汇总")).toHaveTextContent("21");
   expect(within(table).queryByRole("button", { name: "查看SIM-S库存变动" })).not.toBeInTheDocument();
@@ -356,8 +356,8 @@ it.each([true,false])("shows compact published daily results with write access %
   expect(screen.queryByText("库存说明（模拟）")).not.toBeInTheDocument();
   await openView("库存更新");
   expect(screen.getByText(/最近报告 2026-11-04/)).toBeVisible();
-  expect(screen.queryByText("第2行实物退回状态待核")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByText("待处理 1 条 · 1 组", {selector:"summary"}));
+  expect(screen.getByText("第2行实物退回状态待核")).toBeVisible();
+  expect(screen.getByRole("heading", {name:"待处理 1 条 · 1 组"})).toBeVisible();
   expect(screen.getByRole("table", {name:"日报待处理项目"})).toBeVisible();
   expect(screen.getByRole("link", { name: "查看已发布日报" })).toHaveAttribute("href", "/ledger/published-details");
   expect(screen.queryByRole("button", { name: "重试库存更新" }) !== null).toBe(canWrite);
@@ -413,6 +413,33 @@ function mockClassification(value=classifiedState()) {
  const original=api.read.getMockImplementation()!;
  api.read.mockImplementation((path,options)=>path.includes("fba/state")?Promise.resolve(value):path.includes("fba/classifications")?Promise.resolve({items:value.classification_summary!["7"]!.items,total:2}):original(path,options));
 }
+it("keeps empty cause details compact and preserves history and product filters", async () => {
+ const value=classifiedState();
+ const original=api.read.getMockImplementation()!;
+ api.read.mockImplementation((path,options)=>path.includes("fba/state")?Promise.resolve(value):path.includes("fba/classifications")?Promise.resolve({items:[],total:0}):original(path,options));
+ mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
+ const toggle=await screen.findByRole("button",{name:"不可售分类"});
+ expect(toggle).toHaveAttribute("aria-expanded","false");
+ expect(screen.queryByRole("group",{name:"筛选不可售原因"})).not.toBeInTheDocument();
+ expect(api.read.mock.calls.some(([path])=>path.includes("fba/classifications"))).toBe(false);
+ await userEvent.click(toggle);
+ await userEvent.click(await screen.findByRole("button",{name:/承运商损坏\s*0/}));
+ expect(await screen.findByText("暂无承运商损坏记录")).toBeVisible();
+ expect(screen.queryByRole("table",{name:"不可售分类明细"})).not.toBeInTheDocument();
+ expect(screen.queryByRole("button",{name:"上一页"})).not.toBeInTheDocument();
+ await userEvent.click(screen.getByRole("button",{name:"处理记录"}));
+ expect(await screen.findByText("当前筛选下暂无处理记录")).toBeVisible();
+ await userEvent.selectOptions(screen.getByLabelText("筛选分类商品"),"11");
+ await waitFor(()=>expect(api.read).toHaveBeenCalledWith(expect.stringMatching(/classifications\?.*view=history.*reason_code=CARRIER_DAMAGED.*sku_id=11/),expect.anything()));
+ await userEvent.click(screen.getByRole("button",{name:/全部原因/}));
+ expect(screen.getByRole("button",{name:"处理记录"})).toHaveAttribute("aria-pressed","true");
+ expect(screen.getByLabelText("筛选分类商品")).toHaveValue("11");
+ await userEvent.click(toggle);
+ expect(toggle).toHaveAttribute("aria-expanded","false");
+ expect(screen.queryByRole("group",{name:"筛选不可售原因"})).not.toBeInTheDocument();
+ expect(screen.queryByLabelText("筛选分类商品")).not.toBeInTheDocument();
+ expect(api.write).not.toHaveBeenCalled();
+});
 it("retains row reason overrides and all entered quantities across searches and default changes",async()=>{
  mockClassification();mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await userEvent.click(await screen.findByRole("button",{name:"调整可售状态"}));const dialog=screen.getByRole("dialog");
@@ -437,6 +464,7 @@ it("restores selected causes and blocks over-allocation within a cause",async()=
 });
 it("shows current classifications, keeps viewer read only and submits metadata-only corrections",async()=>{
  mockClassification();mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
+ await userEvent.click(await screen.findByRole("button",{name:"不可售分类"}));
  await userEvent.click(await screen.findByRole("button",{name:/仓库损坏\s*3/}));
  const table=await screen.findByRole("table",{name:"不可售分类明细"});
  await userEvent.click(within(table).getAllByRole("button",{name:"更正分类"})[0]!);
@@ -454,6 +482,7 @@ it("requires a note for other causes and retains input on validation errors",asy
 });
 it("lets viewers read cause details without exposing correction or quality writes",async()=>{
  mockClassification();mount(<FbaWorkspace record={record} owner="1" canWrite={false} refresh={0} reload={()=>undefined}/>,false);
+ await userEvent.click(await screen.findByRole("button",{name:"不可售分类"}));
  await userEvent.click(await screen.findByRole("button",{name:/仓库损坏\s*3/}));await screen.findByRole("table",{name:"不可售分类明细"});
  expect(screen.queryByRole("button",{name:"更正分类"})).not.toBeInTheDocument();expect(screen.queryByRole("button",{name:"调整可售状态"})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
 });
@@ -477,13 +506,13 @@ it("hides zero stock rows without losing later nonzero or unknown stock updates"
  const view = { ...base, groups: [{...base.groups[0]!, items:[base.groups[0]!.items[0]!, {...base.groups[0]!.items[1]!,on_hand:"0",available:"0"}]}, {style_id:"9",on_hand:"0",items:[zero]}] };
  const tree = (quantity: string | null) => <MemoryRouter><FbaInventoryOverview scope={state.scopes[0]!} catalog={items} view={{...view,groups:[view.groups[0]!,{...view.groups[1]!,items:[{...zero,on_hand:quantity}]}]}}/></MemoryRouter>;
  const mounted=render(tree("0"));
- expect(screen.queryByRole('button',{name:/^9999 · (?:查看|收起)$/})).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:/^9999$/})).not.toBeInTheDocument();
  expect(within(screen.getByRole('table',{name:'FBA在库库存'})).queryByText('White')).not.toBeInTheDocument();
  expect(within(screen.getByRole('table',{name:'FBA在库库存'})).queryByText('0',{exact:true})).not.toBeInTheDocument();
- mounted.rerender(tree("5"));expect(screen.getByRole('button',{name:/^9999 · (?:查看|收起)$/})).toBeVisible();
+ mounted.rerender(tree("5"));expect(screen.getByRole('button',{name:/^9999$/})).toBeVisible();
  expect(screen.getByRole('button',{name:'查看ZERO-M库存变动'})).toHaveTextContent('5');
- mounted.rerender(tree("0"));expect(screen.queryByRole('button',{name:/^9999 · (?:查看|收起)$/})).not.toBeInTheDocument();
- mounted.rerender(tree(null));expect(screen.getByRole('button',{name:/^9999 · (?:查看|收起)$/})).toBeVisible();
+ mounted.rerender(tree("0"));expect(screen.queryByRole('button',{name:/^9999$/})).not.toBeInTheDocument();
+ mounted.rerender(tree(null));expect(screen.getByRole('button',{name:/^9999$/})).toBeVisible();
  expect(screen.getByRole('button',{name:'查看ZERO-M库存变动'})).toHaveTextContent('待核');
 });
 
@@ -547,23 +576,21 @@ it("distinguishes an existing zero size from an absent catalog size and keeps st
  expect(cells[3]).toHaveAttribute("title","未建档此尺码");
  expect(cells[3]).toHaveTextContent("");
  expect(screen.queryByRole("button",{name:"查看SIM-M库存变动"})).not.toBeInTheDocument();
- await userEvent.click(screen.getByRole("button",{name:/^1112 · (?:查看|收起)$/}));
+ await userEvent.click(screen.getByRole("button",{name:/^1112$/}));
  expect(screen.queryByTitle("未建档此尺码")).not.toBeInTheDocument();
  expect(screen.getByRole("row",{name:/本仓合计/}).querySelector('[title="未建档此尺码"]')).toBeNull();
 });
 
 
-it("groups daily issues, searches and pages without mounting every original record", async () => {
+it("shows daily issues directly, groups, searches and pages without disclosure controls", async () => {
   const issues=Array.from({length:45},(_,index)=>({code:"return_status",message:"实物退回状态待核",seller_sku:`SKU-${String(index%23).padStart(2,"0")}`,sku_id:String(index%23),label:`原始记录${index}`,source_row:index+2}));
   const original=api.read.getMockImplementation()!;
   api.read.mockImplementation((path,options)=>path.includes("fba/state")?Promise.resolve({...state,daily:{"7":{report_count:1,sales_units:"3",latest_report_on:"2026-11-04",issues}}}):original(path,options));
   mount(<FbaWorkspace record={record} owner="1" canWrite={false} refresh={0} reload={()=>undefined}/>,false);
   await openView("库存更新");
-  expect(screen.queryByText("原始记录0")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByText("待处理 45 条 · 23 组",{selector:"summary"}));
+  expect(screen.getByRole("heading",{name:"待处理 45 条 · 23 组"})).toBeVisible();
   const table=screen.getByRole("table",{name:"日报待处理项目"});
   expect(within(table).getAllByRole("row")).toHaveLength(21);
-  await userEvent.click(within(table).getAllByText("记录",{selector:"summary"})[0]!);
   expect(await screen.findByText("原始记录0")).toBeVisible();
   expect(screen.getByText("原始记录23")).toBeVisible();
   await userEvent.click(screen.getByRole("button",{name:"下一页"}));
@@ -572,6 +599,26 @@ it("groups daily issues, searches and pages without mounting every original reco
   expect(within(table).getAllByRole("row")).toHaveLength(2);
   expect(within(table).getByText("SKU-22")).toBeVisible();
   expect(screen.queryByRole("button",{name:"重试库存更新"})).not.toBeInTheDocument();
+  expect(api.write).not.toHaveBeenCalled();
+});
+
+it("explains pending stock quantities and preserves covered source gaps without automatic adjustment", async () => {
+  const original=api.read.getMockImplementation()!;
+  const issue={code:"sales_stock_shortage",message:"库存不足，销售未扣减",seller_sku:"SIM-S",sku_id:"11",label:"库存不足",pending_units:"4",available_units:"3",shortage_units:"1",reports:[{report_date:"2026-11-04",version_id:"4",source_row:8}]};
+  api.read.mockImplementation((path,options)=>path.includes("fba/state")?Promise.resolve({...state,stock:{items:state.stock.items.map(item=>item.sku_id==="11"?{...item,revision:"3",qualified_units:"3"}:item)},daily:{"7":{report_count:1,sales_units:"4",latest_report_on:"2026-11-04",issues:[issue],covered_issues:[{code:"snapshot_covered_source",seller_sku:"SIM-M",message:"缺少LPN",label:"原资料保留",report_date:"2026-11-03",source_row:3,snapshot_on:"2026-11-04"}]}}}):path.includes("skus")?Promise.resolve({items:[{sku_id:"11",style_id:"4",style_code:"1112",code:"SIM-S",status:"active",catalog_version:"1:1"}]}):original(path,options));
+  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
+  await openView("库存更新");
+  const row=within(screen.getByRole("table",{name:"日报待处理项目"})).getAllByRole("row")[1]!;
+  expect(within(row).getAllByRole("cell").map(cell=>cell.textContent)).toEqual(expect.arrayContaining(["4","3","1"]));
+  expect(within(row).getByRole("link",{name:"2026-11-04 · 第8行"})).toHaveAttribute("href","/review/2026-11-04?report_type=business_report");
+  expect(screen.getByRole("table",{name:"已覆盖的历史资料"})).toHaveTextContent("缺少LPN");
+  await userEvent.click(within(row).getByRole("button",{name:"核对库存"}));
+  expect(await screen.findByRole("dialog",{name:"调整库存"})).toBeVisible();
+  expect(screen.getByRole("combobox",{name:"商品规格"})).toHaveValue("11");
+  expect(screen.getByRole("textbox",{name:"盘点后合格品数量"})).toHaveValue("");
+  expect(screen.getByRole("button",{name:"确认调整"})).toBeDisabled();
+  await userEvent.click(screen.getByRole("button",{name:"取消"}));
+  expect(screen.queryByRole("dialog",{name:"调整库存"})).not.toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
 });
 

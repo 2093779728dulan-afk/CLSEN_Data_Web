@@ -45,6 +45,10 @@ from app.production.identity import (
     production_skus,
     resolve_standard_codes,
 )
+from app.production.inventory_count_exchange import (
+    inventory_count_workbook,
+    preview_inventory_count,
+)
 from app.production.inventory_display import (
     filter_availability,
     require_selected,
@@ -718,6 +722,125 @@ def table_baseline_original(
         headers={"Content-Disposition": 'attachment; filename="table-original.xlsx"'},
     )
 
+
+def _count_exchange_context(
+    request: Request,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    warehouse_id: int,
+    owner_id: int,
+) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+    settings = request.app.state.settings
+    state = cast(
+        dict[str, Any],
+        production_request(
+            settings,
+            context,
+            "GET",
+            "inventory/availability",
+            query=[("warehouse_id", str(warehouse_id)), ("owner_id", str(owner_id))],
+        ),
+    )
+    scopes = [
+        row
+        for row in state["scopes"]
+        if str(row["warehouse_id"]) == str(warehouse_id)
+        and str(row["owner_id"]) == str(owner_id)
+    ]
+    if (
+        len(scopes) != 1
+        or scopes[0].get("warehouse_status") != "ACTIVE"
+        or scopes[0].get("warehouse_type")
+        not in ("OWN", "FACTORY", "THIRD_PARTY", "FBA")
+    ):
+        raise ApiError(409, "count_scope_conflict", "请选择已建账的当前仓库及货主。")
+    scope = {**scopes[0], "site_id": str(context.site_id)}
+    catalog = production_skus(settings, context, engine)
+    if scope["warehouse_type"] == "FBA":
+        fba = cast(
+            dict[str, Any],
+            production_request(
+                settings,
+                context,
+                "GET",
+                "inventory/fba-state",
+                query=[("warehouse_id", str(warehouse_id))],
+            ),
+        )
+        found = [row for row in fba["scopes"] if str(row["owner_id"]) == str(owner_id)]
+        if len(found) != 1:
+            raise ApiError(409, "count_scope_conflict", "FBA账号及货主范围尚未就绪。")
+        scope.update(
+            fba_scope_id=str(found[0]["id"]), fba_revision=str(found[0]["revision"])
+        )
+        catalog = catalog_for_report_scope(
+            engine, context, catalog, int(found[0]["report_source_scope_id"])
+        )
+        ids = {
+            str(row["sku_id"])
+            for row in fba["identities"]
+            if str(row["scope_id"]) == scope["fba_scope_id"]
+        }
+        catalog = {key: value for key, value in catalog.items() if key in ids}
+    balances = [
+        row
+        for row in state["items"]
+        if str(row["warehouse_id"]) == str(warehouse_id)
+        and str(row["owner_id"]) == str(owner_id)
+    ]
+    return scope, balances, catalog
+
+
+@router.get("/inventory/count-exchange/export")
+def count_exchange_export(
+    request: Request,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    warehouse_id: Annotated[int, Query(gt=0)],
+    owner_id: Annotated[int, Query(gt=0)],
+) -> Response:
+    scope, balances, catalog = _count_exchange_context(
+        request, context, engine, warehouse_id, owner_id
+    )
+    return Response(
+        inventory_count_workbook(scope, balances, catalog),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''"
+            + quote(str(scope["warehouse_name"]) + "-库存与盘点.xlsx")
+        },
+    )
+
+
+@router.post("/inventory/count-exchange/preview")
+async def count_exchange_preview(
+    request: Request,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    warehouse_id: Annotated[int, Query(gt=0)],
+    owner_id: Annotated[int, Query(gt=0)],
+    filename: str = "inventory.xlsx",
+) -> object:
+    require_catalog_manager(context)
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_UPLOAD_BYTES:
+            raise ApiError(413, "file_too_large", "请选择不超过2MB的库存盘点XLSX文件。")
+        raw.extend(chunk)
+    scope, balances, catalog = await run_in_threadpool(
+        _count_exchange_context, request, context, engine, warehouse_id, owner_id
+    )
+    result = await run_in_threadpool(
+        preview_inventory_count, bytes(raw), filename, scope, balances, catalog
+    )
+    return await run_in_threadpool(
+        remember_baseline,
+        _table_baseline_root(request),
+        context,
+        "count",
+        bytes(raw),
+        result,
+    )
 
 @router.get("/inventory/count-table/template")
 def inventory_count_template(

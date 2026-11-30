@@ -13,6 +13,8 @@ import { FbaWorkspace } from "./FbaWorkspace";
 import { WarehouseSourceEvidence } from "./WarehouseSourceEvidence";
 import { warehouseTabs } from "./warehouseNavigation";
 import { WarehouseTransit } from "./WarehouseTransit";
+import { InventoryCountExchange } from "./InventoryCountExchange";
+import { useProductionLeave } from "./useProductionLeave";
 import styles from "./WarehouseCenter.module.css";
 
 const base = "/api/production/";
@@ -81,12 +83,14 @@ function WarehouseDetail({ record, owner, canWrite, refresh, reading, readError,
     <nav className={`${styles.tabs} ${record.type === "FBA" ? styles.fbaTabs : ""}`} aria-label="仓库详情">{tabs.map(([key, label]) => <Button key={key} variant="quiet" aria-pressed={tab === key} onClick={() => change({ tab: key, ...(record.type === "FBA" && key === "stock" ? { fba_view: "balance" } : {}) }, true)}>{label}</Button>)}</nav>
     {tab === "stock" && record.source_evidence?.kind === "domestic" && <WarehouseSourceEvidence source={record.source_evidence} />}
     {tab !== "profile" && record.status === "INACTIVE" && <StatusMessage kind="warning" title="此仓已停用，保留查询与历史">不能新建收发或盘点；如需恢复，请编辑资料并填写原因。</StatusMessage>}
-    {tab === "profile" ? <WarehouseProfile record={record} canWrite={canWrite} edit={edit} /> : tab === "transit" ? <WarehouseTransit record={record} owner={owner} canWrite={canWrite} refresh={refresh}/> : record.type === "FBA" ? <FbaWorkspace record={record} owner={owner} canWrite={canWrite} refresh={refresh} reload={reload}/> : !ready ? <><StatusMessage kind="info" title={inventoryStates[record.inventory_state || ""] || "货权范围待核"} /><WarehouseProfile record={record} canWrite={canWrite} edit={edit} /></> : !scopedStock ? <><ReadState error={stock.error} />{stock.error && <Button variant="secondary" onClick={reload}>重新读取库存</Button>}</> : tab === "stock" ? <WarehouseInventory stock={scopedStock} catalog={catalog.value?.items || []} catalogError={catalog.error} record={record} owner={owner} writable={writable} /> : <WarehouseRecords skus={catalog.value?.items || []} record={record} owner={owner} stock={scopedStock} writable={writable} canWrite={canWrite} refresh={refresh} reload={reload} adjust={tab === "adjust"} />}
+    {tab === "profile" ? <WarehouseProfile record={record} canWrite={canWrite} edit={edit} /> : tab === "transit" ? <WarehouseTransit record={record} owner={owner} canWrite={canWrite} refresh={refresh}/> : record.type === "FBA" ? <FbaWorkspace record={record} owner={owner} canWrite={canWrite} refresh={refresh} reload={reload}/> : !ready ? <><StatusMessage kind="info" title={inventoryStates[record.inventory_state || ""] || "货权范围待核"} /><WarehouseProfile record={record} canWrite={canWrite} edit={edit} /></> : !scopedStock ? <><ReadState error={stock.error} />{stock.error && <Button variant="secondary" onClick={reload}>重新读取库存</Button>}</> : tab === "stock" ? <WarehouseInventory stock={scopedStock} catalog={catalog.value?.items || []} catalogError={catalog.error} record={record} owner={owner} writable={writable} reload={reload} /> : <WarehouseRecords skus={catalog.value?.items || []} record={record} owner={owner} stock={scopedStock} writable={writable} canWrite={canWrite} refresh={refresh} reload={reload} adjust={tab === "adjust"} />}
     {ready && !canWrite && <p className={styles.note}>当前账号只读，可查看库存、单据及资料。</p>}
   </ReadContent>;
 }
 function sum(items: WarehouseBalance[], field: "on_hand_units" | "free_available_units") { return items.some(i => i[field] == null) ? "待核" : units(items.reduce((total, item) => total + BigInt(item[field]!), 0n).toString()); }
-export function WarehouseInventory({ stock, catalog, catalogError, record, owner, writable }: { stock: WarehouseStock; catalog: Sku[]; catalogError?: string; record: DirectoryRecord; owner: string; writable: boolean }) {
+export function WarehouseInventory({ stock, catalog, catalogError, record, owner, writable, reload }: { stock: WarehouseStock; catalog: Sku[]; catalogError?: string; record: DirectoryRecord; owner: string; writable: boolean; reload?: () => void }) {
+  const [exchangeGuard, setExchangeGuard] = useState({ dirty: false, busy: false, unknown: false });
+  const exchangeLeave = useProductionLeave(exchangeGuard.dirty, exchangeGuard.busy, exchangeGuard.unknown);
   const [inventoryParams, setInventoryParams] = useSearchParams();
   const query = inventoryParams.get("stock_q") || "";
   const rawState = inventoryParams.get("stock_state") || "";
@@ -140,8 +144,9 @@ export function WarehouseInventory({ stock, catalog, catalogError, record, owner
   if (!scopeCurrent) return <ReadState error={catalogError || "商品目录已变化，请刷新仓库。"} />;
   const returnParams = new URLSearchParams(inventoryParams); returnParams.set("tab", "stock"); returnParams.set("owner", owner);
   return <>
+    {exchangeLeave.prompt}
     {productScope && <div className={styles.stockReasons} aria-label="商品范围筛选">{([['guangzhou', '广州店商品'], ['other', '其他成品']] as const).map(([value, label]) => <Button key={value} variant="quiet" aria-pressed={goods === value} onClick={() => { setCell(undefined); setInventoryFilter({ stock_goods: value }); }}>{label}</Button>)}</div>}
-    <div className={styles.inventoryToolbar}><div className={styles.totals}><span>在库 <strong>{sum(variants.map(v => v.item), "on_hand_units")}</strong></span></div><div className={styles.stockSearch}><Search size={17} aria-hidden="true" /><Input aria-label="搜索本仓款号、颜色或尺码" type="search" placeholder="搜索款号、颜色、尺码" value={query} onChange={event => setInventoryFilter({ stock_q: event.target.value }, true)} /></div>{writable && <div className={styles.headerActions}><LinkButton variant="primary" to={`/production/orders/receipts/new?${new URLSearchParams({warehouse_id:record.id,owner_id:owner,return_to:`/production/warehouses/${record.id}?${returnParams}`})}`}>入库</LinkButton><LinkButton variant="secondary" to={dispatchUrl()}>出货</LinkButton></div>}</div>
+    <div className={styles.inventoryToolbar}><div className={styles.totals}><span>在库 <strong>{sum(variants.map(v => v.item), "on_hand_units")}</strong></span></div><div className={styles.stockSearch}><Search size={17} aria-hidden="true" /><Input aria-label="搜索本仓款号、颜色或尺码" type="search" placeholder="搜索款号、颜色、尺码" value={query} onChange={event => setInventoryFilter({ stock_q: event.target.value }, true)} /></div><div className={styles.headerActions}><InventoryCountExchange key={`${record.id}:${owner}`} warehouse={record.id} owner={owner} canWrite={writable} saved={() => reload?.()} onGuard={setExchangeGuard} />{writable && <><LinkButton variant="primary" to={`/production/orders/receipts/new?${new URLSearchParams({warehouse_id:record.id,owner_id:owner,return_to:`/production/warehouses/${record.id}?${returnParams}`})}`}>入库</LinkButton><LinkButton variant="secondary" to={dispatchUrl()}>出货</LinkButton></>}</div></div>
     {catalogError && <ReadState error={catalogError} />}
     <div className={styles.stockReasons} aria-label="库存状态筛选"><Button variant="quiet" aria-pressed={!qualityFilter} onClick={() => setInventoryFilter({ stock_state: "" })}>全部规格</Button>{([["pending_units", "待检"], ["defective_units", "次品"], ["reserved_units", "预留"], ["held_units", "冻结"]] as const).map(([field, label]) => {
       const missing = searchedVariants.some(({ item }) => item[field] == null);
@@ -160,8 +165,8 @@ export function WarehouseInventory({ stock, catalog, catalogError, record, owner
           const chosen = color === null ? undefined : rows.find(v => v.item.sku_id === cell);
           return <Fragment key={group.key + ":" + (color ?? "collapsed")}>
             <tr className={index === 0 ? styles.productStart : undefined}>
-              <th scope="row" className={styles.styleIdentity}>{index === 0 ? <Button variant="quiet" aria-expanded={!collapsed}  onClick={() => setClosed(current => current.includes(group.key) ? current.filter(k => k !== group.key) : [...current, group.key])}>{group.title} · {collapsed ? "查看" : "收起"}</Button> : <span>{group.title}</span>}</th>
-              <td className={styles.colorIdentity}>{color ?? <span className={styles.collapsedColors}>{colors.length}种颜色 · 已收起</span>}</td>
+              <th scope="row" className={styles.styleIdentity}>{index === 0 ? <Button variant="quiet" aria-expanded={!collapsed}  onClick={() => setClosed(current => current.includes(group.key) ? current.filter(k => k !== group.key) : [...current, group.key])}>{group.title}</Button> : <span>{group.title}</span>}</th>
+              <td className={styles.colorIdentity}>{color ?? <span className={styles.collapsedColors}>{colors.length}种颜色</span>}</td>
               {sizes.map(size => {
                 const matches = rows.filter(v => v.size === size);
                 const exists = registered.has(JSON.stringify([group.key, color, size]));

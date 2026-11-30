@@ -37,6 +37,19 @@ function open(entry = '/home') {
   return render(<RouterProvider router={router} />);
 }
 
+it('deduplicates shared stock reason clauses and links pending inventory to its warehouse', async () => {
+  const data=sheet(options.today,'3');
+  data.resolved_scope.fba={id:'1',warehouse_id:'2',owner_id:'1'};
+  data.stock_status={reports_through:'2026-11-10',pending_count:1,missing_after:true,label:'数据截至 2026/11/10 · 待同步 1 项'};
+  data.rows[0]!.values.available={value:'3',partial:true,state:'partial',reason:'资料待补'};
+  data.rows.push({...data.rows[0]!,sku_id:'2',sku:'1202-Sand-L',standard_size:'L',values:{...data.rows[0]!.values,available:{value:'3',partial:true,state:'partial',reason:'销售库存待同步；资料待补'}}});
+  vi.mocked(requestApi).mockImplementation(url=>Promise.resolve(url.endsWith('/options')?options:data));
+  open();
+  const stock=await screen.findByRole('button',{name:/查看1202可售库存明细/});
+  expect(stock.getAttribute('title')?.match(/资料待补/g)).toHaveLength(1);
+  expect(screen.getByRole('link',{name:'核对'})).toHaveAttribute('href','/production/warehouses/2?owner=1&tab=stock&fba_view=updates');
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   const NativeRequest = globalThis.Request;
@@ -54,6 +67,21 @@ beforeEach(() => {
   window.matchMedia = vi.fn().mockReturnValue({ matches: true });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it('shows stock freshness once outside the table and retains concise cell text', async () => {
+  const value = sheet(options.today, '39');
+  value.stock_status = { reports_through: '2026-11-10', pending_count: 1, missing_after: true, label: '数据截至 2026/11/10 · 待同步 1 项' };
+  vi.mocked(requestApi).mockImplementation(url => Promise.resolve(url.endsWith('/options') ? options : value));
+  open();
+  const label = await screen.findByText(value.stock_status.label);
+  expect(label.closest('table')).toBeNull();
+  expect(screen.getAllByText(value.stock_status.label)).toHaveLength(1);
+  expect(screen.getByRole('button', {name: '展开款号1202'})).toHaveTextContent(/^1202$/);
+  await userEvent.click(screen.getByRole('button', {name: '全屏查看'}));
+  expect(label).toHaveClass('is-fullscreen');
+  expect(label.inert).not.toBe(true);
+  expect(screen.getAllByText(value.stock_status.label)).toHaveLength(1);
+});
 
 it('shows manual production labels only after expanding the style', async () => {
   const value = sheet(options.today, '21');

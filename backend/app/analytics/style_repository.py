@@ -516,6 +516,10 @@ class MySqlStyleAnalyticsRepository:
                     scope,
                     fba_state["identities"],
                     fba_state["actions"],
+                    snapshot_cutoffs=fba_state.get("snapshot_cutoffs", {}).get(
+                        str(scope["id"]), {}
+                    ),
+                    as_of=to_date,
                 )
                 projection["issues"].extend(projection.pop("sync_issues"))
             provenance = self._provenance(

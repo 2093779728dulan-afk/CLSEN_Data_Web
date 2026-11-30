@@ -39,7 +39,7 @@
 @media(max-width:700px) { .panel { padding: 14px; }.fields,.variants { grid-template-columns: 1fr; }.summary { grid-template-columns: repeat(2,minmax(0,1fr)); }.wide { grid-column: auto; }.rowTitle { align-items: flex-start; flex-direction: column; } }
 
 .onHandSummary { display: flex; align-items: baseline; gap: 12px; margin: 0; }
-.onHandSummary dt { color: var(--color-text-muted); font-size: 13px; }
+.onHandSummary dt { color: var(--color-text-muted); font-size: 16px; }
 .onHandSummary dd { margin: 0; font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .balanceTable { table-layout: fixed; font-variant-numeric: tabular-nums; }
 .balanceTable th:first-child { width: 70%; white-space: normal; overflow-wrap: anywhere; }
@@ -52,15 +52,20 @@
 .workspace [data-field-hint], .panel [data-field-hint], .note { display:none; }
 
 .inventoryOverview { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; container-type:inline-size; }
-.inventoryHeading { display:flex; align-items:baseline; flex-wrap:wrap; gap:12px 32px; }
+.inventoryHeading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-3) var(--space-6); }
+.inventoryHeading > input { width:min(100%,360px); min-height:40px; font-size:16px; }
+.inventoryOverview .inventoryMatrix { font-size:16px; }
 .inventoryMatrix th,.inventoryMatrix td { overflow-wrap:anywhere; }
 .inventoryMatrix td > button { white-space:nowrap; overflow-wrap:normal; }
-.inventoryOverview .inventoryMatrix th,.inventoryOverview .inventoryMatrix td { height:32px; padding:2px 8px; }
+.inventoryOverview .inventoryMatrix th,.inventoryOverview .inventoryMatrix td { height:40px; padding:4px 8px; font-size:16px; }
 .inventoryOverview .inventoryMatrix thead th { padding-block:5px; }
-.inventoryOverview .inventoryMatrix thead th:first-child { width:104px; }
+.inventoryOverview .inventoryMatrix thead th:first-child { width:136px; }
 .inventoryOverview .inventoryMatrix thead th:nth-child(2) { width:104px; }
+.inventoryOverview .inventoryMatrix thead th:nth-child(2),.inventoryOverview .inventoryMatrix tbody td:nth-child(2) { left:136px; }
 .inventoryOverview .inventoryMatrix th:last-child,.inventoryOverview .inventoryMatrix td:last-child { width:64px; }
-.inventoryOverview .inventoryMatrix tbody th > button,.inventoryOverview .inventoryMatrix td > button { min-height:28px; padding:2px 4px; }
+.inventoryOverview .inventoryMatrix tbody th > button,.inventoryOverview .inventoryMatrix td > button { min-height:32px; padding:2px 4px; font-size:16px; }
+.inventoryOverview .inventoryMatrix tbody th > button { white-space:nowrap; }
+.inventoryOverview .inventoryMatrix tbody th > span { padding-left:var(--space-1); font-size:16px; }
 .inventoryOverview .inventoryMatrix tfoot th,.inventoryOverview .inventoryMatrix tfoot td { padding-block:5px; }
 .inventoryMatrix .inventoryDetailRow > td { padding:0 12px 12px; text-align:left; background:var(--color-surface); }
 .inventoryDetailRow .inventoryMovements { position:sticky; left:12px; max-width:calc(100cqi - 24px); box-sizing:border-box; border-radius:var(--radius-control); background:var(--color-surface-muted); }
@@ -167,10 +172,12 @@
  .receiptReviewActions { justify-content:space-between; }
 }
 
-.balanceWorkspace { gap:10px; }
-.balanceToolbar { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.balanceWorkspace { gap:var(--space-4); }
+.balanceToolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-3); }
+.balanceToolbar h2 { margin:0; font-size:var(--font-size-lg); font-weight:600; }
+.balanceActions { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); }
 .balanceToolbar .navigation { padding:0; border:0; gap:8px; }
-.balanceToolbar button { min-height:36px; }
+.balanceToolbar button { min-height:40px; font-size:16px; }
 .stockInfo { min-width:0; font-size:14px; }
 .stockInfo > summary { display:flex; align-items:center; gap:12px; width:fit-content; cursor:pointer; color:var(--color-text-muted); padding-block:4px; }
 .stockInfo > summary { list-style:none; }
@@ -195,22 +202,33 @@
 .uploadCompact > [role="status"],.uploadCompact > [role="alert"] { flex-basis:100%; }
 .uploadCompact label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 
-.classification { min-width:0; padding-block:6px; border-bottom:1px solid var(--color-border); }
-.classificationTotals { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap; font-size:13px; }
-.classificationTotals button { min-height:32px; padding:4px 8px; gap:6px; font-size:13px; }
+.classification { display:grid; gap:var(--space-2); min-width:0; padding:var(--space-3) 0 var(--space-4); border-block:1px solid var(--color-border); font-size:16px; }
+.classificationHeading { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); }
+.classificationHeading h3 { margin:0; font-size:16px; font-weight:600; }
+.classificationHeading button { min-height:40px; font-size:16px; }
+.classificationTotals { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; }
+.classificationTotals button { min-height:40px; padding:6px 12px; gap:var(--space-2); font-size:16px; color:var(--color-text); }
 .classificationTotals button[aria-pressed="true"] { background:var(--color-info-bg); color:var(--color-primary); }
-.classificationTotals strong { white-space:nowrap; font-variant-numeric:tabular-nums; }
-.classification .workspace { padding-block:10px; gap:10px; }
-.classificationFilters { display:flex; align-items:end; flex-wrap:wrap; gap:8px; }
-.classificationFilters > * { flex:1 1 150px; min-width:0; }
-.classificationFilters input,.classificationFilters select,.qualityTable select,.classification select { width:100%; min-height:34px; padding:6px 8px; font:inherit; color:var(--color-text); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-control); }
-.classification .table { min-width:620px; }
+.classificationTotals strong { white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:500; color:var(--color-text-muted); }
+.classificationTotals button[aria-pressed="true"] strong { color:inherit; }
+.classification .workspace { padding-top:var(--space-2); gap:var(--space-3); }
+.classificationFilters { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-3); }
+.classificationViews { display:flex; align-items:center; gap:var(--space-1); padding:var(--space-1); background:var(--color-surface-muted); border-radius:var(--radius-control); }
+.classificationViews button { min-height:36px; font-size:16px; color:var(--color-text-muted); }
+.classificationViews button[aria-pressed="true"] { background:var(--color-surface); color:var(--color-text); }
+.classificationProduct { display:flex; align-items:center; gap:var(--space-2); min-width:0; }
+.classificationFilters .classificationProduct select { width:240px; max-width:100%; }
+.qualityTable select { width:100%; min-height:34px; padding:6px 8px; font:inherit; color:var(--color-text); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-control); }
+.classificationFilters input,.classificationFilters select,.classification select { width:100%; min-height:40px; padding:8px 12px; font:inherit; color:var(--color-text); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-control); }
+.classificationEmpty { margin:0; padding:var(--space-4); border-radius:var(--radius-control); background:var(--color-surface-muted); color:var(--color-text-muted); }
+.classificationPagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-2); color:var(--color-text-muted); }
+.classification .table { min-width:620px; font-size:16px; }
 .classification .table th,.classification .table td { padding:8px; vertical-align:top; }
 .classification .table td:nth-child(3),.classification .table td:nth-child(4) { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .classification .table summary { cursor:pointer; }
 .classificationEvidence { display:grid; gap:6px; padding-block:8px; overflow-wrap:anywhere; }
 .classificationPending { display:grid; gap:8px; padding-block:8px; }
-.classificationPending > div { display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--color-warning); }
+.classificationPending > div { display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; color:var(--color-warning); }
 .qualityTable { min-width:620px; }
 .qualityTable th:first-child { width:25%; }
 .qualityTable th:nth-child(2),.qualityTable th:nth-child(3) { width:9%; }
@@ -222,13 +240,29 @@
 .reasonAllocations label > span { font-variant-numeric:tabular-nums; }
 
 .classificationTotals button > span { display:flex; align-items:center; gap:6px; }
-.classificationFilters > .classificationDates { display:flex; flex:2 1 280px; gap:8px; }
+.classificationFilters > .classificationDates { display:flex; flex:1 1 100%; gap:var(--space-2); }
 .classificationDates input { min-width:0; flex:1; }
+
+@media (max-width:640px) {
+  .balanceActions { width:100%; }
+  .balanceActions > button { flex:1 0 auto; padding-inline:var(--space-2); white-space:nowrap; }
+  .balanceActions .navigation button { padding-inline:var(--space-2); white-space:nowrap; }
+  .inventoryHeading > input { width:100%; }
+  .classificationTotals { gap:var(--space-1); }
+  .classificationTotals button { padding-inline:var(--space-2); }
+  .classificationProduct { width:100%; }
+  .classificationProduct select { flex:1; min-width:0; }
+  .classificationDates { flex-wrap:wrap; }
+}
 
 .inventoryOverview .inventoryMatrix td.absentSize { background: color-mix(in srgb, var(--color-text-muted) 8%, var(--color-surface)); }
 
 .updateHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .updateHeader h2 { margin:0; }
+.dailyUpdate { grid-template-columns:minmax(0,1fr); font-size:16px; }
+.dailyUpdate > section { min-width:0; }
+.dailyUpdate table,.dailyUpdate table th { font-size:16px; }
+.dailyUpdate .issueSummary h3 { margin-top:0; font-size:16px; }
 .issueSummary { min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:12px; }
 .issueSummary > summary { cursor:pointer; font-weight:600; }
 .issueTable { margin-top:12px; }
@@ -237,3 +271,48 @@
 .issueRecords > div { padding-block:4px; overflow-wrap:anywhere; }
 
 .receipts [hidden] { display:none; }
+.stocktakeDialog { max-width:600px; }
+.stocktakeDialog > header { padding:var(--space-6) var(--space-6) var(--space-3); background:var(--color-surface); border-bottom:0; }
+.stocktakeDialog > header h2 { font-size:var(--font-size-xl); font-weight:600; }
+.stocktakeDialog > header p { font-size:16px; }
+.stocktakeForm { display:grid; gap:var(--space-5); padding:var(--space-3) var(--space-6) var(--space-6); min-width:0; font-size:16px; }
+.stocktakeField { gap:var(--space-2); }
+.stocktakeForm label,.stocktakeForm input,.stocktakeForm select,.stocktakeForm textarea,.stocktakeForm button { font-size:16px; }
+.stocktakeForm input,.stocktakeForm select { min-height:44px; }
+.stocktakeFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-4); min-width:0; }
+.stocktakeForm textarea { width:100%; min-width:0; box-sizing:border-box; resize:vertical; padding:var(--space-3); border:1px solid var(--color-border); border-radius:var(--radius-control); color:var(--color-text); background:var(--color-surface); font:inherit; line-height:1.5; }
+.stocktakeForm textarea:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
+.stocktakeBalance { display:flex; align-items:baseline; gap:var(--space-3); margin:0; padding:var(--space-3) var(--space-4); background:var(--color-surface-muted); border-radius:var(--radius-control); }
+.stocktakeBalance dt { color:var(--color-text-muted); }
+.stocktakeBalance dd { display:flex; align-items:baseline; gap:var(--space-2); margin:0; font-weight:600; font-variant-numeric:tabular-nums; }
+.stocktakeBalance dd span { font-weight:400; }
+.stocktakeActions { display:flex; justify-content:flex-end; gap:var(--space-3); padding-top:var(--space-4); border-top:1px solid var(--color-border); }
+.stocktakeActions button { min-height:44px; }
+.stocktakeDiscard { display:grid; gap:var(--space-3); padding:var(--space-4); background:var(--color-surface-muted); border-radius:var(--radius-control); }
+@media (max-width:600px) {
+  .stocktakeDialog > header { padding:var(--space-4) var(--space-4) var(--space-3); }
+  .stocktakeForm { padding:var(--space-3) var(--space-4) var(--space-4); }
+  .stocktakeFields { grid-template-columns:minmax(0,1fr); }
+  .stocktakeActions button { flex:1; }
+}
+
+.historicalReview { display:grid; gap:16px; padding:0 16px 16px; font-size:16px; }
+.historicalDialog p { margin:0; font-size:16px; }
+.historicalReview .scroll { max-height:min(30vh,320px); }
+.historicalReview th,.historicalReview td,.historicalReview input,.historicalReview label,.historicalReview button { font-size:16px; }
+.historicalReview input[type="checkbox"] { width:18px; height:18px; }
+.historicalConfirm { display:flex; gap:12px; align-items:flex-start; }
+@media (max-width:640px) {
+  .historicalReview table { display:block; min-width:0; }
+  .historicalReview thead { display:none; }
+  .historicalReview tbody { display:grid; gap:12px; }
+  .historicalReview tbody tr { display:grid; grid-template-columns:24px 1fr 1fr; gap:8px 12px; padding:12px; border:1px solid var(--color-border); border-radius:var(--radius-md); }
+  .historicalReview tbody th,.historicalReview tbody td { padding:0; border:0; white-space:normal; }
+  .historicalReview tbody th { grid-column:2 / -1; grid-row:1; }
+  .historicalReview tbody td:first-child { grid-column:1; grid-row:1; }
+  .historicalReview tbody td:nth-child(3) { grid-column:2; grid-row:2; }
+  .historicalReview tbody td:nth-child(4) { grid-column:3; grid-row:2; }
+  .historicalReview tbody td:nth-child(3)::before { content:"期初 "; }
+  .historicalReview tbody td:nth-child(4)::before { content:"本次 "; }
+  .historicalReview tbody td:last-child { grid-column:2 / -1; grid-row:3; }
+}

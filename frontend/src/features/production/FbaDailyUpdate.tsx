@@ -1,4 +1,3 @@
-import { Disclosure } from "../../design-system";
 import { useBusinessToday } from "./workbenchDate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
@@ -8,6 +7,7 @@ import { useProductionLeave } from "./useProductionLeave";
 import { fbaReasons, type FbaReason, type FbaDailyIssue, type FbaScope, type FbaState } from "./fbaTypes";
 import { FbaStocktake } from "./FbaStocktake";
 import { FbaClassification } from "./FbaClassification";
+import { InventoryCountExchange } from "./InventoryCountExchange";
 import type { Sku } from "./types";
 import styles from "./FbaWorkspace.module.css";
 
@@ -18,11 +18,13 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
 }) {
   const [quality, setQuality] = useState(false);
   const [stocktake, setStocktake] = useState(false);
+  const [stocktakeSku, setStocktakeSku] = useState<string>();
   const [countGuard, setCountGuard] = useState({ dirty: false, busy: false, unknown: false });
   const [syncIssues, setSyncIssues] = useState<FbaDailyIssue[]>([]);
   const [syncComplete, setSyncComplete] = useState(false);
   const [qualityGuard, setQualityGuard] = useState({ dirty: false, busy: false, unknown: false });
   const [classificationGuard, setClassificationGuard] = useState({ dirty: false, busy: false, unknown: false });
+  const [exchangeGuard, setExchangeGuard] = useState({ dirty: false, busy: false, unknown: false });
   const { registerSensitivePurge } = useAuthzGeneration();
   useEffect(() => registerSensitivePurge(() => {
     setSyncIssues([]); setSyncComplete(false); setQuality(false); setStocktake(false);
@@ -35,15 +37,19 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
     setSyncComplete(issues.length === 0);
     saved();
   });
-  const leave = useProductionLeave(qualityGuard.dirty || classificationGuard.dirty || countGuard.dirty, sync.busy || qualityGuard.busy || classificationGuard.busy || countGuard.busy, sync.unknown || qualityGuard.unknown || classificationGuard.unknown || countGuard.unknown);
+  const leave = useProductionLeave(qualityGuard.dirty || classificationGuard.dirty || countGuard.dirty || exchangeGuard.dirty, sync.busy || qualityGuard.busy || classificationGuard.busy || countGuard.busy || exchangeGuard.busy, sync.unknown || qualityGuard.unknown || classificationGuard.unknown || countGuard.unknown || exchangeGuard.unknown);
   return <>
     {leave.prompt}
     {!showStatus && <><div className={styles.balanceToolbar}>
-      {canWrite && <><Button variant="secondary" onClick={() => setStocktake(true)}>调整库存</Button><Button variant="secondary" onClick={() => setQuality(true)}>调整可售状态</Button></>}
+      <h2>库存管理</h2>
+      <div className={styles.balanceActions}>
+      <InventoryCountExchange key={`${scope.warehouse_id}:${scope.owner_id}`} warehouse={scope.warehouse_id} owner={scope.owner_id} canWrite={canWrite} saved={saved} onGuard={setExchangeGuard} />
+      {canWrite && <><Button variant="secondary" onClick={() => {setStocktakeSku(undefined);setStocktake(true);}}>调整库存</Button><Button variant="secondary" onClick={() => setQuality(true)}>调整可售状态</Button></>}
       {actions}
+      </div>
     </div>
     <FbaClassification data={data} scope={scope} catalog={catalog} canWrite={canWrite} saved={saved} onGuard={setClassificationGuard} /></>}
-    {showStatus && <section className={styles.workspace} aria-label="库存更新">
+    {showStatus && <section className={`${styles.workspace} ${styles.dailyUpdate}`} aria-label="库存更新">
       <header className={styles.updateHeader}><h2>库存更新</h2><div className={styles.actions}>
         <LinkButton to="/ledger/published-details">查看已发布日报</LinkButton>
         {canWrite && <Button variant="primary" disabled={sync.busy || sync.unknown} onClick={() => {
@@ -53,15 +59,22 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
       {daily && daily.report_count > 0 && <div>日报销售 {daily.sales_units} 件 · 最近报告 {daily.latest_report_on}</div>}
       {sync.feedback}
       {syncComplete && <StatusMessage kind={daily?.issues.length ? "warning" : "success"} title={daily?.issues.length ? "已核对，仍有待处理记录" : "库存同步已完成"} />}
-      <DailyIssues key={scope.id} issues={daily?.issues.length ? daily.issues : syncIssues} />
+      <DailyIssues key={scope.id} issues={daily?.issues ?? syncIssues} canWrite={canWrite} count={sku => {setStocktakeSku(sku);setStocktake(true);}} />
+      {!!daily?.covered_issues?.length && <section aria-label="历史资料问题">
+        <h3>历史资料 · {daily.covered_issues.length} 条</h3>
+        <p>已由后续结存覆盖，不重复入库；原始资料保留。</p>
+        <Table title="已覆盖的历史资料"><thead><tr><th>商品</th><th>原始问题</th><th>结存日期</th><th>来源</th></tr></thead><tbody>
+          {daily.covered_issues.map((issue,index) => <tr key={index}><th scope="row">{issue.seller_sku}</th><td>{issue.message}</td><td>{issue.snapshot_on}</td><td><IssueSources issue={issue} /></td></tr>)}
+        </tbody></Table>
+      </section>}
     </section>}
-    <FbaStocktake open={stocktake} close={() => setStocktake(false)} data={data} scope={scope} catalog={catalog} saved={saved} onGuard={setCountGuard} />
+    <FbaStocktake open={stocktake} close={() => setStocktake(false)} data={data} scope={scope} catalog={catalog} saved={saved} onGuard={setCountGuard} initialSku={stocktakeSku} />
     <FbaQuality open={quality} close={() => setQuality(false)} data={data} scope={scope} catalog={catalog} saved={saved} onGuard={setQualityGuard} />
   </>;
 }
 
-function DailyIssues({issues}:{issues:FbaDailyIssue[]}) {
-  const [open,setOpen]=useState(false); const [page,setPage]=useState(1); const [query,setQuery]=useState("");
+function DailyIssues({issues,canWrite,count}:{issues:FbaDailyIssue[];canWrite:boolean;count:(sku?:string)=>void}) {
+  const [page,setPage]=useState(1); const [query,setQuery]=useState("");
   const groups=useMemo(()=>{
     const result=new Map<string,{sku:string;message:string;records:FbaDailyIssue[]}>();
     for(const issue of issues){
@@ -74,16 +87,17 @@ function DailyIssues({issues}:{issues:FbaDailyIssue[]}) {
   if(!issues.length)return null;
   const filtered=groups.filter(([,group])=>(group.sku+" "+group.message).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const pages=Math.max(1,Math.ceil(filtered.length/20)),current=Math.min(page,pages);
-  return <Disclosure className={styles.issueSummary} open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>待处理 {issues.length} 条 · {groups.length} 组</summary>
-    {open&&<><Input type="search" aria-label="查找待处理SKU或问题" placeholder="SKU、问题" value={query} onChange={event=>{setQuery(event.target.value);setPage(1);}}/><Table className={styles.issueTable} title="日报待处理项目"><thead><tr><th>SKU</th><th>问题</th><th>记录数</th><th>明细</th></tr></thead><tbody>
-      {filtered.slice((current-1)*20,current*20).map(([key,group])=><tr key={key}><th scope="row">{group.sku}</th><td>{group.message}</td><td>{group.records.length}</td><td><DailyIssueRecords records={group.records}/></td></tr>)}
-    </tbody></Table><Pagination page={current} totalItems={filtered.length} totalPages={pages} onPageChange={setPage} itemLabel="组"/></>}
-  </Disclosure>;
+  return <section className={styles.issueSummary} aria-label="库存待核">
+    <h3>待处理 {issues.length} 条 · {groups.length} 组</h3>
+    <p>按实际结存盘点，或补登记真实入库后重试。不要按缺口补造库存。</p>
+    <Input type="search" aria-label="查找待处理SKU或问题" placeholder="SKU、问题" value={query} onChange={event=>{setQuery(event.target.value);setPage(1);}}/><Table className={styles.issueTable} title="日报待处理项目"><thead><tr><th>商品</th><th>问题</th><th>待扣</th><th>账面</th><th>缺口</th><th>来源</th>{canWrite && <th>处理</th>}</tr></thead><tbody>
+      {filtered.slice((current-1)*20,current*20).map(([key,group])=><tr key={key}><th scope="row">{group.sku}</th><td>{group.message}</td><td>{group.records[0]?.pending_units ?? "—"}</td><td>{group.records[0]?.available_units ?? "—"}</td><td>{group.records[0]?.shortage_units ?? "—"}</td><td>{group.records.map((record,index)=><IssueSources key={index} issue={record}/>)}</td>{canWrite && <td>{group.records[0]?.code === "sales_stock_shortage" && <Button variant="quiet" onClick={() => count(group.records[0]?.sku_id ?? undefined)}>核对库存</Button>}</td>}</tr>)}
+    </tbody></Table><Pagination page={current} totalItems={filtered.length} totalPages={pages} onPageChange={setPage} itemLabel="组"/>
+  </section>;
 }
-function DailyIssueRecords({records}:{records:FbaDailyIssue[]}) {
-  const [open,setOpen]=useState(false);
-  return <Disclosure className={styles.issueRecords} onToggle={event=>setOpen(event.currentTarget.open)}><summary>记录</summary>{open&&records.map((record,index)=><div key={index}>{record.label}</div>)}</Disclosure>;
+function IssueSources({issue}:{issue:FbaDailyIssue}) {
+  const reports=issue.reports ?? (issue.report_date ? [{report_date:issue.report_date,version_id:issue.report_version_id,source_row:issue.source_row}] : []);
+  return <>{reports.length ? reports.map((report,index)=><div key={index}><LinkButton variant="quiet" to={`/review/${report.report_date}?report_type=${issue.code?.startsWith("sales_") ? "business_report" : "return_report"}`}>{report.report_date}{report.source_row ? ` · 第${report.source_row}行` : ""}</LinkButton></div>) : <span>{issue.message ? issue.label : "—"}</span>}</>;
 }
 
 function FbaQuality({ open, close, data, scope, catalog, saved, onGuard }: {

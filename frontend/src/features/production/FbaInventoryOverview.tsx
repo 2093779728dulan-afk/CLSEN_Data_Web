@@ -91,11 +91,11 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
   return <section className={styles.inventoryOverview} aria-label="FBA库存简览">
     <div className={styles.inventoryHeading}>
       <dl className={styles.onHandSummary} aria-label="FBA账面库存汇总"><dt>在库</dt><dd>{amount(scopedOnHand)}</dd></dl>
-    </div>
     <Input type="search" aria-label="查找FBA款号或规格" placeholder="搜索款号、颜色或尺码" value={query} onChange={event => {
       setQuery(event.target.value);
       setClosed([]);
     }} />
+    </div>
     {!!groups.length && <Table className={`${warehouseStyles.matrix} ${styles.inventoryMatrix}`} aria-label="FBA在库库存" style={{ minWidth: 240 + (sizes.length + 1) * 64 }}>
       <thead><tr>
         <th scope="col">款号</th><th scope="col">颜色</th>
@@ -116,9 +116,9 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
                 {index === 0 ? <Button variant="quiet" aria-expanded={!collapsed}
 
                   onClick={() => setClosed(current => current.includes(group.style_id) ? current.filter(id => id !== group.style_id) : [...current, group.style_id])}
-                >{title} · {collapsed ? "查看" : "收起"}</Button> : <span>{title}</span>}
+                >{title}</Button> : <span>{title}</span>}
               </th>
-              <td className={warehouseStyles.colorIdentity}>{color ?? <span className={warehouseStyles.collapsedColors}>{colors.length}种颜色 · 已收起</span>}</td>
+              <td className={warehouseStyles.colorIdentity}>{color ?? <span className={warehouseStyles.collapsedColors}>{colors.length}种颜色</span>}</td>
               {sizes.map(size => {
                 const matches = colorRows.filter(variant => variant.size === size);
                 const exists = catalog.some(sku => sku.style_id === group.style_id

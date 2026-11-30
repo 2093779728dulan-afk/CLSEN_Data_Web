@@ -537,7 +537,7 @@ it("groups warehouse states and keeps owner context across the four workspace ta
 it("shows only on-hand quantities in the warehouse matrix and keeps availability in detail", async () => {
   installWarehouseCenterMocks(); mount("warehouses", "/production/warehouses/1?owner=1");
   const table = await screen.findByRole("table", { name: "本仓款色尺码库存" });
-  expect(within(table).getByRole("button", { name: "2301 · 收起" })).toBeInTheDocument();
+  expect(within(table).getByRole("button", { name: "2301" })).toBeInTheDocument();
   expect(within(table).getByRole("columnheader", { name: "款号" })).toBeInTheDocument();
   expect(within(table).getByRole("columnheader", { name: "颜色" })).toBeInTheDocument();
   expect(screen.queryByText(/短袖T恤/)).not.toBeInTheDocument();
@@ -548,8 +548,8 @@ it("shows only on-hand quantities in the warehouse matrix and keeps availability
   expect(screen.queryByText(/“—”为未登记，0为明确零库存/)).not.toBeInTheDocument();
   await userEvent.click(within(table).getByRole("button", { name: "2301 Blue M 库存明细 SKU 1001" }));
   expect(screen.getByRole("region", { name: "规格库存明细" })).toHaveTextContent("在库4当前可发3合格4待检0次品0预留1冻结0");
-  await userEvent.click(within(table).getByRole("button", { name: "2301 · 收起" }));
-  expect(within(table).getByText("2种颜色 · 已收起")).toBeInTheDocument();
+  await userEvent.click(within(table).getByRole("button", { name: "2301" }));
+  expect(within(table).getByText("2种颜色")).toBeInTheDocument();
   expect(within(table).getAllByLabelText("在库7件")).toHaveLength(2);
   expect(screen.queryByRole("region", { name: "规格库存明细" })).not.toBeInTheDocument();
   await userEvent.type(screen.getByRole("searchbox", { name: "搜索本仓款号、颜色或尺码" }), "White");

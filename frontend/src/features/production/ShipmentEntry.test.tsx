@@ -6,6 +6,7 @@ import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
 import { ProductionWorkspace } from "./ProductionWorkspace";
 import { packingError } from "./shipmentPacking";
 import type { Document } from "./types";
+import { ApiRequestError } from "../../api/client";
 
 const api = vi.hoisted(() => ({ read: vi.fn<(path: string) => Promise<unknown>>(), write: vi.fn<(path: string, options: { body: Record<string, unknown>; method?: string }) => Promise<unknown>>() }));
 vi.mock("../../api/client", async original => ({ ...await original<typeof import("../../api/client")>(), requestApi: api.read, writeApi: api.write }));
@@ -34,6 +35,23 @@ beforeEach(() => {
   api.write.mockImplementation(path => Promise.resolve(path === "/api/production/shipments/table/reviews" ? {review_id:"dispatch-review-"+"b".repeat(64)} : draft));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("lets a saved shipment draft supply an overage reason after server validation rejects confirmation", async () => {
+  api.write.mockRejectedValueOnce(new ApiRequestError(422, "overage_reason_required", "累计超过预计，请填写真实超发说明。"));
+  api.write.mockResolvedValueOnce({ ...draft, status: "CONFIRMED", revision: "5" });
+  mount("/production/shipments/20/edit?flow=guided");
+  const dialog = await screen.findByRole("dialog", { name: "出货装箱" });
+  for (let index = 0; index < 3; index++) await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "核对并确认本出货草稿" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "确认本草稿已实际发货" }));
+  const reason = await screen.findByLabelText("本草稿超发说明");
+  expect(screen.getByRole("button", { name: "确认本草稿已实际发货" })).toBeDisabled();
+  await userEvent.type(reason, "核对原装箱单，多发数量来自已有库存");
+  await userEvent.click(screen.getByRole("button", { name: "确认本草稿已实际发货" }));
+  await waitFor(() => expect(api.write).toHaveBeenCalledTimes(2));
+  expect(api.write.mock.calls[1]?.[0]).toBe("/api/production/shipments/20/confirm");
+  expect(api.write.mock.calls[1]?.[1].body).toMatchObject({ expected_revision: "4", overage_reason: "核对原装箱单，多发数量来自已有库存" });
+});
 
 it("fills unmatched imports into the shared editable grid and reviews edits without business writes", async () => {
  warehouseStock(); destinationDirectory();
@@ -74,6 +92,75 @@ it("fills unmatched imports into the shared editable grid and reviews edits with
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  expect(screen.getByRole("table",{name:"原表与当前填写对照"})).toHaveTextContent("RAW-A · 5件");
 }, 15_000);
+
+it("refreshes an entirely unmatched packing import after inbound without replacing entered quantities", async () => {
+ warehouseStock(); destinationDirectory();
+ const original=api.read.getMockImplementation()!;
+ const stock=await original("/api/production/inventory/availability") as {items:unknown[]};
+ let scopeReads=0;
+ let finishRefresh!:(value:unknown)=>void;
+ const refreshed=new Promise(resolve=>{finishRefresh=resolve;});
+ api.read.mockImplementation(path=>path==="/api/production/inventory/availability" ? scopeReads++===0 ? Promise.resolve(stock) : refreshed : path==="/api/production/skus?contract_version=2" ? Promise.resolve({items:[{sku_id:"1001",label:"QA",code:"QA",status:"active"},{sku_id:"1002",label:"QA-NEW",code:"QA-NEW",status:"active"}]}) : original(path));
+ mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");
+ await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));
+ api.write.mockResolvedValueOnce({kind:"packing",warehouse_id:"900",owner_id:"1",source_id:"upload-shipments-"+"a".repeat(64),source_digest:"a".repeat(64),filename:"inbound.xlsx",source_layout:"packing_totals",source_total_units:"8",rows:[],cartons:[],issues:[{row:2,message:"未建账",stage:"business"}],source_rows:[{row:2,sku_code:"QA-NEW",sku_id:"",units:"8"}]});
+ await userEvent.selectOptions(screen.getByLabelText("表格格式"),"packing_totals");
+ await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/),new File(["fixture"],"inbound.xlsx"));
+ const quantity=await screen.findByLabelText("本次实际数量 1");
+ await waitFor(()=>expect(quantity).toHaveValue("8"));
+ await userEvent.clear(quantity); await userEvent.type(quantity,"7");
+ expect(screen.getByRole("button",{name:"刷新可发量"})).toBeEnabled();
+ await userEvent.click(screen.getByRole("button",{name:"刷新可发量"}));
+ await waitFor(()=>expect(scopeReads).toBe(2));
+ expect(screen.getByLabelText("出货SKU 1")).toHaveValue("");
+ await act(async()=>{finishRefresh({...stock,items:[...stock.items,{warehouse_id:"900",owner_id:"1",sku_id:"1002",state:"ready",free_available_units:"40"}]});await refreshed;});
+ await waitFor(()=>expect(screen.getByLabelText("出货SKU 1")).toHaveValue("1002"));
+ expect(quantity).toHaveValue("7");
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));
+ expect(await screen.findByRole("heading",{name:"本批出货核对"})).toBeVisible();
+ expect(screen.getByRole("table",{name:"原表与当前填写对照"})).toHaveTextContent("QA-NEW · 7件");
+ expect(api.write).toHaveBeenCalledTimes(1);
+});
+
+it("retains edited mappings and deleted rows while a failed refresh retries only unambiguous in-scope products", async () => {
+ warehouseStock(); destinationDirectory();
+ const original=api.read.getMockImplementation()!;
+ const stock=await original("/api/production/inventory/availability") as {items:unknown[]};
+ const catalog=[{sku_id:"1001",label:"QA",code:"QA",status:"active"},{sku_id:"1002",label:"QA-NEW",code:"QA-NEW",status:"active"},{sku_id:"1003",label:"AMB-A",code:"AMB",status:"active"},{sku_id:"1004",label:"AMB-B",code:"AMB",status:"active"},{sku_id:"1005",label:"FOREIGN",code:"FOREIGN",status:"active"},{sku_id:"1006",label:"OFF",code:"OFF",status:"disabled"},{sku_id:"1007",label:"REMOVED",code:"REMOVED",status:"active"},{sku_id:"1008",label:"MANUAL",code:"MANUAL",status:"active"}];
+ let scopeReads=0;
+ api.read.mockImplementation(path=>{
+  if(path==="/api/production/skus?contract_version=2")return Promise.resolve({items:catalog});
+  if(path!=="/api/production/inventory/availability")return original(path);
+  scopeReads++;
+  if(scopeReads===1)return Promise.resolve(stock);
+  if(scopeReads===2)return Promise.reject(new Error("本次库存刷新失败"));
+  return Promise.resolve({...stock,items:[...stock.items,...["1002","1003","1004","1006","1007","1008"].map(sku_id=>({warehouse_id:"900",owner_id:"1",sku_id})),{warehouse_id:"900",owner_id:"2",sku_id:"1005"},{warehouse_id:"901",owner_id:"1",sku_id:"1005"}]});
+ });
+ mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");
+ await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));
+ api.write.mockResolvedValueOnce({kind:"packing",warehouse_id:"900",owner_id:"1",source_id:"upload-shipments-"+"a".repeat(64),source_digest:"a".repeat(64),filename:"inbound.xlsx",source_layout:"packing_totals",source_total_units:"33",rows:[],cartons:[],issues:[{row:2,message:"未建账",stage:"business"}],source_rows:["MANUAL","REMOVED","QA-NEW","AMB","FOREIGN","OFF"].map((sku_code,index)=>({row:index+2,sku_code,sku_id:"",units:String(8-index)}))});
+ await userEvent.selectOptions(screen.getByLabelText("表格格式"),"packing_totals");
+ await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/),new File(["fixture"],"inbound.xlsx"));
+ await waitFor(()=>expect(screen.getByLabelText("本次实际数量 1")).toHaveValue("8"));
+ await userEvent.selectOptions(screen.getByLabelText("出货SKU 1"),"1001");
+ await userEvent.click(screen.getByRole("button",{name:"移除商品2"}));
+ const quantity=screen.getByLabelText("本次实际数量 2");
+ await userEvent.clear(quantity); await userEvent.type(quantity,"5");
+ await userEvent.click(screen.getByRole("button",{name:"刷新可发量"}));
+ expect(await screen.findByRole("alert")).toHaveTextContent("本次库存刷新失败");
+ expect(screen.getByLabelText("出货SKU 2")).toHaveValue("");
+ expect(quantity).toHaveValue("5");
+ await userEvent.click(screen.getByRole("button",{name:"刷新可发量"}));
+ await waitFor(()=>expect(screen.getByLabelText("出货SKU 2")).toHaveValue("1002"));
+ expect(screen.queryByText("本次库存刷新失败")).not.toBeInTheDocument();
+ expect(screen.getByLabelText("出货SKU 1")).toHaveValue("1001");
+ expect(quantity).toHaveValue("5");
+ for(const index of [3,4,5])expect(screen.getByLabelText(`出货SKU ${index}`)).toHaveValue("");
+ expect(screen.queryByLabelText("出货SKU 6")).not.toBeInTheDocument();
+ expect(api.write).toHaveBeenCalledTimes(1);
+});
 
 it("restores the original comparison from a saved draft without changing its input baseline", async () => {
  warehouseStock();

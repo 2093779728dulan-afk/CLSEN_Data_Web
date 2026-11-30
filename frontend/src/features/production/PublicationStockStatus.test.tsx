@@ -21,7 +21,7 @@ it("shows the actual published inventory status and retries without publishing a
   expect(await screen.findByText("日报已发布 · 美国FBA待更新")).toBeVisible();
   await userEvent.click(screen.getByText("查看原因"));
   expect(screen.getByText("可售数量不足")).toBeVisible();
-  expect(screen.getByRole("link",{name:"前往库存处理"})).toHaveAttribute("href","/production/warehouses/3?owner=9&fba_view=balance");
+  expect(screen.getByRole("link",{name:"前往库存处理"})).toHaveAttribute("href","/production/warehouses/3?owner=9&tab=stock&fba_view=updates");
   await userEvent.click(screen.getByRole("button",{name:"重试库存更新"}));
   expect(await screen.findByText("日报已发布 · 库存已更新")).toBeVisible();
   expect(api.write).toHaveBeenCalledTimes(1);

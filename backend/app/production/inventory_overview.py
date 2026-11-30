@@ -696,6 +696,47 @@ def _unavailable_reports(reason: str) -> dict[str, Any]:
     }
 
 
+def stock_data_status(
+    rows: list[dict[str, Any]], daily: dict[str, Any], as_of: date
+) -> dict[str, Any]:
+    """Keep stock figures readable while exposing unsynced or missing evidence."""
+    sku_ids = {str(row["sku_id"]) for row in rows}
+    pending = [
+        issue
+        for issue in daily.get("issues", [])
+        if issue.get("code") in {"sales_pending", "return_pending"}
+        and str(issue.get("sku_id")) in sku_ids
+        and str(issue.get("report_date", "")) <= as_of.isoformat()
+    ]
+    through = daily.get("latest_report_on")
+    stale = through is None or through < as_of.isoformat()
+    for row in rows:
+        count = sum(str(issue["sku_id"]) == str(row["sku_id"]) for issue in pending)
+        reasons = (["销售或退货库存待同步"] if count else []) + (
+            [f"资料截至{through}，后续日报未齐" if through else "尚无已发布日报依据"]
+            if stale
+            else []
+        )
+        if reasons:
+            for key in ("available", "fba"):
+                value = row["values"][key]
+                if value["value"] is not None:
+                    value.update(
+                        state="partial",
+                        partial=True,
+                        reason="；".join(filter(None, [value.get("reason"), *reasons])),
+                    )
+    label = f"数据截至 {through.replace('-', '/')}" if through else "日报资料待补"
+    if pending:
+        label += f" · 待同步 {len(pending)} 项"
+    return {
+        "reports_through": through,
+        "pending_count": len(pending),
+        "missing_after": stale,
+        "label": label,
+    }
+
+
 def read_sheet(
     settings: Any, context: Any, engine: Any, query: dict[str, str]
 ) -> dict[str, Any]:
@@ -1086,6 +1127,7 @@ def read_sheet(
     ]
     if stock_filter not in {"all", "empty", "low", "stopped"}:
         raise ApiError(422, "invalid_stock_filter", "请选择有效库存状态。")
+    stock_status = stock_data_status(rows, reports["daily"], as_of)
     totals = (
         {
             key: sum_quantities([row["values"][key] for row in rows])
@@ -1133,7 +1175,7 @@ def read_sheet(
             "来源已更新，请刷新总表后继续；提醒草稿已保留。",
         )
     return {
-        "application_version": "1.1.0-SNAPSHOT",
+        "application_version": "1.2.0",
         "transit_opening": {
             name: transit_opening[name]
             for name in (
@@ -1158,6 +1200,7 @@ def read_sheet(
         else None,
         "version": version,
         "as_of": as_of.isoformat(),
+        "stock_status": stock_status,
         "today": today.isoformat(),
         "reporting_timezone": timezone,
         "resolved_scope": {

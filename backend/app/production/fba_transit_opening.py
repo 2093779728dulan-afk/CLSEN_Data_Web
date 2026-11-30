@@ -212,6 +212,7 @@ def _real_transit(
         "source_sha256": source["source_id"],
         "rows": rows,
         "digest": source["source_id"],
+        "settlements": scope.get("transit_receipts", []),
     }
 
 
@@ -220,23 +221,62 @@ def opening_records(
 ) -> list[dict[str, Any]]:
     if opening is None or as_of < date.fromisoformat(opening["snapshot_on"]):
         return []
-    return [
-        {
-            **row,
-            "source_kind": "TRANSIT_OPENING",
-            "source_version": opening["digest"],
-            "business_number": "平台在途期初",
-            "business_date": row["snapshot_on"],
-            "source_line_id": row["source_row"],
-            "actual_units": None,
-            "received_units": None,
-            "settled_units": None,
-            "remaining_units": row["units"],
-            "transport_status": "平台已发",
-            "revision": opening["digest"],
-        }
-        for row in opening["rows"]
-    ]
+    settlements: dict[str, int] = {}
+    seen = set()
+    for event in opening.get("settlements", []):
+        if (
+            event["source_id"] != opening["digest"]
+            or date.fromisoformat(str(event["business_date"])) > as_of
+        ):
+            continue
+        identity = (str(event["sku_id"]), str(event["source_row"]))
+        key = str(event["event_id"])
+        if key in seen:
+            raise ApiError(
+                409,
+                "transit_settlement_invalid",
+                "历史在途核销事件重复，请核对原接收记录。",
+            )
+        seen.add(key)
+        row = next(
+            (r for r in opening["rows"] if (r["sku_id"], r["source_row"]) == identity),
+            None,
+        )
+        if row is None:
+            raise ApiError(
+                409,
+                "transit_settlement_invalid",
+                "历史在途核销与原规格或来源行不一致。",
+            )
+        settlements[row["sku_id"]] = settlements.get(row["sku_id"], 0) + int(
+            event["units"]
+        )
+    result = []
+    for row in opening["rows"]:
+        settled = settlements.get(row["sku_id"])
+        if settled is not None and not 0 <= settled <= int(row["units"]):
+            raise ApiError(
+                409,
+                "transit_settlement_invalid",
+                "历史在途净核销量超出原来源数量，请保留待核。",
+            )
+        result.append(
+            {
+                **row,
+                "source_kind": "TRANSIT_OPENING",
+                "source_version": opening["digest"],
+                "business_number": "平台在途期初",
+                "business_date": row["snapshot_on"],
+                "source_line_id": row["source_row"],
+                "actual_units": None,
+                "received_units": str(settled) if settled is not None else None,
+                "settled_units": str(settled) if settled is not None else None,
+                "remaining_units": str(int(row["units"]) - (settled or 0)),
+                "transport_status": "平台已发",
+                "revision": opening["digest"],
+            }
+        )
+    return result
 
 
 def merge_transit_view(
@@ -291,11 +331,11 @@ def merge_transit_view(
                 by_sku[row["sku_id"]] = item
             if item["in_transit_units"] is not None:
                 item["in_transit_units"] = str(
-                    int(item["in_transit_units"]) + int(row["units"])
+                    int(item["in_transit_units"]) + int(row["remaining_units"])
                 )
         current = updated["totals"]["in_transit_units"]
         if current is not None:
             updated["totals"]["in_transit_units"] = str(
-                int(current) + sum(int(row["units"]) for row in rows)
+                int(current) + sum(int(row["remaining_units"]) for row in rows)
             )
     return updated

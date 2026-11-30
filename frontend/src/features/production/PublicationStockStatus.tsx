@@ -24,7 +24,7 @@ export function PublicationStockStatus({ reportDate, reportType, revision, canWr
     {pending.length ? pending.map(item => <StatusMessage key={item.scope_id} kind="warning" title={`日报已发布 · ${item.warehouse_name}待更新`}>
       <Disclosure><summary>查看原因</summary>{item.issues.map((issue, index) => <p key={index}>{issue.label}</p>)}</Disclosure>
       {canWrite && item.can_retry && <Button variant="secondary" disabled={command.busy || command.unknown} onClick={() => command.submit(`/api/production/fba/daily/sync?scope_id=${item.scope_id}`, {})}>重试库存更新</Button>}
-      <LinkButton variant="quiet" to={`/production/warehouses/${item.warehouse_id}?owner=${item.owner_id}&fba_view=balance`}>前往库存处理</LinkButton>
+      <LinkButton variant="quiet" to={`/production/warehouses/${item.warehouse_id}?owner=${item.owner_id}&tab=stock&fba_view=updates`}>前往库存处理</LinkButton>
     </StatusMessage>) : <StatusMessage kind="success" title="日报已发布 · 库存已更新" />}
     {command.feedback}
   </section>;

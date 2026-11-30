@@ -302,6 +302,7 @@ def test_all_write_operations_expose_csrf_and_expected_idempotency(
         # Preparation/preview POSTs do not confirm business facts.
         ("/api/production/inventory-reviews/{review_id}/preview", "post"),
         ("/api/production/inventory/count-table/preview", "post"),
+        ("/api/production/inventory/count-exchange/preview", "post"),
         ("/api/production/inventory/opening-table/parse", "post"),
         ("/api/production/receipt-batches/table/preview", "post"),
         ("/api/production/shipments/table/preview", "post"),

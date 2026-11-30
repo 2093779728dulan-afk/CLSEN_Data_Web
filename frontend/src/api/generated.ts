@@ -2,7 +2,7 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: 0914e849edaa8ad62454c1a667a83f03232ec07be65b48ab6a66b95d9c2b51eb
+// OpenAPI SHA-256: 3bb28c97153793005b7d191548f8f78a7ecd6a29f0d23448263ee5d0bd0490cf
 
 export interface components {
   schemas: {
@@ -760,6 +760,8 @@ export const API_OPERATIONS = {
   "inventory_preview_api_production_inventory_reviews__review_id__preview_post": { method: "POST", path: "/api/production/inventory-reviews/{review_id}/preview" },
   "inventory_product_match_api_production_inventory_reviews__review_id__product_match_get": { method: "GET", path: "/api/production/inventory-reviews/{review_id}/product-match" },
   "stocktake_snapshot_api_production_inventory_snapshot_get": { method: "GET", path: "/api/production/inventory-snapshot" },
+  "count_exchange_export_api_production_inventory_count_exchange_export_get": { method: "GET", path: "/api/production/inventory/count-exchange/export" },
+  "count_exchange_preview_api_production_inventory_count_exchange_preview_post": { method: "POST", path: "/api/production/inventory/count-exchange/preview" },
   "inventory_count_preview_api_production_inventory_count_table_preview_post": { method: "POST", path: "/api/production/inventory/count-table/preview" },
   "inventory_count_template_api_production_inventory_count_table_template_get": { method: "GET", path: "/api/production/inventory/count-table/template" },
   "destination_preview_api_production_inventory_destination_files_preview_post": { method: "POST", path: "/api/production/inventory/destination-files/preview" },
@@ -2890,6 +2892,28 @@ export interface operations {
     path: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "count_exchange_export_api_production_inventory_count_exchange_export_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "warehouse_id": number; "owner_id": number; };
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "count_exchange_preview_api_production_inventory_count_exchange_preview_post": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "warehouse_id": number; "owner_id": number; "filename"?: string; };
+    headers: { "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;

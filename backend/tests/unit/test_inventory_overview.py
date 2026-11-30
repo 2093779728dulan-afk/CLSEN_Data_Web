@@ -17,9 +17,33 @@ from app.production.inventory_overview import (
     sheet_details,
     sheet_summary,
     sheet_workbook,
+    stock_data_status,
     sum_quantities,
 )
 from openpyxl import load_workbook  # type: ignore[import-untyped]
+
+
+def test_stock_status_marks_pending_and_missing_dates_without_changing_numbers() -> (
+    None
+):
+    rows = [
+        {"sku_id": "20", "values": {"available": quantity(39), "fba": quantity(39)}}
+    ]
+    daily = {
+        "latest_report_on": "2026-11-25",
+        "issues": [
+            {"code": "sales_pending", "sku_id": "20", "report_date": "2026-11-24"},
+            {"code": "sales_pending", "sku_id": "99", "report_date": "2026-11-24"},
+        ],
+    }
+    status = stock_data_status(rows, daily, date(2026, 11, 29))
+    assert status["pending_count"] == 1 and status["missing_after"] is True
+    assert status["label"] == "数据截至 2026/11/25 · 待同步 1 项"
+    assert rows[0]["values"]["available"]["value"] == "39"
+    assert rows[0]["values"]["available"]["partial"] is True
+    assert "stock_status" in sheet_summary(
+        {"stock_status": status, "rows": [], "totals": {}}
+    )
 
 
 def test_prepared_sku_periods_preserve_missing_and_return_review_semantics() -> None:
@@ -573,7 +597,7 @@ def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers() -
         "as_of": "2026-11-09",
         "cumulative_from": "2026-11-08",
         "periods": periods(date(2026, 11, 9)),
-        "application_version": "1.1.0-SNAPSHOT",
+        "application_version": "1.2.0",
         "version": "source-version",
         "reporting_timezone": "America/Los_Angeles",
         "filter": {},
