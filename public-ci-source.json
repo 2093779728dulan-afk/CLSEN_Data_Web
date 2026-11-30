@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "1ba80573e561a94ccc8dc539a2a30ab6fc2f1c1c",
-  "source_tree": "7908d917890d8f7531ed364826638ec414e61043",
+  "source_sha": "6be1ca3b9791be09d2703b0874cf789a02087d94",
+  "source_tree": "1dd783155a24046b0f789d867906d447f7dc05ae",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -799,8 +799,8 @@
     },
     {
       "path": "backend/app/api/production.py",
-      "git_blob": "b0d683b2fdddf47f4e7ddd5867bad0e57aed9cb3",
-      "sha256": "7e27dc97d64c0e58e8be3c0e31be84645c721749e556f93e5c5d5cbd80a961e7"
+      "git_blob": "ee298949fae00a2b59766db5c4b51b28df414499",
+      "sha256": "f5626bcb65b0bae3f24277bf3e7b1d2cdba5ea1c2e4ba2e20a129059375bd97f"
     },
     {
       "path": "backend/app/api/production_fba.py",
@@ -1499,8 +1499,8 @@
     },
     {
       "path": "backend/app/production/fba_historical.py",
-      "git_blob": "e3a61ada76d926f78ebdea49709c0c47dd70854a",
-      "sha256": "8888ec6fa4e10d98d4fb2f6eb2f3c8b680e10326bb2ad7d1e15fae59da94bab9"
+      "git_blob": "3fe56c59e3dd82018d1c065ff324249491aa238e",
+      "sha256": "75a2982fe286a3c490be333c47116f9fa4f3b3b59c922cf1273fd6326dcecdfd"
     },
     {
       "path": "backend/app/production/fba_opening_identity.py",
@@ -1534,8 +1534,8 @@
     },
     {
       "path": "backend/app/production/inventory_count_exchange.py",
-      "git_blob": "e768c48cae655321bf8413535c4657b7ec125956",
-      "sha256": "1b3981744a21132ae9324657eea15e1e0a0bd376e8f44b15fa749773d9c76e2d"
+      "git_blob": "b73763df099e239552514955a0d0ae7fa02bc9c5",
+      "sha256": "bfc3ee371dd6b2071dff73c688162ee6ea14e0382883fee61928c5eca3c81d5e"
     },
     {
       "path": "backend/app/production/inventory_display.py",
@@ -2979,13 +2979,13 @@
     },
     {
       "path": "backend/tests/unit/test_fba_daily.py",
-      "git_blob": "16865c07ebc7bb1b7e919b2340935ba96a8dab9b",
-      "sha256": "cb21cd1531a19dcd54280c69f3fda9df261bf7ecd7be4e56c917c085dff2d122"
+      "git_blob": "0bd9c4867f731c8be477f312250a6971114617ac",
+      "sha256": "c6987bcdb00144c4205a2a2bd0aae5f30143db71121ed7d93378ed558fa21103"
     },
     {
       "path": "backend/tests/unit/test_fba_historical.py",
-      "git_blob": "2349887577be265c6607af3f68ba00eccef37a2d",
-      "sha256": "6108b439203276241a78c31b4fced1e123e7431da5ca5a6f6a65486daebab454"
+      "git_blob": "f8523b103b013adaa4f09984f2cbbf446d641875",
+      "sha256": "f693ec53233824ed04a72ee725130476dee01ebf643fcab1b8cca23db1a5cad6"
     },
     {
       "path": "backend/tests/unit/test_fba_opening_identity.py",
@@ -3009,8 +3009,8 @@
     },
     {
       "path": "backend/tests/unit/test_fba_transit_opening.py",
-      "git_blob": "75983c65b611cf2b452682d013c7482a15e51714",
-      "sha256": "6772153ad2d23922fd190447142737ca723458c7ce20b7f305e4b725fa9d2384"
+      "git_blob": "59393c1f80bfa3656ce2ede2f7cf55990623f845",
+      "sha256": "18f2bf7923f045d6d00ce67f6c37dc03e0d572e917fd40fc037bd4a629119ea9"
     },
     {
       "path": "backend/tests/unit/test_health.py",
@@ -3019,8 +3019,8 @@
     },
     {
       "path": "backend/tests/unit/test_inventory_count_exchange.py",
-      "git_blob": "56cbfb63d22c6b2fa73c72bb58e9c716cef4c923",
-      "sha256": "75918dbd6e9190228268e3504bcdc8f2d363004a9014f5d004e9dfacf317d5cd"
+      "git_blob": "de80c813c949b351e324dfb1914c7ae42016c351",
+      "sha256": "25094f3f8b2ddbab69676cdd6bb0117a732aaf817a42039d85a31120e6993f2f"
     },
     {
       "path": "backend/tests/unit/test_inventory_export.py",
@@ -3034,8 +3034,8 @@
     },
     {
       "path": "backend/tests/unit/test_inventory_overview.py",
-      "git_blob": "ccc788d759568b8af99119f2e4cd3adaa9992ff7",
-      "sha256": "c749ba2541b4bf3ef774e7bf5e3658495f7a711893a8d6a56d6d3e2d88d20ffe"
+      "git_blob": "f265bf4819308bbabe56e0d42ece3c98cedec874",
+      "sha256": "c9dd3c0a3211883952edea1229107774e782595f249e1967edc6244d2d045ebb"
     },
     {
       "path": "backend/tests/unit/test_inventory_product_match.py",
@@ -5699,8 +5699,8 @@
     },
     {
       "path": "frontend/src/features/production/CatalogStockDisplay.test.tsx",
-      "git_blob": "4e1b5a3e5811af939756ef370e372c6735211c5c",
-      "sha256": "e68e39edf8d3d4674bb8838a5f4951152dca3a605ba4a4c4d9843b7450e0d980"
+      "git_blob": "10f29973c108f7632a9c304a4da207924963dd68",
+      "sha256": "181440b7f97b8f269db9d0ae4cbc681d2218f168791018605f3b4aae21302f69"
     },
     {
       "path": "frontend/src/features/production/CountTable.tsx",
@@ -5949,8 +5949,8 @@
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.test.tsx",
-      "git_blob": "f8c4c647dda520edfa79a347c2bba638e9a92cc4",
-      "sha256": "e5f0a6e7d0f50a403356e954aaab3c99dfb153246ee9978ee0ed16e7e4faba13"
+      "git_blob": "539cbe7610e475ef4c587ca11abbb15126b17959",
+      "sha256": "f6f6532b26a2e1df4a5e85003b351d042df8a3ca35aef5265b97554830934add"
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.tsx",
@@ -6144,8 +6144,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "8e64347a63dcb4dcb32a49ad9fa89393b92c04c3",
-      "sha256": "8f75897661451211f8976e8300222e32486c1a510298c7686625765eba357253"
+      "git_blob": "a8cedcd1becc11743f164d7f02c77981e3d92f4e",
+      "sha256": "6e5ffc0d3ce7327692da0b3bf36d7a88874f47e9db1e14f5c84d9032d5536f0c"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",

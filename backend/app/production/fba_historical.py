@@ -22,7 +22,7 @@ def projection_basis(settings: Any, context: Any, database: str) -> dict[str, An
     path = root / "fba-book-projection-basis.json"
     if not path.is_file():
         return {}
-    basis = json.loads(path.read_bytes())
+    basis: dict[str, Any] = json.loads(path.read_bytes())
     filename = basis.get("evidence_file", "")
     if (
         basis.get("schema") != "fba-book-projection-basis-v1"
@@ -58,7 +58,8 @@ def row_basis(
     candidate = row.get("historical_source_candidate")
     if not candidate or str(basis.get("scope_id")) != str(batch["scope_id"]):
         return None
-    for proof in basis.get("rows", []):
+    proofs: list[dict[str, Any]] = basis.get("rows", [])
+    for proof in proofs:
         if (
             proof["fingerprint"] == row["fingerprint"]
             and proof["source_id"] == candidate["source_id"]
@@ -112,13 +113,13 @@ def verified_exclusions(
 ) -> list[str]:
     basis = projection_basis(settings, context, database)
     rows = {str(row["source_row"]): row for row in batch["rows"]}
-    result = set()
+    result: set[str] = set()
     for decision in decisions:
         if not decision.get("historical_receipt"):
             continue
         row = rows.get(str(decision["source_row"]))
         proof = row_basis(basis, batch, row) if row else None
-        if proof is None:
+        if row is None or proof is None:
             raise ApiError(
                 409,
                 "fba_historical_basis_required",

@@ -2,6 +2,7 @@ import asyncio
 from copy import deepcopy
 from io import BytesIO
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from app.api.errors import ApiError
@@ -9,11 +10,13 @@ from app.production.inventory_count_exchange import (
     inventory_count_workbook,
     preview_inventory_count,
 )
-from openpyxl import load_workbook
+from openpyxl import load_workbook  # type: ignore[import-untyped]
+
+CountSource = tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]
 
 
 @pytest.fixture
-def source():
+def source() -> CountSource:
     scope = {
         "site_id": "1",
         "warehouse_id": "10",
@@ -48,7 +51,7 @@ def source():
     return scope, balances, catalog
 
 
-def modify(raw, edits, sheet="库存盘点"):
+def modify(raw: bytes, edits: dict[str, Any], sheet: str = "库存盘点") -> bytes:
     book = load_workbook(BytesIO(raw))
     for cell, value in edits.items():
         book[sheet][cell] = value
@@ -58,11 +61,13 @@ def modify(raw, edits, sheet="库存盘点"):
     return result.getvalue()
 
 
-def preview(raw, source):
+def preview(raw: bytes, source: CountSource) -> dict[str, Any]:
     return preview_inventory_count(raw, "SIM-stock.xlsx", *source)
 
 
-def test_export_roundtrip_does_not_add_stock_and_keeps_all_qualities(source):
+def test_export_roundtrip_does_not_add_stock_and_keeps_all_qualities(
+    source: CountSource,
+) -> None:
     raw = inventory_count_workbook(*source)
     result = preview(raw, source)
     assert result["rows"] == [] and result["issues"] == []
@@ -77,7 +82,9 @@ def test_export_roundtrip_does_not_add_stock_and_keeps_all_qualities(source):
 @pytest.mark.parametrize(
     "quality,row", [("QUALIFIED", 2), ("PENDING", 3), ("DEFECTIVE", 4)]
 )
-def test_zero_is_an_absolute_count_in_each_domestic_quality(source, quality, row):
+def test_zero_is_an_absolute_count_in_each_domestic_quality(
+    source: CountSource, quality: str, row: int
+) -> None:
     raw = modify(inventory_count_workbook(*source), {f"H{row}": 0})
     result = preview(raw, source)
     assert result["issues"] == []
@@ -87,13 +94,15 @@ def test_zero_is_an_absolute_count_in_each_domestic_quality(source, quality, row
     assert int(result["rows"][0]["delta_units"]) < 0
 
 
-def test_blank_is_not_zero(source):
+def test_blank_is_not_zero(source: CountSource) -> None:
     raw = modify(inventory_count_workbook(*source), {"H2": None})
     assert preview(raw, source)["rows"] == []
 
 
 @pytest.mark.parametrize("value", [-1, 1.5, "=8+1", True, "1" * 19])
-def test_invalid_count_has_a_chinese_source_row_and_cannot_post(source, value):
+def test_invalid_count_has_a_chinese_source_row_and_cannot_post(
+    source: CountSource, value: Any
+) -> None:
     raw = modify(inventory_count_workbook(*source), {"H2": value})
     result = preview(raw, source)
     assert result["rows"] == []
@@ -102,7 +111,7 @@ def test_invalid_count_has_a_chinese_source_row_and_cannot_post(source, value):
 
 
 @pytest.mark.parametrize("field", ["site_id", "warehouse_id", "owner_id"])
-def test_cross_scope_reimport_is_rejected(source, field):
+def test_cross_scope_reimport_is_rejected(source: CountSource, field: str) -> None:
     raw = inventory_count_workbook(*source)
     other = deepcopy(source)
     other[0][field] = "999"
@@ -110,7 +119,9 @@ def test_cross_scope_reimport_is_rejected(source, field):
         preview(raw, other)
 
 
-def test_repeated_posted_file_is_stale_instead_of_a_second_receipt(source):
+def test_repeated_posted_file_is_stale_instead_of_a_second_receipt(
+    source: CountSource,
+) -> None:
     raw = modify(inventory_count_workbook(*source), {"H2": "9"})
     result = preview(raw, source)
     assert result["rows"][0]["delta_units"] == "1"
@@ -121,7 +132,9 @@ def test_repeated_posted_file_is_stale_instead_of_a_second_receipt(source):
     assert "库存已变化" in repeated["issues"][0]["message"]
 
 
-def test_catalog_revision_and_unknown_baseline_are_not_guessed(source):
+def test_catalog_revision_and_unknown_baseline_are_not_guessed(
+    source: CountSource,
+) -> None:
     raw = modify(inventory_count_workbook(*source), {"H2": "9"})
     changed = deepcopy(source)
     changed[2]["11"]["catalog_version"] = "1:3"
@@ -131,7 +144,9 @@ def test_catalog_revision_and_unknown_baseline_are_not_guessed(source):
     assert "数量待核" in preview(raw, changed)["issues"][0]["message"]
 
 
-def test_fba_exports_other_qualities_read_only_and_keeps_the_existing_writer(source):
+def test_fba_exports_other_qualities_read_only_and_keeps_the_existing_writer(
+    source: CountSource,
+) -> None:
     source[0].update(warehouse_type="FBA", fba_scope_id="7", fba_revision="4")
     raw = inventory_count_workbook(*source)
     book = load_workbook(BytesIO(raw))
@@ -145,10 +160,14 @@ def test_fba_exports_other_qualities_read_only_and_keeps_the_existing_writer(sou
     assert blocked["rows"] == [] and "调整可售状态" in blocked["issues"][0]["message"]
 
 
-def test_server_scope_context_filters_warehouse_owner_and_fba_catalog(monkeypatch):
+def test_server_scope_context_filters_warehouse_owner_and_fba_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.api import production as api
 
-    def read(_settings, _context, _method, path, **_kwargs):
+    def read(
+        _settings: Any, _context: Any, _method: str, path: str, **_kwargs: Any
+    ) -> dict[str, Any]:
         if path == "inventory/availability":
             return {
                 "scopes": [
@@ -185,17 +204,21 @@ def test_server_scope_context_filters_warehouse_owner_and_fba_catalog(monkeypatc
     monkeypatch.setattr(
         api, "catalog_for_report_scope", lambda *_: {"11": {}, "12": {}}
     )
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=None)))
+    request: Any = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(settings=None))
+    )
+    context: Any = SimpleNamespace(site_id=1)
+    engine: Any = None
     scope, balances, catalog = api._count_exchange_context(
-        request, SimpleNamespace(site_id=1), None, 2, 1
+        request, context, engine, 2, 1
     )
     assert scope["fba_scope_id"] == "7"
     assert list(catalog) == ["11"] and len(balances) == 1
     with pytest.raises(ApiError):
-        api._count_exchange_context(request, SimpleNamespace(site_id=1), None, 2, 9)
+        api._count_exchange_context(request, context, engine, 2, 9)
 
 
-def test_duplicate_changed_rows_block_the_whole_preview(source):
+def test_duplicate_changed_rows_block_the_whole_preview(source: CountSource) -> None:
     raw = modify(inventory_count_workbook(*source), {"H2": "9"})
     book = load_workbook(BytesIO(raw))
     sheet = book["库存盘点"]
@@ -208,19 +231,20 @@ def test_duplicate_changed_rows_block_the_whole_preview(source):
     assert "重复" in result["issues"][0]["message"]
 
 
-def test_viewer_cannot_upload_a_count_preview():
+def test_viewer_cannot_upload_a_count_preview() -> None:
     from app.api.production import count_exchange_preview
 
+    request: Any = None
+    context: Any = SimpleNamespace(principal_roles=frozenset({"viewer"}))
+    engine: Any = None
     with pytest.raises(ApiError) as caught:
-        asyncio.run(
-            count_exchange_preview(
-                None, SimpleNamespace(principal_roles=frozenset({"viewer"})), None, 1, 1
-            )
-        )
+        asyncio.run(count_exchange_preview(request, context, engine, 1, 1))
     assert caught.value.status_code == 403
 
 
-def test_export_keeps_unmatched_balances_visible_without_inventing_identity(source):
+def test_export_keeps_unmatched_balances_visible_without_inventing_identity(
+    source: CountSource,
+) -> None:
     source[1].append({**source[1][0], "sku_id": "999"})
     book = load_workbook(BytesIO(inventory_count_workbook(*source)))
     assert book["库存汇总"].max_row == 3

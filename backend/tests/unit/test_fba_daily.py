@@ -317,7 +317,7 @@ def test_sync_budget_credits_only_uncovered_returns() -> None:
     projection["sales"] = [
         {"sku_id": "2", "report_units": "1", "business_date": "2026-11-07"}
     ]
-    state = {
+    state: dict[str, Any] = {
         "identities": [{"scope_id": "1", "sku_id": "2", "sellable": "0"}],
         "actions": [],
     }
@@ -345,11 +345,15 @@ def test_covered_source_gaps_are_preserved_without_requesting_duplicate_stock() 
     assert result["covered_issues"][0]["source_row"] == 2
     # A future count, different quality or mismatched platform identity cannot
     # settle a source gap for this historical query or a different inventory.
-    for changes in [
+    variations: list[dict[str, Any]] = [
         dict(as_of=date(2026, 11, 4)),
         dict(snapshot_cutoffs={"2:DEFECTIVE": "2026-11-05"}),
-    ]:
-        args = {"snapshot_cutoffs": {"2:QUALIFIED": "2026-11-05"}, **changes}
+    ]
+    for changes in variations:
+        args: dict[str, Any] = {
+            "snapshot_cutoffs": {"2:QUALIFIED": "2026-11-05"},
+            **changes,
+        }
         assert report_projection(rows, SCOPE, IDENTITIES, [], **args)["issues"]
     assert report_projection(
         [
@@ -373,7 +377,10 @@ def test_pending_sales_explain_quantity_gap_and_keep_report_locations() -> None:
         "sku": "TEST-SKU",
         "units_ordered": 4,
     }
-    state = {"identities": [{**IDENTITIES[0], "sellable": "3"}], "actions": []}
+    state: dict[str, Any] = {
+        "identities": [{**IDENTITIES[0], "sellable": "3"}],
+        "actions": [],
+    }
     result = prepare_stock_sync(project([sale]), state, SCOPE)
     issue = result["issues"][0]
     assert (

@@ -11,8 +11,8 @@ from zipfile import BadZipFile, ZipFile
 
 from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]
 from openpyxl.styles import Alignment, Font, PatternFill  # type: ignore[import-untyped]
-from openpyxl.utils.exceptions import (
-    InvalidFileException,  # type: ignore[import-untyped]
+from openpyxl.utils.exceptions import (  # type: ignore[import-untyped]
+    InvalidFileException,
 )
 
 from app.api.errors import ApiError
@@ -272,9 +272,8 @@ def preview_inventory_count(
                 message = "同一商品同一状态重复，请保留一条实盘总数。"
             elif not item or not balance or item.get("status") != "active":
                 message = "规格不属于当前已建账商品范围，或已停用，请勿修改规格ID。"
-            elif (
-                quality not in QUALITY_CODES
-                or (scope["warehouse_type"] == "FBA" and quality != "合格")
+            elif quality not in QUALITY_CODES or (
+                scope["warehouse_type"] == "FBA" and quality != "合格"
             ):
                 message = "此状态仅供查看；FBA待检和不可售变更请沿调整可售状态办理。"
             elif _text(values[9]) != str(item["catalog_version"]):
@@ -291,6 +290,7 @@ def preview_inventory_count(
             if message:
                 issues.append({"sheet": "库存盘点", "row": number, "message": message})
                 continue
+            assert item is not None and balance is not None
             current = int(str(balance[QUALITIES[quality]]))
             if int(desired) == current:
                 skipped += 1

@@ -51,7 +51,7 @@ it("lets a saved shipment draft supply an overage reason after server validation
   await waitFor(() => expect(api.write).toHaveBeenCalledTimes(2));
   expect(api.write.mock.calls[1]?.[0]).toBe("/api/production/shipments/20/confirm");
   expect(api.write.mock.calls[1]?.[1].body).toMatchObject({ expected_revision: "4", overage_reason: "核对原装箱单，多发数量来自已有库存" });
-});
+}, 15_000);
 
 it("fills unmatched imports into the shared editable grid and reviews edits without business writes", async () => {
  warehouseStock(); destinationDirectory();

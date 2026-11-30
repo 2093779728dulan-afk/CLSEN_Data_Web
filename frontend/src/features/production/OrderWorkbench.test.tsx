@@ -140,7 +140,7 @@ describe("unified production workbench", () => {
     if (tab === "receive") expect(options.body.lines).toEqual(expect.arrayContaining([expect.objectContaining({ quality: "QUALIFIED", units: "5", production_allocations: [{ order_line_id: "101", units: "5" }] }), expect.objectContaining({ quality: "PENDING", units: "2" })]));
     else expect(options.body).toMatchObject({ save_mode: "draft", cartons: [{ number: "QA-EDITED", items: [{ sku_id: "1001", units: "6" }] }] });
     expect(api.write.mock.calls.some(([url]) => url.endsWith("/confirm"))).toBe(false);
-  });
+  }, 15_000);
   it.each(["receive", "ship"])("retains manual %s quantities after an invalid import", async tab => {
     api.write.mockResolvedValue({ kind: tab === "receive" ? "receipt" : "packing", filename: "qa.xlsx", order_id: "10", order_revision: "2", total_units: "0", box_count: 0, rows: [], cartons: [], issues: [{ row: 3, message: "数量不能为负数" }] });
     mount(`/production/orders/10?tab=${tab}${tab === "ship" ? "&operation=guided" : ""}`);

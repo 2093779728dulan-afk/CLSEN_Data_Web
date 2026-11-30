@@ -842,6 +842,7 @@ async def count_exchange_preview(
         result,
     )
 
+
 @router.get("/inventory/count-table/template")
 def inventory_count_template(
     request: Request,

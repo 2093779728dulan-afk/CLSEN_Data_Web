@@ -70,6 +70,7 @@ def test_partial_receipt_and_signed_correction_settle_only_the_original_source(
     basis: Any,
 ) -> None:
     source = load_transit_opening(*basis)
+    assert source is not None
     source["settlements"] = [
         {
             "event_id": "1",

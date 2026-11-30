@@ -26,7 +26,7 @@ from openpyxl import load_workbook  # type: ignore[import-untyped]
 def test_stock_status_marks_pending_and_missing_dates_without_changing_numbers() -> (
     None
 ):
-    rows = [
+    rows: list[dict[str, Any]] = [
         {"sku_id": "20", "values": {"available": quantity(39), "fba": quantity(39)}}
     ]
     daily = {

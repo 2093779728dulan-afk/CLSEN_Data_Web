@@ -3,14 +3,17 @@ import json
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from app.api.errors import ApiError
 from app.production.fba_historical import annotate_batch, verified_exclusions
 
+Evidence = tuple[SimpleNamespace, SimpleNamespace, dict[str, Any], dict[str, Any]]
+
 
 @pytest.fixture
-def evidence(tmp_path: Path):
+def evidence(tmp_path: Path) -> Evidence:
     raw = json.dumps(
         {"new_receipt_events": 0, "stock_basis": "BOOK_PROJECTION"}
     ).encode()
@@ -64,7 +67,9 @@ def evidence(tmp_path: Path):
     )
 
 
-def test_only_retained_explicit_projection_proof_enables_review(evidence):
+def test_only_retained_explicit_projection_proof_enables_review(
+    evidence: Evidence,
+) -> None:
     settings, context, batch, decision = evidence
     annotate_batch(batch, settings, context, "clsen_data_test_history")
     assert batch["rows"][0]["historical_source_candidate"]["review_available"] is True
@@ -84,7 +89,9 @@ def test_only_retained_explicit_projection_proof_enables_review(evidence):
             )
 
 
-def test_actual_snapshot_cannot_be_excluded_by_checkbox_or_revised_id(evidence):
+def test_actual_snapshot_cannot_be_excluded_by_checkbox_or_revised_id(
+    evidence: Evidence,
+) -> None:
     settings, context, batch, decision = evidence
     newer = deepcopy(batch)
     newer["rows"][0]["historical_source_candidate"]["snapshots"] = [
@@ -106,7 +113,9 @@ def test_actual_snapshot_cannot_be_excluded_by_checkbox_or_revised_id(evidence):
             )
 
 
-def test_missing_or_changed_basis_does_not_turn_unknown_into_zero(evidence):
+def test_missing_or_changed_basis_does_not_turn_unknown_into_zero(
+    evidence: Evidence,
+) -> None:
     settings, context, batch, decision = evidence
     path = Path(settings.production_inventory_source_root)
     (path / "proof.json").write_text("changed", encoding="utf-8")
@@ -124,7 +133,9 @@ def test_missing_or_changed_basis_does_not_turn_unknown_into_zero(evidence):
 @pytest.mark.parametrize(
     "database,site", [("clsen_data_test_other", 1), ("clsen_data_test_history", 2)]
 )
-def test_proof_is_bound_to_the_current_database_and_site(evidence, database, site):
+def test_proof_is_bound_to_the_current_database_and_site(
+    evidence: Evidence, database: str, site: int
+) -> None:
     settings, _, batch, _ = evidence
     with pytest.raises(ApiError):
         annotate_batch(batch, settings, SimpleNamespace(site_id=site), database)
