@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "305aef91aaafe18ff75b982479145469daf2a4b0",
-  "source_tree": "97c518a4f505a57b8b0b0ba5d48c5feb8d607f00",
+  "source_sha": "f24ed1db3ddbb6b18e4cebf88e6bc53e24ed3c96",
+  "source_tree": "a468f3c9a3478d145fb4b7f1f8b2ef0f18d31efb",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -44,13 +44,13 @@
     },
     {
       "path": "backend-java/Dockerfile",
-      "git_blob": "004d980ad3b5cd8f1f33396de709b11c5bc3bc6c",
-      "sha256": "eda671654e94ab8730a7e3b79bfa9c8baa570fb92020128962a17f29daf4795d"
+      "git_blob": "b07deeb0ade9eec3c1026e4906ca6cc8e3acf338",
+      "sha256": "a62585e505747fa82090927d6b372ff5ed6daabc85af87f483f7a1fcf581aa8f"
     },
     {
       "path": "backend-java/pom.xml",
-      "git_blob": "ff05f1a03e9f04119edd1b8139d878d1541394e1",
-      "sha256": "467fd7c87bbc4385ebe630e166443a7ddd447ddbbe1138bba5069ce659b0cfec"
+      "git_blob": "4c4e24f8b458100decc2c05d1c6725691ea9ead0",
+      "sha256": "72316d48df4873e702e71fd10c186e4c1be9a65535ce25bc098241d7bb99dc66"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/CatalogAuthority.java",
@@ -89,8 +89,8 @@
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/FbaInventoryStore.java",
-      "git_blob": "8e7785c444afb48d854e0090baab5728f2fed206",
-      "sha256": "cd5bbe6da55e119de76198de28b56471fa227544d1a2be1e24bb8289741825ea"
+      "git_blob": "d03c30bfb267aa46bca1b2ce0c2fdc9d9c634828",
+      "sha256": "8257fe47dde14abf1a6dfd00723f4f6fb63e71458a8b0c77e5fd1e7c9a9985cb"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InternalIdentityFilter.java",
@@ -114,13 +114,13 @@
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InventoryOverviewSheetStore.java",
-      "git_blob": "ec3d4bcaf0517a07530a072aca7b0740688478a8",
-      "sha256": "c07b089cb3e7db65a59b6db017ecc341217ce800e3a92a09962aaaac937c8068"
+      "git_blob": "42567bc399d6f12656045cd3a8b62f9562df5a5c",
+      "sha256": "5d6f5c8f7ee0f8267ad618134d93675d33e59b0373690b87eca2c674c0cda879"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InventoryService.java",
-      "git_blob": "4d3b2a7a6178f86ea77fd40d79682b9125213aa9",
-      "sha256": "d8bec9caa4970f270fc3cb9078c6d8e9e47ae807d5902f44ab698746bfa300b4"
+      "git_blob": "8aaeaa2f4e7abe162f3d4ef803a0dc93f7cc337e",
+      "sha256": "b33f6aa137d972009c3ea75300278164d31ca3de4a19751addfe262e1ee9c50b"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionApplication.java",
@@ -309,8 +309,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaInventoryDatabaseTest.java",
-      "git_blob": "02c77c7915ca9f3fd9de45cd30d2e78a5acc92b1",
-      "sha256": "d07e2c86425140d2c17f5cb5b02a4ec5581b7b211266ef61cd07f64c3bd42b3f"
+      "git_blob": "222db7daa2f2d8facbc280d099ca0286645be405",
+      "sha256": "936e69c2280b1efd35ec5b7fd84432460c9f3d1e62375b8e5836bbc9bcd0033f"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaUnifiedReceiptsDatabaseTest.java",
@@ -799,8 +799,8 @@
     },
     {
       "path": "backend/app/api/production.py",
-      "git_blob": "ee298949fae00a2b59766db5c4b51b28df414499",
-      "sha256": "f5626bcb65b0bae3f24277bf3e7b1d2cdba5ea1c2e4ba2e20a129059375bd97f"
+      "git_blob": "ba6864a82a796f168e8d15af671424eb6c8557c5",
+      "sha256": "0909964c13752fbec7016ae2be792501cedf4c05971f5dac5d2031988935168f"
     },
     {
       "path": "backend/app/api/production_fba.py",
@@ -1549,8 +1549,8 @@
     },
     {
       "path": "backend/app/production/inventory_overview.py",
-      "git_blob": "1d9a4a142e0662136dbc07b13ec0b0877293e804",
-      "sha256": "2abf6b059dce0e0b65ee63c4f68b9f58f1b773c0ee715e2a2064c1645b033d8c"
+      "git_blob": "ad1e4c85edecd675ab41f0387baadc54b454f1b8",
+      "sha256": "d7d7abb8e31402ae14db99f34ef082f38d6eb078fb45bd05dc581756e78e8e34"
     },
     {
       "path": "backend/app/production/inventory_product_match.py",
@@ -3034,8 +3034,8 @@
     },
     {
       "path": "backend/tests/unit/test_inventory_overview.py",
-      "git_blob": "7d5a2521a3ca684ba5ea5a33f5f375ac75cfe4c4",
-      "sha256": "6904dfba11d2f665d2bb9d257469865e57948f097a278cbaa3a6cb8fc26ec2c0"
+      "git_blob": "a12851d24579f0644eba69916404bd7378b2dc7b",
+      "sha256": "63c2ca55839a3ff0fea7688c476822b90763e13e22bff7168c247aa3528c90ab"
     },
     {
       "path": "backend/tests/unit/test_inventory_product_match.py",
@@ -16034,8 +16034,8 @@
     },
     {
       "path": "ops/DEPLOYMENT.md",
-      "git_blob": "1566015685740c947feb31fd9c3a88c0118ebfc3",
-      "sha256": "dadf688d26ca8e6f5a0bb18bc6bccacac2bd34d33724ef8912072c8b403c9e1e"
+      "git_blob": "eb3e787f630b38a049bd56c2947e97f9f1f3f770",
+      "sha256": "081f924fcf138ba70104ba071aa642401e496670a5cce29cf6f4f6ee0673b666"
     },
     {
       "path": "ops/backup-production.ps1",
@@ -16234,13 +16234,13 @@
     },
     {
       "path": "scripts/run-production-ci.py",
-      "git_blob": "289b2ed9e1044979d3aff1e3c74684da19cb7f98",
-      "sha256": "d902b84559c03037739e6b0fae3e5f3d2411089d98ca8de98dac7ab39f164515"
+      "git_blob": "7e8e1b19be1b8631106aa51e7fa6a097f1e860b7",
+      "sha256": "af7ee975a9fafc04e6dd96202db9f6b3184efa5178e486a28c534fb397a1b168"
     },
     {
       "path": "scripts/run-production-local.py",
-      "git_blob": "2c95e88e74da17cc4e031d52f294f4857bc807eb",
-      "sha256": "08a7ea5e0b42f01c1738d9a3b3b96f25676083373ba0ab87bd8ed277bf76a336"
+      "git_blob": "cf676d321ef4f7c5af6bcc1efcf547fef8781d44",
+      "sha256": "7873c80df54ebf9c7fc7881cda6202c176692759366fb077c841064dd29a76bc"
     },
     {
       "path": "scripts/run-project-optimization-baseline.ps1",

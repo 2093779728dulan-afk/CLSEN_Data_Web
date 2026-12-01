@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from datetime import date
 from io import BytesIO
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from app.api.errors import ApiError
 from app.production.inventory_overview import (
     _effective_events,
     _historical_stock,
@@ -21,6 +22,160 @@ from app.production.inventory_overview import (
     sum_quantities,
 )
 from openpyxl import load_workbook  # type: ignore[import-untyped]
+
+
+@pytest.mark.parametrize(
+    "as_of", ["2026-11-01", "2026-11-08", date.today().isoformat()]
+)
+def test_summary_read_preserves_history_version_and_details_contract(
+    monkeypatch: pytest.MonkeyPatch, as_of: str
+) -> None:
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from app.production import inventory_overview as overview
+
+    domestic = {"warehouse_id": "5", "owner_id": "1", "cutoff_on": "2026-11-01"}
+    fba = {
+        "id": "7",
+        "warehouse_id": "6",
+        "owner_id": "1",
+        "cutoff_on": "2026-11-01",
+        "report_source_scope_id": "1",
+    }
+
+    def balance(warehouse: str, units: str) -> dict[str, Any]:
+        return {
+            "warehouse_id": warehouse,
+            "owner_id": "1",
+            "sku_id": "20",
+            "state": "ready",
+            "on_hand_units": units,
+            "qualified_units": units,
+            "pending_units": "0",
+            "defective_units": "0",
+            "unassessed_units": "0",
+            "held_units": "0",
+            "reserved_units": "0",
+            "free_available_units": units,
+        }
+
+    facts = {
+        **production_facts(),
+        "resolved_scope": {"domestic": domestic, "fba": fba},
+        "report_scope_count": 1,
+        "domestic_stock": {"items": [balance("5", "10")]},
+        "fba_state": {
+            "stock": {"items": [balance("6", "8")]},
+            "identities": [{"sku_id": "20", "scope_id": "7"}],
+            "scopes": [fba],
+            "actions": [],
+            "events": [],
+            "classification_summary": {"7": {"ready": True, "items": []}},
+        },
+        "events": [
+            {
+                "id": str(i),
+                "warehouse_id": w,
+                "owner_id": "1",
+                "sku_id": "20",
+                "quality": "QUALIFIED",
+                "delta_units": units,
+                "document_kind": "opening",
+                "document_id": str(i),
+                "revision": "1",
+                "reason": "FICTIONAL opening",
+                "business_date": "2026-11-01",
+            }
+            for i, (w, units) in enumerate([("5", "10"), ("6", "8")], 1)
+        ],
+        "shipment_sources": [],
+        "identity_changes": [],
+        "occupancy_history": [],
+        "transit": [],
+        "settings": {
+            "style_ids": [],
+            "sku_alert_settings": {},
+            "revision": "1",
+            "can_manage": False,
+        },
+    }
+    catalog = {
+        "20": {
+            "sku_id": "20",
+            "style_id": "2",
+            "style_code": "FICTIONAL",
+            "standard_color": "Blue",
+            "standard_size": "M",
+            "label": "FICTIONAL-Blue-M",
+            "code": "FICTIONAL-Blue-M",
+            "status": "active",
+            "catalog_version": "1:1",
+        }
+    }
+    reports = {
+        **overview._unavailable_reports("fixture"),
+        "business": [{"sku_id": "20", "metric_date": "2026-11-01", "units": "3"}],
+        "returns": [],
+        "read_from": "2026-11-01",
+        "daily": {
+            "latest_report_on": "2026-11-01",
+            "issues": [
+                {"code": "sales_pending", "sku_id": "20", "report_date": "2026-11-01"}
+            ],
+        },
+    }
+    monkeypatch.setattr(overview, "load_sheet_source", lambda *_: None)
+    monkeypatch.setattr(overview, "production_skus", lambda *_: catalog)
+    monkeypatch.setattr(overview, "catalog_for_report_scope", lambda *_: catalog)
+    monkeypatch.setattr(
+        overview, "production_request", lambda *_, **__: deepcopy(facts)
+    )
+    monkeypatch.setattr(overview, "load_transit_opening", lambda *_: None)
+    monkeypatch.setattr(overview, "load_workbook_metrics", lambda *_: None)
+    repository = MagicMock()
+    repository.inventory_days.side_effect = lambda **_: deepcopy(reports)
+    monkeypatch.setattr(
+        overview, "MySqlStyleAnalyticsRepository", lambda *_: repository
+    )
+    settings = SimpleNamespace(production_inventory_source_root="")
+    context = SimpleNamespace(
+        reporting_timezone="UTC", site_id=1, site_config_version_id=1
+    )
+    query = {
+        "as_of": as_of,
+        "domestic_warehouse_id": "5",
+        "domestic_owner_id": "1",
+        "fba_scope_id": "7",
+    }
+    full = overview.read_sheet(settings, context, MagicMock(), query)
+    light = overview.read_sheet(
+        settings, context, MagicMock(), query, include_details=False
+    )
+    assert sheet_summary(light, compact=True) == sheet_summary(full, compact=True)
+    assert full["rows"][0]["records"] and full["daily_rows"]
+    assert not (
+        {"records", "stock_explanation", "history_from"} & light["rows"][0].keys()
+    )
+    assert not (
+        {"daily_rows", "daily", "coverage", "platform", "report_provenance"}
+        & light.keys()
+    )
+    assert (
+        sheet_details(full, {"metric": "domestic", "sku_id": "20"})["version"]
+        == light["version"]
+    )
+    assert sheet_workbook(full, query)[:2] == b"PK"
+    with pytest.raises(ApiError) as stale:
+        overview.read_sheet(
+            settings,
+            context,
+            MagicMock(),
+            {**query, "version": "stale"},
+            include_details=False,
+        )
+    assert cast(dict[str, Any], stale.value.detail)["code"] == "sheet_refresh_required"
 
 
 def test_stock_status_marks_pending_and_missing_dates_without_changing_numbers() -> (
@@ -597,7 +752,7 @@ def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers() -
         "as_of": "2026-11-09",
         "cumulative_from": "2026-11-08",
         "periods": periods(date(2026, 11, 9)),
-        "application_version": "1.2.1",
+        "application_version": "1.2.2",
         "version": "source-version",
         "reporting_timezone": "America/Los_Angeles",
         "filter": {},

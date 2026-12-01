@@ -44,6 +44,52 @@ class FbaInventoryDatabaseTest {
     static JsonNode upload(String raw,List<Map<String,Object>> rows){return call("fba-uploads",Map.of("scope_id",String.valueOf(scope),"filename","SIMULATED.csv","file_base64",Base64.getEncoder().encodeToString(raw.getBytes()),"_parsed",Map.of("rows",rows,"issues",List.of())));}
     static JsonNode save(long batch,long revision,List<Map<String,Object>> decisions){return call("fba-batch-save",Map.of("batch_id",String.valueOf(batch),"expected_revision",String.valueOf(revision),"decisions",decisions,"reason","SIMULATED explicit decision evidence"));}
     static JsonNode confirm(long batch,long revision,List<String> rows){return call("fba-batch-confirm",Map.of("batch_id",String.valueOf(batch),"expected_revision",String.valueOf(revision),"source_rows",rows,"reason","SIMULATED check and confirm selected physical receipts"));}
+    @Test void overviewUsesBatchedBalancesWithoutChangingDefaultFbaFacts() {
+        tx.executeWithoutResult(t->{
+            db.update("INSERT INTO production_warehouse(site_id,id,name,type,country,profile) VALUES(?,9,'SIMULATED home domestic','OWN','CN','{}')",SITE);
+            db.update("INSERT INTO inventory_scope(site_id,warehouse_id,owner_id,warehouse_name,owner_name,cutoff_on,source_reference,opening_token,opening_metadata) VALUES(?,9,1,'SIMULATED home domestic','SIMULATED owner','2026-10-01','SIMULATED-home-source',?,?)",SITE,UUID.randomUUID().toString(),"{\"fixture\":\"shared-opening-proof\"}");
+            db.update("INSERT INTO inventory_balance(site_id,warehouse_id,owner_id,sku_id,sku_label,catalog_version,qualified_units) VALUES(?,9,1,1001,'TEST-SKU','DEMO_LOCAL_ONLY-v1',10)",SITE);
+            db.update("INSERT INTO production_warehouse(site_id,id,name,type,country,profile) VALUES(?,10,'SIMULATED home FBA','FBA','US','{}')",SITE);
+            db.update("INSERT INTO inventory_scope(site_id,warehouse_id,owner_id,warehouse_name,owner_name,cutoff_on,source_reference,opening_token,opening_metadata) VALUES(?,10,1,'SIMULATED home FBA','SIMULATED owner','2026-10-01','SIMULATED-home-FBA',?,'{}')",SITE,UUID.randomUUID().toString());
+            db.update("INSERT INTO inventory_balance(site_id,warehouse_id,owner_id,sku_id,sku_label,catalog_version,qualified_units) VALUES(?,10,1,1001,'TEST-SKU','DEMO_LOCAL_ONLY-v1',6)",SITE);
+            db.update("INSERT INTO fba_scope(site_id,warehouse_id,owner_id,seller_account,marketplace,report_source_scope_id,store_evidence,catalog_version,cutoff_on,opening_basis,simulated) VALUES(?,10,1,'SIMULATED-HOME','US',1,'SIMULATED HOME','DEMO_LOCAL_ONLY-v1','2026-10-01','SIMULATED HOME',TRUE)",SITE);
+
+        });
+        try {
+            var full=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","10"))));
+            var light=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","10","stock_projection","balances"))));
+            assertEquals("balances",light.path("stock").path("projection").asText());
+            for(var field:full.properties())if(!field.getKey().equals("stock"))assertEquals(field.getValue(),light.path(field.getKey()),field.getKey());
+            assertEquals(full.path("stock").path("items").size(),light.path("stock").path("items").size());
+            for(int i=0;i<full.path("stock").path("items").size();i++){
+                var original=full.path("stock").path("items").get(i);
+                var projected=light.path("stock").path("items").get(i);
+                for(var field:original.properties())if(!field.getKey().equals("opening_metadata"))assertEquals(field.getValue(),projected.path(field.getKey()),field.getKey());
+                assertFalse(projected.has("opening_metadata"));
+            }
+            var query=Map.of("as_of","2026-11-30","domestic_warehouse_id","9","domestic_owner_id","1","fba_scope_id",db.queryForObject("SELECT id FROM fba_scope WHERE site_id=? AND warehouse_id=10",String.class,SITE));
+            var overview=json.valueToTree(tx.execute(t->inventory.read(actor,"overview-sheet",query)));
+            assertEquals("balances",overview.path("domestic_stock").path("projection").asText());
+            assertEquals("balances",overview.path("fba_state").path("stock").path("projection").asText());
+            assertEquals("10",overview.path("domestic_stock").path("items").get(0).path("on_hand_units").asText());
+            assertFalse(overview.path("domestic_stock").path("items").get(0).has("opening_metadata"));
+            assertTrue(overview.path("resolved_scope").path("domestic").path("opening_metadata").asText().contains("shared-opening-proof"));
+            var legacy=json.valueToTree(tx.execute(t->inventory.read(actor,"availability",Map.of("warehouse_id","9","owner_id","1"))));
+            assertTrue(legacy.path("items").get(0).has("opening_metadata"));
+            var otherSite=new ProductionContext(SITE+1,1,Set.of("viewer"),"SIMULATED other site");
+            assertThrows(ProductionError.class,()->tx.execute(t->inventory.read(otherSite,"overview-sheet",query)));
+            var otherOwner=new HashMap<>(query);otherOwner.put("domestic_owner_id","2");
+            assertThrows(ProductionError.class,()->tx.execute(t->inventory.read(actor,"overview-sheet",otherOwner)));
+            assertThrows(ProductionError.class,()->tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","10","stock_projection","invalid"))));
+        } finally {
+            tx.executeWithoutResult(t->{
+                db.update("DELETE FROM fba_scope WHERE site_id=? AND warehouse_id=10",SITE);
+                db.update("DELETE FROM inventory_balance WHERE site_id=? AND warehouse_id IN (9,10)",SITE);
+                db.update("DELETE FROM inventory_scope WHERE site_id=? AND warehouse_id IN (9,10)",SITE);
+                db.update("DELETE FROM production_warehouse WHERE site_id=? AND id IN (9,10)",SITE);
+            });
+        }
+    }
     @Test void receiptFulfillmentReturnTransactionsAndAmbiguousOverlap()throws Exception{
         var init=body(Map.ofEntries(Map.entry("warehouse_id","2"),Map.entry("owner_id","1"),Map.entry("owner_name","SIMULATED owner"),Map.entry("seller_account","SIM-ACCOUNT"),Map.entry("marketplace","amazon_us"),Map.entry("report_source_scope_id","1"),Map.entry("store_evidence","SIMULATED source"),Map.entry("cutoff_on","2026-09-30"),Map.entry("reason","SIMULATED explicitly complete zero opening"),Map.entry("explicit_zero_opening",true),Map.entry("simulated",true),Map.entry("_fba_scope",Map.of("id","1","seller_account","SIM-ACCOUNT","marketplace","amazon_us")),Map.entry("_fba_identities",Map.of("1001",Map.of("seller_sku","TEST-SKU","match",Base64.getEncoder().encodeToString("TEST-SKU".getBytes())))),Map.entry("identities",List.of(Map.of("sku_id","1001","seller_sku","TEST-SKU","fnsku","TEST-FN","asin","TEST-AS","reason","SIMULATED explicitly checked mapping")))));
         var initialized=command("fba-scopes",init);scope=initialized.path("scopes").get(0).path("id").asLong();assertEquals(0,events());assertEquals(0,balance("qualified_units"));

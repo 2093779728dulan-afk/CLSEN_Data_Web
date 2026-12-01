@@ -1063,6 +1063,9 @@ final class FbaInventoryStore {
         return state(c, n(scope.get("warehouse_id")));
     }
     Object state(ProductionContext c,long warehouse){
+        return state(c,warehouse,"full");
+    }
+    Object state(ProductionContext c,long warehouse,String stockProjection){
         var found=rows("SELECT * FROM fba_scope WHERE site_id=? AND warehouse_id=? ORDER BY owner_id",c.site(),warehouse);var result=new LinkedHashMap<String,Object>();result.put("enabled",true);result.put("scopes",found);result.put("initialized",!found.isEmpty());
         for(var item:found){var opening=rows("SELECT opening_metadata FROM inventory_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",c.site(),warehouse,item.get("owner_id"));if(!opening.isEmpty()&&opening.getFirst().get("opening_metadata")!=null)item.put("opening_metadata",node(opening.getFirst().get("opening_metadata")));item.put("transit_receipts",historicalSettlements(c,item));}
         if(found.isEmpty())return result;
@@ -1083,7 +1086,7 @@ final class FbaInventoryStore {
         var actions=rows("SELECT a.id,a.scope_id,a.kind,CAST(a.event_key AS CHAR CHARACTER SET utf8mb4) AS event_key,a.occurred_at,a.status,a.revision,a.related_action_id,a.payload FROM fba_action a JOIN fba_scope s ON s.site_id=a.site_id AND s.id=a.scope_id WHERE s.site_id=? AND s.warehouse_id=? ORDER BY a.id DESC",c.site(),warehouse);for(var action:actions)action.put("payload",node(action.get("payload")));result.put("actions",actions);
         result.put("history",rows("SELECT document_kind,document_id,revision,operation_kind,actor_name,reason,created_at FROM production_revision WHERE site_id=? AND ((document_kind='fba_scope' AND document_id IN (SELECT id FROM fba_scope WHERE site_id=? AND warehouse_id=?)) OR (document_kind='fba_action' AND document_id IN (SELECT a.id FROM fba_action a JOIN fba_scope s ON s.site_id=a.site_id AND s.id=a.scope_id WHERE s.site_id=? AND s.warehouse_id=?)) OR (document_kind='stock' AND operation_kind='POST' AND document_id IN (SELECT d.id FROM inventory_document d JOIN fba_scope s ON s.site_id=d.site_id AND s.warehouse_id=d.warehouse_id AND s.owner_id=d.owner_id WHERE s.site_id=? AND s.warehouse_id=? AND d.kind='ADJUST' AND d.status='POSTED'))) ORDER BY id DESC",c.site(),c.site(),warehouse,c.site(),warehouse,c.site(),warehouse));
         result.put("events",historicalEventReferences(c,result.get("events")));
-        result.put("stock",inventory.read(c,"availability",Map.of("warehouse_id",Long.toString(warehouse))));
+        result.put("stock",inventory.read(c,"availability",Map.of("warehouse_id",Long.toString(warehouse),"projection",stockProjection)));
         result.put("stocktakes",rows("SELECT e.id,s.id AS scope_id,e.document_id,e.sku_id,e.quality,e.delta_units AS units,e.business_date,e.reason FROM inventory_event e JOIN inventory_document d ON d.site_id=e.site_id AND d.id=e.document_id AND d.kind='ADJUST' AND d.status='POSTED' JOIN fba_scope s ON s.site_id=e.site_id AND s.warehouse_id=e.warehouse_id AND s.owner_id=e.owner_id WHERE e.site_id=? AND s.warehouse_id=? AND e.document_kind='stock' ORDER BY e.id",c.site(),warehouse));
         result.put("snapshot_is_stock_event",false);result.put("platform_observation_state",actions.stream().anyMatch(a->"OBSERVATION".equals(a.get("kind"))&&"POSTED".equals(a.get("status")))?"AVAILABLE":"UNKNOWN");return result;
     }

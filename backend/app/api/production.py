@@ -933,7 +933,11 @@ def overview_sheet(
     from app.production.inventory_overview import read_sheet, sheet_summary
 
     sheet = read_sheet(
-        request.app.state.settings, context, engine, dict(request.query_params)
+        request.app.state.settings,
+        context,
+        engine,
+        dict(request.query_params),
+        include_details=request.query_params.get("summary") != "1",
     )
     return (
         sheet_summary(sheet, compact=request.query_params.get("compact") == "1")

@@ -48,8 +48,8 @@ final class InventoryOverviewSheetStore {
         result.put("orders", orders);
         result.put("order_shipments", rows("SELECT a.order_line_id,a.units,s.business_date FROM production_shipment_allocation a JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id JOIN production_shipment s ON s.site_id=x.site_id AND s.id=x.shipment_id WHERE a.site_id=? AND a.is_active=TRUE AND x.is_active=TRUE AND s.status='CONFIRMED' AND x.fulfillment_mode='PRODUCTION_DIRECT' ORDER BY a.id", c.site()));
         result.put("production_revisions", rows("SELECT document_id,revision,operation_kind,effective_date,before_value,after_value FROM production_revision WHERE site_id=? AND document_kind='orders' ORDER BY id", c.site()));
-        result.put("domestic_stock", inventory.read(c, "availability", Map.of("warehouse_id", Long.toString(warehouse), "owner_id", Long.toString(owner))));
-        result.put("fba_state", inventory.read(c, "fba-state", Map.of("warehouse_id", scope.get("warehouse_id").toString())));
+        result.put("domestic_stock", inventory.read(c, "availability", Map.of("warehouse_id", Long.toString(warehouse), "owner_id", Long.toString(owner), "projection", "balances")));
+        result.put("fba_state", inventory.read(c, "fba-state", Map.of("warehouse_id", scope.get("warehouse_id").toString(), "stock_projection", "balances")));
         result.put("events", rows("SELECT id,warehouse_id,owner_id,sku_id,quality,delta_units,document_kind,document_id,revision,reason,business_date FROM inventory_event WHERE site_id=? AND ((warehouse_id=? AND owner_id=?) OR (warehouse_id=? AND owner_id=?)) ORDER BY id", c.site(), warehouse, owner, scope.get("warehouse_id"), scope.get("owner_id")));
         // Current source dates replace the dates attached to correction deltas.
         result.put("stock_sources", rows("SELECT id,warehouse_id,owner_id,status,revision,business_date,kind,line_items FROM inventory_document WHERE site_id=? AND ((warehouse_id=? AND owner_id=?) OR (warehouse_id=? AND owner_id=?)) ORDER BY id", c.site(), warehouse, owner, scope.get("warehouse_id"), scope.get("owner_id")));

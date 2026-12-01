@@ -738,7 +738,12 @@ def stock_data_status(
 
 
 def read_sheet(
-    settings: Any, context: Any, engine: Any, query: dict[str, str]
+    settings: Any,
+    context: Any,
+    engine: Any,
+    query: dict[str, str],
+    *,
+    include_details: bool = True,
 ) -> dict[str, Any]:
     try:
         as_of = date.fromisoformat(query["as_of"])
@@ -1083,7 +1088,6 @@ def read_sheet(
                 "style_id": style,
                 "sku": identity.get("code") or identity["label"],
                 "values": values,
-                "records": records,
                 "production_statuses": [
                     {
                         "order_id": item["order_id"],
@@ -1093,16 +1097,25 @@ def read_sheet(
                     for item in records["production"]
                     if item.get("production_status")
                 ],
-                "stock_explanation": {"domestic": domestic, "fba": fbastock},
+                **(
+                    {
+                        "records": records,
+                        "stock_explanation": {"domestic": domestic, "fba": fbastock},
+                        "history_from": {
+                            "domestic": facts["resolved_scope"]["domestic"][
+                                "cutoff_on"
+                            ],
+                            "fba": fba["cutoff_on"],
+                        },
+                    }
+                    if include_details
+                    else {}
+                ),
                 "alert": {
                     **alert,
                     "level": level,
                     "configurable": sku in identities
                     and identity.get("status") == "active",
-                },
-                "history_from": {
-                    "domestic": facts["resolved_scope"]["domestic"]["cutoff_on"],
-                    "fba": fba["cutoff_on"],
                 },
             }
         )
@@ -1175,7 +1188,7 @@ def read_sheet(
             "来源已更新，请刷新总表后继续；提醒草稿已保留。",
         )
     return {
-        "application_version": "1.2.1",
+        "application_version": "1.2.2",
         "transit_opening": {
             name: transit_opening[name]
             for name in (
@@ -1235,9 +1248,6 @@ def read_sheet(
         "display_styles": sorted(
             display_styles.values(), key=lambda item: item["style_code"]
         ),
-        "report_provenance": reports.get("provenance", {}),
-        "coverage": reports["coverage"],
-        "daily": reports["daily"],
         "issues": (
             [{"label": "存在未指定成品仓/货主的订单，未计入当前范围"}]
             if any(
@@ -1258,16 +1268,25 @@ def read_sheet(
             if reports.get("platform", {}).get("state") in {"pending", "incomplete"}
             else []
         ),
-        "platform": reports.get("platform", {}),
-        "daily_rows": [
+        **(
             {
-                "sku_id": sku,
-                "date": day,
-                "units": str(v["units"]),
-                "returns": str(v["returns"]),
+                "report_provenance": reports.get("provenance", {}),
+                "coverage": reports["coverage"],
+                "daily": reports["daily"],
+                "platform": reports.get("platform", {}),
+                "daily_rows": [
+                    {
+                        "sku_id": sku,
+                        "date": day,
+                        "units": str(v["units"]),
+                        "returns": str(v["returns"]),
+                    }
+                    for (sku, day), v in days.items()
+                ],
             }
-            for (sku, day), v in days.items()
-        ],
+            if include_details
+            else {}
+        ),
         "cumulative_from": reports.get("read_from"),
         "filter": {"q": search, "stock_filter": stock_filter},
         "total_skus": len(result_rows),

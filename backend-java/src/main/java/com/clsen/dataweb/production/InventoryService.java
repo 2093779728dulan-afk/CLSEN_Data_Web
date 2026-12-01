@@ -249,7 +249,9 @@ public class InventoryService {
         if(resource.equals("fba-daily-scopes"))return Map.of("items",fbaEnabled?rows("SELECT s.id,s.report_source_scope_id FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND w.status='ACTIVE'",c.site()):List.of());
         if(resource.equals("fba-state")){
             if(!fbaEnabled)return Map.of("enabled",false);
-            return new FbaInventoryStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("warehouse_id","")),"warehouse_id"));
+            String projection=q.getOrDefault("stock_projection","full");
+            if(!Set.of("full","balances").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
+            return new FbaInventoryStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("warehouse_id","")),"warehouse_id"),projection);
         }
         if(resource.startsWith("fba-batches/"))return new FbaInventoryStore(db,json,this).batch(c,Long.parseLong(resource.substring("fba-batches/".length())));
         if(resource.startsWith("fba-action-scopes/"))return new FbaInventoryStore(db,json,this).actionScopeContext(c,Long.parseLong(resource.substring("fba-action-scopes/".length())));
