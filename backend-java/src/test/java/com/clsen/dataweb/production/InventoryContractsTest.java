@@ -75,6 +75,71 @@ class InventoryContractsTest {
         var initialized=json.valueToTree(stock.read(context,"availability",Map.of("projection","summary")));
         assertTrue(initialized.path("items").isEmpty());assertEquals(1,initialized.path("scopes").size());
     }
+    @Test void balanceListMatchesFullQuantitiesWithoutRepeatingOpeningEvidence() {
+        opening("10");
+        db.update("UPDATE inventory_scope SET opening_metadata=? WHERE site_id=?",json.writeValueAsString(Map.of("quantity_basis","FICTIONAL","rows",List.of(Map.of("evidence","fixture-only")))),context.site());
+        command("holds",Map.of("warehouse_id","1","owner_id","1","sku_id","1001","units","2","reason","虚构冻结"));
+        movement("OUT","1","BORROW");
+        db.update("UPDATE inventory_balance SET pending_units=3,defective_units=2 WHERE site_id=?",context.site());
+        assertBalanceListMatchesFull();
+        db.update("UPDATE inventory_balance SET qualified_units=1 WHERE site_id=?",context.site());
+        assertBalanceListMatchesFull(); // Occupancy shortage must remain unknown, never zero.
+        db.update("UPDATE inventory_balance SET qualified_units=10,unassessed_units=1 WHERE site_id=?",context.site());
+        assertBalanceListMatchesFull();
+        db.update("UPDATE inventory_scope SET opening_metadata=? WHERE site_id=?",json.writeValueAsString(Map.of("owner_state","UNASSIGNED","quantity_basis","FICTIONAL")),context.site());
+        assertBalanceListMatchesFull();
+        assertTrue(json.valueToTree(stock.read(context,"availability",Map.of("projection","balances","owner_id","2"))).path("items").isEmpty());
+        assertTrue(json.valueToTree(stock.read(context,"availability",Map.of("projection","balances","warehouse_id","2"))).path("items").isEmpty());
+        var other=new ProductionContext(context.site()+1,1,Set.of("viewer"));
+        assertTrue(json.valueToTree(stock.read(other,"availability",Map.of("projection","balances"))).path("items").isEmpty());
+        assertThrows(ProductionError.class,()->stock.read(context,"availability",Map.of("projection","balances","sku_id","1001")));
+    }
+    void assertBalanceListMatchesFull() {
+        var full=json.valueToTree(stock.read(context,"availability",Map.of()));
+        var slim=json.valueToTree(stock.read(context,"availability",Map.of("projection","balances")));
+        assertEquals(full.path("items").size(),slim.path("items").size());
+        for(int i=0;i<slim.path("items").size();i++) {
+            var item=slim.path("items").get(i);var original=full.path("items").get(i);
+            for(var field:List.of("warehouse_id","owner_id","sku_id","revision","identity_status","state","on_hand_units","free_available_units","dispatch_allowed_units","held_units","reserved_units","loan_outstanding_units","pending_units","defective_units","qualified_units","unassessed_units","missing"))assertEquals(original.path(field),item.path(field),field);
+            assertFalse(item.has("opening_metadata"));
+        }
+        assertFalse(slim.path("scopes").get(0).has("opening_metadata"));
+        assertTrue(full.path("scopes").get(0).has("opening_metadata"));
+    }
+    @Test void balanceListKeepsSkuOwnerAndWarehouseAggregatesSeparate() {
+        opening("10");movement("OUT","1","BORROW");
+        command("holds",Map.of("warehouse_id","1","owner_id","1","sku_id","1001","units","2","reason","虚构冻结"));
+        var source=order();String line=source.path("lines").get(0).path("id").asText();
+        command("reservations",Map.of("warehouse_id","1","owner_id","1","sku_id","1001","order_line_id",line,"units","3","expected_balance_revision",availability().path("revision").asText(),"reason","虚构预留"));
+        // Fixture-only second owner; do not widen the application's owner-1 opening authorization.
+        db.update("INSERT INTO inventory_scope(site_id,warehouse_id,owner_id,warehouse_name,owner_name,cutoff_on,source_reference,opening_token) VALUES(?,1,2,'虚构性能仓','虚构第二货主','2026-10-01',?,?)",context.site(),"FICTIONAL-OTHER-OWNER-"+context.site(),UUID.randomUUID().toString());
+        db.update("INSERT INTO inventory_balance(site_id,warehouse_id,owner_id,sku_id,sku_label,catalog_version,qualified_units) VALUES(?,1,2,1001,'虚构规格1','DEMO_LOCAL_ONLY-v1',90),(?,1,2,1002,'虚构规格2','DEMO_LOCAL_ONLY-v1',7)",context.site(),context.site());
+        command("holds",Map.of("warehouse_id","1","owner_id","2","sku_id","1001","units","20","reason","其他货主冻结"));
+        command("holds",Map.of("warehouse_id","1","owner_id","2","sku_id","1002","units","1","reason","其他规格冻结"));
+        command("openings/confirm",Map.of("warehouse_id","2","owner_id","1","cutoff_on","2026-10-01","source_reference","FICTIONAL-OTHER-WAREHOUSE-"+context.site(),"reason","虚构第二仓期初","lines",List.of(Map.of("sku_id","1001","quality","QUALIFIED","units","30"))));
+        assertBalanceListMatchesFull();
+        var result=json.valueToTree(stock.read(context,"availability",Map.of("projection","balances","warehouse_id","1","owner_id","1")));
+        assertEquals(1,result.path("items").size());
+        assertEquals("4",result.path("items").get(0).path("free_available_units").asText());
+        assertEquals("1",result.path("items").get(0).path("loan_outstanding_units").asText());
+    }
+    @Test void balanceListPreservesEmptyAndUninitializedScopesAndCatalogRejection() {
+        assertTrue(json.valueToTree(stock.read(context,"availability",Map.of("projection","balances"))).path("scopes").isEmpty());
+        opening("10");
+        var original=org.springframework.test.util.ReflectionTestUtils.getField(stock,"catalogAuthority");
+        var authority=org.mockito.Mockito.mock(CatalogAuthority.class);
+        org.mockito.Mockito.when(authority.enabled()).thenReturn(true);
+        org.mockito.Mockito.when(authority.allowedSkus(context.site())).thenReturn(Set.of());
+        org.springframework.test.util.ReflectionTestUtils.setField(stock,"catalogAuthority",authority);
+        try {
+            assertBalanceListMatchesFull();
+            var item=json.valueToTree(stock.read(context,"availability",Map.of("projection","balances"))).path("items").get(0);
+            assertEquals("not_ready",item.path("state").asText());assertTrue(item.path("free_available_units").isNull());
+        } finally { org.springframework.test.util.ReflectionTestUtils.setField(stock,"catalogAuthority",original); }
+        db.update("DELETE FROM inventory_event WHERE site_id=?",context.site());db.update("DELETE FROM inventory_balance WHERE site_id=?",context.site());
+        var empty=json.valueToTree(stock.read(context,"availability",Map.of("projection","balances")));
+        assertTrue(empty.path("items").isEmpty());assertEquals(1,empty.path("scopes").size());
+    }
     @Test void sharedDisplayIsSiteScopedRoleControlledAndIdempotent() {
         var manager = new ProductionContext(context.site(), 42, Set.of("data_manager"), "display.manager");
         var viewer = new ProductionContext(context.site(), 43, Set.of("viewer"), "display.viewer");

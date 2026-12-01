@@ -1023,7 +1023,7 @@ def test_shared_display_uses_server_catalog_and_requires_manager(
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("projection", ["scopes", "summary"])
+@pytest.mark.parametrize("projection", ["scopes", "summary", "balances"])
 def test_light_availability_preserves_scope_query_and_rejects_sku_projection(
     gateway: tuple[TestClient, list[dict[str, Any]], FastAPI],
     projection: str,

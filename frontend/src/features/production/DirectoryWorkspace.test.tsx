@@ -44,6 +44,36 @@ function installShopStock(catalogVersion = "5:5", memberIds = ["1001", "1002"]) 
   api.read.mockImplementation(path => path === "/api/production/skus?contract_version=2"
     ? Promise.resolve({ items: catalogItems.map(sku => ({ ...sku, catalog_version: catalogVersion })) }) : original(path));
 }
+it("opens warehouse profile without inventory or catalog reads, then loads stock in parallel", async () => {
+  installWarehouseCenterMocks();
+  const router=mount("warehouses","/production/warehouses/1?owner=1&tab=profile");
+  expect(await screen.findByRole("heading",{name:"虚构广州仓"})).toBeVisible();
+  expect(api.read.mock.calls.some(([path])=>path.includes("inventory/availability")||path.includes("/skus?"))).toBe(false);
+  await userEvent.click(screen.getByRole("button",{name:"库存"}));
+  expect(await screen.findByRole("table",{name:"本仓款色尺码库存"})).toBeVisible();
+  expect(api.read.mock.calls.filter(([path])=>path.includes("inventory/availability")).map(([path])=>path)).toEqual(["/api/production/inventory/availability?warehouse_id=1&owner_id=1&projection=balances"]);
+  expect(api.read.mock.calls.filter(([path])=>path.includes("/skus?"))).toHaveLength(1);
+  await act(async()=>{await router.navigate("/production/warehouses/1?owner=1&tab=profile");});
+  await userEvent.click(screen.getByRole("button",{name:"库存"}));
+  expect(await screen.findByRole("table",{name:"本仓款色尺码库存"})).toBeVisible();
+  expect(api.read.mock.calls.filter(([path])=>path.includes("inventory/availability"))).toHaveLength(1);
+  expect(api.write).not.toHaveBeenCalled();
+});
+it("keeps warehouse profile usable when a previous inventory read is pending or fails", async () => {
+  installWarehouseCenterMocks();const original=api.read.getMockImplementation()!;
+  let rejectStock!:(error:Error)=>void;
+  api.read.mockImplementation(path=>path.includes("inventory/availability")?new Promise((_,reject)=>{rejectStock=reject;}):original(path));
+  const router=mount("warehouses","/production/warehouses/1?owner=1&tab=stock");
+  await waitFor(()=>expect(rejectStock).toBeDefined());
+  await userEvent.click(screen.getByRole("button",{name:"资料"}));
+  expect(router.state.location.search).toContain("tab=profile");
+  const heading=await screen.findByRole("heading",{name:"虚构广州仓"});
+  expect(heading.closest("[inert]")).toBeNull();
+  await act(async()=>{rejectStock(new Error("fixture inventory unavailable"));await Promise.resolve();});
+  expect(heading.closest("[inert]")).toBeNull();
+  expect(screen.queryByText("fixture inventory unavailable")).not.toBeInTheDocument();
+  expect(screen.getByRole("button",{name:"库存"})).toBeEnabled();
+});
 it("partitions shop stock without new reads and preserves filters, detail and operation returns", async () => {
   installShopStock();
   const router = mount("warehouses", "/production/warehouses/1?owner=1");

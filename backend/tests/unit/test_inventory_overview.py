@@ -597,7 +597,7 @@ def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers() -
         "as_of": "2026-11-09",
         "cumulative_from": "2026-11-08",
         "periods": periods(date(2026, 11, 9)),
-        "application_version": "1.2.0",
+        "application_version": "1.2.1",
         "version": "source-version",
         "reporting_timezone": "America/Los_Angeles",
         "filter": {},

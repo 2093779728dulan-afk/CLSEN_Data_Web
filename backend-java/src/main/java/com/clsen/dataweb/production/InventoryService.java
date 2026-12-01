@@ -60,15 +60,55 @@ public class InventoryService {
     private long reserved(long site,Key k,String line){String sql="SELECT COALESCE(SUM(units-consumed_units-released_units),0) FROM inventory_reservation WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?";var args=new ArrayList<Object>(List.of(site,k.warehouse,k.owner,k.sku));if(!line.isEmpty()){sql+=" AND order_line_id=?";args.add(line);}return db.queryForObject(sql,Long.class,args.toArray());}
     private long held(long site,Key k){return db.queryForObject("SELECT COALESCE(SUM(units-released_units),0) FROM inventory_hold WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?",Long.class,site,k.warehouse,k.owner,k.sku);}
     private Map<String,Object> available(long site,Key k,String orderLine){
+        boolean identityReady=!catalogAuthority.enabled()||catalogAuthority.permits(site,k.sku);
+        var b=balance(site,k);var s=scope(site,k);
+        if(b==null||s==null)return availability(k,identityReady,b,s,0,0,0,0,true);
+        long h=held(site,k),r=reserved(site,k,""),own=0;
+        for(String line:new TreeSet<>(Arrays.asList(orderLine.split(","))))if(!line.isEmpty()){if(!line.matches("[1-9][0-9]{0,18}"))throw error(422,"invalid_scope","订单明细参数无效。");own=total(own,reserved(site,k,line));}
+        long loan=db.queryForObject("SELECT COALESCE(SUM(borrowed_units-returned_units-settled_units),0) FROM inventory_loan WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=? AND is_active=TRUE",Long.class,site,k.warehouse,k.owner,k.sku);
+        return availability(k,identityReady,b,s,h,r,own,loan,true);
+    }
+    private Map<String,Object> availability(Key k,boolean identityReady,Map<String,Object> b,Map<String,Object> s,long h,long r,long own,long loan,boolean full){
         var result=new LinkedHashMap<String,Object>();result.put("warehouse_id",Long.toString(k.warehouse));result.put("owner_id",Long.toString(k.owner));result.put("sku_id",Long.toString(k.sku));
-        boolean identityReady=!catalogAuthority.enabled()||catalogAuthority.permits(site,k.sku);result.put("identity_status",identityReady?"mapped":"pending");
-        var b=balance(site,k);var s=scope(site,k);if(b==null||s==null){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("on_hand_units",null);result.put("missing","该仓库/货权/SKU尚未登记期初");return result;}
-        result.putAll(b);long q=n(b.get("qualified_units")),h=held(site,k),r=reserved(site,k,""),own=0;for(String line:new TreeSet<>(Arrays.asList(orderLine.split(","))))if(!line.isEmpty()){if(!line.matches("[1-9][0-9]{0,18}"))throw error(422,"invalid_scope","订单明细参数无效。");own=total(own,reserved(site,k,line));}long loan=db.queryForObject("SELECT COALESCE(SUM(borrowed_units-returned_units-settled_units),0) FROM inventory_loan WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=? AND is_active=TRUE",Long.class,site,k.warehouse,k.owner,k.sku);
+        result.put("identity_status",identityReady?"mapped":"pending");
+        if(b==null||s==null){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("on_hand_units",null);result.put("missing","该仓库/货权/SKU尚未登记期初");return result;}
+        long q=n(b.get("qualified_units"));result.putAll(b);
         long occupied=total(h,r),unassessed=n(b.getOrDefault("unassessed_units","0"));boolean shortage=q<occupied;result.put("state",shortage?"shortage":"ready");result.put("held_units",Long.toString(h));result.put("reserved_units",Long.toString(r));result.put("own_reserved_units",Long.toString(own));result.put("shortage_units",Long.toString(Math.max(0,occupied-q)));result.put("free_available_units",shortage?null:Long.toString(q-occupied));result.put("dispatch_allowed_units",shortage?null:Long.toString(total(q-occupied,own)));result.put("on_hand_units",BigInteger.valueOf(q).add(BigInteger.valueOf(n(b.get("pending_units")))).add(BigInteger.valueOf(n(b.get("defective_units")))).add(BigInteger.valueOf(unassessed)).toString());result.put("loan_outstanding_units",Long.toString(loan));result.put("cutoff_on",s.get("cutoff_on"));result.put("source_reference",s.get("source_reference"));
-        JsonNode opening=s.get("opening_metadata")==null?json.createObjectNode():json.readTree(s.get("opening_metadata").toString());
+        JsonNode opening=s.get("opening_metadata") instanceof JsonNode node?node:s.get("opening_metadata")==null?json.createObjectNode():json.readTree(s.get("opening_metadata").toString());
         if(!identityReady){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("missing","历史库存已保留，但尚未与当前服务器商品目录建立唯一对应；当前禁止发货或继续过账。");}
         else if(!shortage&&(unassessed>0||opening.path("owner_state").asText().equals("UNASSIGNED")&&!RealOpeningSource.WAREHOUSE_BASIS.equals(opening.path("quantity_basis").asText()))){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("missing","期初数量已登记，货主及货品状态待核，当前可发尚未就绪。");}
-        if(!opening.isEmpty())result.put("opening_metadata","FBA_REAL_SNAPSHOT".equals(opening.path("quantity_basis").asText())?Map.of("quantity_basis","FBA_REAL_SNAPSHOT","source_id",opening.path("snapshot").path("source_id").asText(),"snapshot_on",opening.path("snapshot").path("snapshot_on").asText(),"simulated",false):opening);return result;
+        if(full&&!opening.isEmpty())result.put("opening_metadata","FBA_REAL_SNAPSHOT".equals(opening.path("quantity_basis").asText())?Map.of("quantity_basis","FBA_REAL_SNAPSHOT","source_id",opening.path("snapshot").path("source_id").asText(),"snapshot_on",opening.path("snapshot").path("snapshot_on").asText(),"simulated",false):opening);return result;
+    }
+    // List-only projection: read each source once in the existing repeatable-read transaction.
+    private Map<String,Object> balanceList(ProductionContext c,String where,List<Object> args){
+        var allowed=catalogAuthority.enabled()?catalogAuthority.allowedSkus(c.site()):Set.<Long>of();
+        String scopedWhere=where.replace("site_id","s.site_id").replace("warehouse_id","s.warehouse_id").replace("owner_id","s.owner_id");
+        var scopes=rows("SELECT s.*,w.name AS current_warehouse_name,w.type AS current_warehouse_type,w.status AS current_warehouse_status FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());
+        var scopeMap=new HashMap<Key,Map<String,Object>>();var scopeOutput=new ArrayList<Object>();
+        for(var scope:scopes){
+            Object name=scope.remove("current_warehouse_name"),type=scope.remove("current_warehouse_type"),status=scope.remove("current_warehouse_status");
+            if(name!=null){scope.put("warehouse_name",name);scope.put("warehouse_type",type);scope.put("warehouse_status",status);}
+            var light=new LinkedHashMap<>(scope);light.remove("opening_metadata");scopeOutput.add(light);
+            Object metadata=scope.get("opening_metadata");
+            if(metadata!=null)scope.put("opening_metadata",json.readTree(metadata.toString()));
+            scopeMap.put(new Key(n(scope.get("warehouse_id")),n(scope.get("owner_id")),0),scope);
+        }
+        var balances=rows("SELECT * FROM inventory_balance WHERE "+where+" ORDER BY warehouse_id,owner_id,sku_id",args.toArray());
+        var holds=occupancies("inventory_hold","units-released_units",where,args);
+        var reservations=occupancies("inventory_reservation","units-consumed_units-released_units",where,args);
+        var loans=occupancies("inventory_loan","borrowed_units-returned_units-settled_units",where+" AND is_active=TRUE",args);
+        var identities=backupDisplayIdentities(c.site());var items=new ArrayList<Object>();
+        for(var balance:balances){
+            var key=new Key(n(balance.get("warehouse_id")),n(balance.get("owner_id")),n(balance.get("sku_id")));
+            var item=availability(key,!catalogAuthority.enabled()||allowed.contains(key.sku),balance,scopeMap.get(new Key(key.warehouse,key.owner,0)),holds.getOrDefault(key,0L),reservations.getOrDefault(key,0L),0,loans.getOrDefault(key,0L),false);
+            enrichDisplayIdentity(item,identities);items.add(item);
+        }
+        return Map.of("items",items,"scopes",scopeOutput,"projection","balances","writes_enabled",writesEnabled||inventoryWritesEnabled,"opening_enabled",writesEnabled||openingEnabled,"production_receipts_supported",true);
+    }
+    private Map<Key,Long> occupancies(String table,String amount,String where,List<Object> args){
+        var result=new HashMap<Key,Long>();
+        for(var row:rows("SELECT warehouse_id,owner_id,sku_id,SUM("+amount+") AS units FROM "+table+" WHERE "+where+" GROUP BY warehouse_id,owner_id,sku_id",args.toArray()))result.put(new Key(n(row.get("warehouse_id")),n(row.get("owner_id")),n(row.get("sku_id"))),n(row.get("units")));
+        return result;
     }
     static Map<String,Object> displayIdentity(String label){
         var result=new LinkedHashMap<String,Object>();
@@ -231,6 +271,7 @@ public class InventoryService {
             return Map.of("items",items,"warehouse_id",Long.toString(warehouse),"owner_id",Long.toString(owner),"limit",200);
         }
         if(resource.equals("availability")&&q.containsKey("sku_id")){
+            if(!q.getOrDefault("projection","full").equals("full"))throw error(422,"invalid_projection_scope","商品明细需使用完整库存读取。");
             var item=available(c.site(),queryKey(q),q.getOrDefault("order_line_ids",q.getOrDefault("order_line_id","")));
             enrichDisplayIdentity(item,backupDisplayIdentities(c.site()));return item;
         }
@@ -238,7 +279,8 @@ public class InventoryService {
             var args=new ArrayList<Object>(List.of(c.site()));String where="site_id=?";
             for(String key:List.of("warehouse_id","owner_id"))if(q.containsKey(key)){where+=" AND "+key+"=?";args.add(ProductionService.positive(json.getNodeFactory().textNode(q.get(key)),key));}
             String projection=q.getOrDefault("projection","full");
-            if(!Set.of("full","scopes","summary").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
+            if(!Set.of("full","scopes","summary","balances").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
+            if(projection.equals("balances"))return balanceList(c,where,args);
             if(!projection.equals("full")){
                 String scopedWhere=where.replace("site_id","s.site_id").replace("warehouse_id","s.warehouse_id").replace("owner_id","s.owner_id");
                 var scopes=rows("SELECT s.warehouse_id,s.owner_id,COALESCE(w.name,s.warehouse_name) AS warehouse_name,s.owner_name,w.type AS warehouse_type,w.status AS warehouse_status,s.cutoff_on FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());

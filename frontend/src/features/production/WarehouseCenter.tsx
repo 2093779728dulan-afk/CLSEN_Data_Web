@@ -66,8 +66,9 @@ function WarehouseDetail({ record, owner, canWrite, refresh, reading, readError,
   const tab = record.type === "FBA" ? rawTab === "profile" || rawTab === "transit" ? rawTab : "stock" : rawTab === "receive" || rawTab === "ship" ? "records" : ["stock","records","adjust","profile","transit"].includes(rawTab) ? rawTab : "stock";
   const scope = record.scopes?.find(s => s.owner_id === owner && s.warehouse_id === record.id);
   const ready = record.inventory_state === "READY" && !!scope;
-  const stock = useLoad<WarehouseStock>(`${base}inventory/availability?warehouse_id=${record.id}&owner_id=${owner}`, refresh, ready, true, true);
-  const catalog = useLoad<{ items: Sku[] }>(`${base}skus?contract_version=2`, refresh, ready, true, true);
+  const needsStock = ready && tab !== "profile" && tab !== "transit";
+  const stock = useLoad<WarehouseStock>(`${base}inventory/availability?warehouse_id=${record.id}&owner_id=${owner}&projection=balances`, refresh, needsStock, true, true);
+  const catalog = useLoad<{ items: Sku[] }>(`${base}skus?contract_version=2`, refresh, needsStock, true, true);
   // Fail closed on a stale or mismatched response; never aggregate another owner into this view.
   const scopedStock = stock.value ? { ...stock.value, items: stock.value.items.filter(i => i.warehouse_id === record.id && i.owner_id === owner), scopes: stock.value.scopes.filter(s => s.warehouse_id === record.id && s.owner_id === owner) } : undefined;
   const writable = canWrite && record.status === "ACTIVE" && ready && stock.current && catalog.current && !reading && !readError && !!scopedStock?.writes_enabled;
@@ -76,16 +77,17 @@ function WarehouseDetail({ record, owner, canWrite, refresh, reading, readError,
     if (reset) for (const key of ["receive", "ship", "source_order", "shipment", "receipt_draft", "document", "editor", "operation", "intent", "sku_id", "loan_id", "wizard_draft", "source_quality", "return_tab"]) next.delete(key);
     Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); setParams(next);
   }
-  return <ReadContent loading={tab === "stock" && record.type !== "FBA" ? stock.initialLoading || catalog.initialLoading : reading || stock.loading || catalog.loading} error={readError || stock.error || catalog.error} retry={reload}>
+  return <>
     <header className={`${styles.heading} ${record.type === "FBA" ? styles.fbaHeading : ""}`}><div><h1 aria-label={record.name}>{record.name} {(record.type !== "FBA" || record.inventory_state !== "FBA_READY" || record.status !== "ACTIVE") && <WarehouseState record={record} />}</h1></div><div className={styles.headerActions}>{record.scopes?.length ? <FormField label="货主"><select value={owner} onChange={event => change({ owner: event.target.value }, true)}>{!scope && <option value={owner}>货权范围待核</option>}{record.scopes.map(s => <option key={s.owner_id} value={s.owner_id}>{s.owner_name}</option>)}</select></FormField> : null}</div></header>
-    {canWrite&&record.status==='ACTIVE'&&['中国','CN','China'].includes(record.country||'')&&['FACTORY','OWN','THIRD_PARTY'].includes(record.type||'')&&!record.scopes?.length&&<Button onClick={()=>setOpening(true)}>导入期初库存</Button>}
+    {canWrite&&record.status==='ACTIVE'&&['中国','CN','China'].includes(record.country||'')&&['FACTORY','OWN','THIRD_PARTY'].includes(record.type||'')&&!record.scopes?.length&&<Button disabled={reading || !!readError} onClick={()=>setOpening(true)}>导入期初库存</Button>}
     {opening&&<WarehouseOpeningDialog warehouseId={record.id} name={record.name} close={()=>setOpening(false)} saved={()=>{setOpening(false);reload();}}/>}
     <nav className={`${styles.tabs} ${record.type === "FBA" ? styles.fbaTabs : ""}`} aria-label="仓库详情">{tabs.map(([key, label]) => <Button key={key} variant="quiet" aria-pressed={tab === key} onClick={() => change({ tab: key, ...(record.type === "FBA" && key === "stock" ? { fba_view: "balance" } : {}) }, true)}>{label}</Button>)}</nav>
+    <ReadContent loading={reading || needsStock && (tab === "stock" ? stock.initialLoading || catalog.initialLoading : stock.loading || catalog.loading)} error={readError || (needsStock ? stock.error || catalog.error : undefined)} retry={reload}>
     {tab === "stock" && record.source_evidence?.kind === "domestic" && <WarehouseSourceEvidence source={record.source_evidence} />}
     {tab !== "profile" && record.status === "INACTIVE" && <StatusMessage kind="warning" title="此仓已停用，保留查询与历史">不能新建收发或盘点；如需恢复，请编辑资料并填写原因。</StatusMessage>}
     {tab === "profile" ? <WarehouseProfile record={record} canWrite={canWrite} edit={edit} /> : tab === "transit" ? <WarehouseTransit record={record} owner={owner} canWrite={canWrite} refresh={refresh}/> : record.type === "FBA" ? <FbaWorkspace record={record} owner={owner} canWrite={canWrite} refresh={refresh} reload={reload}/> : !ready ? <><StatusMessage kind="info" title={inventoryStates[record.inventory_state || ""] || "货权范围待核"} /><WarehouseProfile record={record} canWrite={canWrite} edit={edit} /></> : !scopedStock ? <><ReadState error={stock.error} />{stock.error && <Button variant="secondary" onClick={reload}>重新读取库存</Button>}</> : tab === "stock" ? <WarehouseInventory stock={scopedStock} catalog={catalog.value?.items || []} catalogError={catalog.error} record={record} owner={owner} writable={writable} reload={reload} /> : <WarehouseRecords skus={catalog.value?.items || []} record={record} owner={owner} stock={scopedStock} writable={writable} canWrite={canWrite} refresh={refresh} reload={reload} adjust={tab === "adjust"} />}
     {ready && !canWrite && <p className={styles.note}>当前账号只读，可查看库存、单据及资料。</p>}
-  </ReadContent>;
+  </ReadContent></>;
 }
 function sum(items: WarehouseBalance[], field: "on_hand_units" | "free_available_units") { return items.some(i => i[field] == null) ? "待核" : units(items.reduce((total, item) => total + BigInt(item[field]!), 0n).toString()); }
 export function WarehouseInventory({ stock, catalog, catalogError, record, owner, writable, reload }: { stock: WarehouseStock; catalog: Sku[]; catalogError?: string; record: DirectoryRecord; owner: string; writable: boolean; reload?: () => void }) {
