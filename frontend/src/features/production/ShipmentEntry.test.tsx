@@ -10,6 +10,7 @@ import { ApiRequestError } from "../../api/client";
 
 const api = vi.hoisted(() => ({ read: vi.fn<(path: string) => Promise<unknown>>(), write: vi.fn<(path: string, options: { body: Record<string, unknown>; method?: string }) => Promise<unknown>>() }));
 vi.mock("../../api/client", async original => ({ ...await original<typeof import("../../api/client")>(), requestApi: api.read, writeApi: api.write }));
+const isStockList = (path: string) => path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=balances";
 const order: Document = { id: "10", business_number: "虚构生产单A", system_number: "PO-QA-A", business_date: "2026-10-27", status: "CONFIRMED", revision: "2", notes: "", actual_units: "0", destination: "虚构海外仓", receipt_warehouse_id: "900", receipt_owner_id: "1", lines: [{ id: "101", sku_id: "1001", sku_label: "QA Blue M", expected_units: "20", actual_units: "0", difference_units: "20" }] };
 const draft: Document = { id: "20", business_number: "虚构混合来源草稿", system_number: "SH-QA-20", business_date: "2026-10-27", status: "DRAFT", revision: "4", notes: "保留原来源", actual_units: "5", warehouse_id: "900", owner_id: "1", destination: "虚构海外仓", cartons: [{ number: "QA-MIX", items: [{ sku_id: "1001", units: "5" }] }], sources: [{ id: "301", sku_id: "1001", plan_id: "91", fulfillment_mode: "WAREHOUSE_STOCK", actual_units: "3", allocations: [{ order_line_id: "101", order_number: "PO-QA-A", units: "3" }] }, { id: "302", sku_id: "1001", fulfillment_mode: "PRODUCTION_DIRECT", actual_units: "2", allocations: [{ order_line_id: "102", order_number: "PO-QA-B", units: "2" }] }] };
 
@@ -24,7 +25,7 @@ beforeEach(() => {
     if (path.startsWith("/api/production/orders?")) return { items: [order], total: 1, page: 1, page_size: 20 };
     if (path === "/api/production/orders/10") return order;
     if (path === "/api/production/skus?contract_version=2") return { items: [{ sku_id: "1001", label: "QA Blue M", code: "QA", status: "active", catalog_version: "fictional" }] };
-    if (path === "/api/production/inventory/availability") return { writes_enabled: true, scopes: [{ warehouse_id: "900", owner_id: "1", warehouse_name: "虚构仓900", owner_name: "公司自有" }], items: [] };
+    if (isStockList(path)) return { writes_enabled: true, scopes: [{ warehouse_id: "900", owner_id: "1", warehouse_name: "虚构仓900", owner_name: "公司自有" }], items: [] };
     if (path.startsWith("/api/production/inventory/availability?")) return { state: "ready", on_hand_units: "50", free_available_units: "40", dispatch_allowed_units: "40", qualified_units: "40", pending_units: "10", own_reserved_units: "0" };
     if (path === "/api/production/inventory/plans") return { items: [{ id: "91", sku_id: "1001", warehouse_id: "900", direction: "OUT", source_reference: "虚构安排91", remaining_units: "10", planned_on: null }] };
     if (path.startsWith("/api/production/shipments?")) return { items: [], total: 0, page: 1, page_size: 20 };
@@ -100,7 +101,7 @@ it("refreshes an entirely unmatched packing import after inbound without replaci
  let scopeReads=0;
  let finishRefresh!:(value:unknown)=>void;
  const refreshed=new Promise(resolve=>{finishRefresh=resolve;});
- api.read.mockImplementation(path=>path==="/api/production/inventory/availability" ? scopeReads++===0 ? Promise.resolve(stock) : refreshed : path==="/api/production/skus?contract_version=2" ? Promise.resolve({items:[{sku_id:"1001",label:"QA",code:"QA",status:"active"},{sku_id:"1002",label:"QA-NEW",code:"QA-NEW",status:"active"}]}) : original(path));
+ api.read.mockImplementation(path=>isStockList(path) ? scopeReads++===0 ? Promise.resolve(stock) : refreshed : path==="/api/production/skus?contract_version=2" ? Promise.resolve({items:[{sku_id:"1001",label:"QA",code:"QA",status:"active"},{sku_id:"1002",label:"QA-NEW",code:"QA-NEW",status:"active"}]}) : original(path));
  mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
@@ -131,7 +132,7 @@ it("retains edited mappings and deleted rows while a failed refresh retries only
  let scopeReads=0;
  api.read.mockImplementation(path=>{
   if(path==="/api/production/skus?contract_version=2")return Promise.resolve({items:catalog});
-  if(path!=="/api/production/inventory/availability")return original(path);
+  if(!isStockList(path))return original(path);
   scopeReads++;
   if(scopeReads===1)return Promise.resolve(stock);
   if(scopeReads===2)return Promise.reject(new Error("本次库存刷新失败"));
@@ -296,7 +297,30 @@ it("retains cartons in a confirmed-shipment correction and requires a correction
   expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ expected_revision: "4", reason: "虚构资料核对", destination: "虚构海外仓", cartons: draft.cartons });
 });
 
-function warehouseStock() { const original=api.read.getMockImplementation()!; api.read.mockImplementation(path=>path==="/api/production/inventory/availability" ? Promise.resolve({writes_enabled:true,scopes:[{warehouse_id:"900",owner_id:"1",warehouse_name:"广州成品仓",owner_name:"自有",warehouse_type:"OWN",warehouse_status:"ACTIVE"},{warehouse_id:"901",owner_id:"1",warehouse_name:"美国FBA",warehouse_type:"FBA",warehouse_status:"ACTIVE"}],items:[{warehouse_id:"900",owner_id:"1",sku_id:"1001",state:"ready",free_available_units:"40"}]}) : original(path)); }
+function warehouseStock() { const original=api.read.getMockImplementation()!; api.read.mockImplementation(path=>isStockList(path) ? Promise.resolve({writes_enabled:true,scopes:[{warehouse_id:"900",owner_id:"1",warehouse_name:"广州成品仓",owner_name:"自有",warehouse_type:"OWN",warehouse_status:"ACTIVE"},{warehouse_id:"901",owner_id:"1",warehouse_name:"美国FBA",warehouse_type:"FBA",warehouse_status:"ACTIVE"}],items:[{warehouse_id:"900",owner_id:"1",sku_id:"1001",state:"ready",free_available_units:"40"}]}) : original(path)); }
+it("waits for compact source balances before allowing warehouse selection or advancing",async()=>{
+ destinationDirectory();const original=api.read.getMockImplementation()!;
+ let resolveStock!:(value:unknown)=>void;
+ const pending=new Promise(resolve=>{resolveStock=resolve;});
+ api.read.mockImplementation(path=>isStockList(path)?pending:original(path));
+ mount("/production/shipments/intake");
+ const dialog=await screen.findByRole("dialog",{name:"新建仓库出货"});
+ await waitFor(()=>expect(within(dialog).getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
+ expect(within(dialog).getByRole("button",{name:"下一步"})).toBeDisabled();
+ expect(within(dialog).getByLabelText(/^来源仓库/)).toBeDisabled();
+ expect(within(dialog).getByText("正在读取来源仓库…")).toBeVisible();
+ expect(api.read).toHaveBeenCalledWith("/api/production/inventory/availability?projection=balances",expect.anything());
+ expect(api.read.mock.calls.some(([path])=>path === "/api/production/inventory/availability")).toBe(false);
+ await act(async()=>{resolveStock(await original("/api/production/inventory/availability"));await pending;});
+ await screen.findByRole("option",{name:"广州成品仓"});
+ expect(within(dialog).queryByText("正在读取来源仓库…")).not.toBeInTheDocument();
+ expect(within(dialog).getByRole("button",{name:"下一步"})).toBeDisabled();
+ await userEvent.selectOptions(within(dialog).getByLabelText(/^来源仓库/),"900:1");
+ expect(within(dialog).getByRole("button",{name:"下一步"})).toBeEnabled();
+ await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
+ expect(await within(dialog).findByRole("table",{name:"本批商品出货表"})).toBeVisible();
+ expect(api.write).not.toHaveBeenCalled();
+});
 it("starts ordinary shipment from warehouse inventory without loading or selecting a production order",async()=>{
   destinationDirectory();const router=mount("/production/shipments/intake");
   const dialog=await screen.findByRole("dialog",{name:"新建仓库出货"});
@@ -339,7 +363,7 @@ it("opens a modal leave prompt for warehouse shipment input and requires explici
 });
 it("recovers a failed source inventory read and never substitutes a default warehouse",async()=>{
   const original=api.read.getMockImplementation()!;let fail=true;
-  api.read.mockImplementation(path=>path==="/api/production/inventory/availability"&&fail?Promise.reject(new Error("库存暂不可读")):original(path));
+  api.read.mockImplementation(path=>isStockList(path)&&fail?Promise.reject(new Error("库存暂不可读")):original(path));
   mount("/production/shipments/intake");
   expect(await screen.findByText("库存暂不可读")).toBeInTheDocument();
   expect(screen.getByLabelText(/^来源仓库/)).toHaveValue("");
@@ -460,7 +484,7 @@ it("keeps the warehouse or overview return context through saving, draft review 
 
 async function openEditableDispatch(allowed:string|null) {
  destinationDirectory();const original=api.read.getMockImplementation()!;
- api.read.mockImplementation(path=>path.includes("inventory/availability?")?Promise.resolve({state:"ready",on_hand_units:"2",free_available_units:allowed,dispatch_allowed_units:allowed,qualified_units:"2",pending_units:"0",own_reserved_units:"0"}):original(path));
+ api.read.mockImplementation(path=>path.includes("inventory/availability?")&&path.includes("sku_id=")?Promise.resolve({state:"ready",on_hand_units:"2",free_available_units:allowed,dispatch_allowed_units:allowed,qualified_units:"2",pending_units:"0",own_reserved_units:"0"}):original(path));
  mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  return screen.findByRole("table",{name:"本批商品出货表"});
 }

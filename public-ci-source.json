@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "f24ed1db3ddbb6b18e4cebf88e6bc53e24ed3c96",
-  "source_tree": "a468f3c9a3478d145fb4b7f1f8b2ef0f18d31efb",
+  "source_sha": "982c0bcfc79969fb3cccfdf8baf6028a3248dd39",
+  "source_tree": "76ea7cffa3c30d91caf41048d2e2bddeb77553df",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -44,13 +44,13 @@
     },
     {
       "path": "backend-java/Dockerfile",
-      "git_blob": "b07deeb0ade9eec3c1026e4906ca6cc8e3acf338",
-      "sha256": "a62585e505747fa82090927d6b372ff5ed6daabc85af87f483f7a1fcf581aa8f"
+      "git_blob": "12b9ca81aae1d855a045f708872477714b25a3fa",
+      "sha256": "ef09c4f54adfa3e925da8e2872b7c01aee5263ad797b8105eddb962ea152c7e2"
     },
     {
       "path": "backend-java/pom.xml",
-      "git_blob": "4c4e24f8b458100decc2c05d1c6725691ea9ead0",
-      "sha256": "72316d48df4873e702e71fd10c186e4c1be9a65535ce25bc098241d7bb99dc66"
+      "git_blob": "27e79a12b59c02379758dbfb56be67dfd9b3a29f",
+      "sha256": "f652d477414bac6e566d209bccbfca464ddf497b4035ac12c1183ab5d05e8a2a"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/CatalogAuthority.java",
@@ -1549,8 +1549,8 @@
     },
     {
       "path": "backend/app/production/inventory_overview.py",
-      "git_blob": "ad1e4c85edecd675ab41f0387baadc54b454f1b8",
-      "sha256": "d7d7abb8e31402ae14db99f34ef082f38d6eb078fb45bd05dc581756e78e8e34"
+      "git_blob": "806c45d285583918b40f01dd0e1e0590c3735783",
+      "sha256": "eae657e468d6a3df8f6c6829240946c90f0a4f9c85b23f2e74d609de371cdbaa"
     },
     {
       "path": "backend/app/production/inventory_product_match.py",
@@ -3034,8 +3034,8 @@
     },
     {
       "path": "backend/tests/unit/test_inventory_overview.py",
-      "git_blob": "a12851d24579f0644eba69916404bd7378b2dc7b",
-      "sha256": "63c2ca55839a3ff0fea7688c476822b90763e13e22bff7168c247aa3528c90ab"
+      "git_blob": "eeb764da06bc9aed2695003a7a273b0cfaba6133",
+      "sha256": "c90af7b7673e467a604326dbc0ba50924104908b8b25bb1ce8af6d13e8a1a99b"
     },
     {
       "path": "backend/tests/unit/test_inventory_product_match.py",
@@ -6004,8 +6004,8 @@
     },
     {
       "path": "frontend/src/features/production/ProductionNavigation.test.tsx",
-      "git_blob": "cef15b046bde5fa846242a567cfeea44d5c9738d",
-      "sha256": "cfcc843c02079525952c81d7e627273f626d4f48cf9cde412621c9fdf063b5bc"
+      "git_blob": "57ba080c53fc109b27f5a34909086ddebe77d367",
+      "sha256": "556944fd7ea194cb3d3e2978cef64ec8dfa964a2322048690a6155c0da4d14d9"
     },
     {
       "path": "frontend/src/features/production/ProductionNavigation.tsx",
@@ -6079,8 +6079,8 @@
     },
     {
       "path": "frontend/src/features/production/ProductionWorkspace.tsx",
-      "git_blob": "bd4de14bce0995cf4e5be886289a56b06b709ca2",
-      "sha256": "67c0a6d703e4cfa97e292cd8a2d4199a91efae97fab34e3c1ebbf940289a0ed5"
+      "git_blob": "163b40f8bb4fc357eae13f8f6b12148ab4ddcc50",
+      "sha256": "dec1a6606c58ac0980273070be205383c79de5430ec978025e352a506ea10b80"
     },
     {
       "path": "frontend/src/features/production/PublicationStockStatus.test.tsx",
@@ -6144,8 +6144,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "a8cedcd1becc11743f164d7f02c77981e3d92f4e",
-      "sha256": "6e5ffc0d3ce7327692da0b3bf36d7a88874f47e9db1e14f5c84d9032d5536f0c"
+      "git_blob": "bc695d7bc39853bd619b0c8756c2919fdbe4c37d",
+      "sha256": "c9e821a83b48fa07d7da368a8578bbb1620a4bcf3af1532026c4062ced3b76ae"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",
@@ -16034,8 +16034,8 @@
     },
     {
       "path": "ops/DEPLOYMENT.md",
-      "git_blob": "eb3e787f630b38a049bd56c2947e97f9f1f3f770",
-      "sha256": "081f924fcf138ba70104ba071aa642401e496670a5cce29cf6f4f6ee0673b666"
+      "git_blob": "3b9867c2acfb6a24656b17d8f717a7424f5dc70a",
+      "sha256": "3bbdcda70d8672b6670d75584f9e12178431c6e94555ba433c20145adf09ee56"
     },
     {
       "path": "ops/backup-production.ps1",
@@ -16234,13 +16234,13 @@
     },
     {
       "path": "scripts/run-production-ci.py",
-      "git_blob": "7e8e1b19be1b8631106aa51e7fa6a097f1e860b7",
-      "sha256": "af7ee975a9fafc04e6dd96202db9f6b3184efa5178e486a28c534fb397a1b168"
+      "git_blob": "1f71b208228d94913ad86d3fc95169ce4b8abb4f",
+      "sha256": "2a5267d7f1c4f0845044dfc0ce8bd1a58e0f2ebd458ed67d28e6f517d0f49c80"
     },
     {
       "path": "scripts/run-production-local.py",
-      "git_blob": "cf676d321ef4f7c5af6bcc1efcf547fef8781d44",
-      "sha256": "7873c80df54ebf9c7fc7881cda6202c176692759366fb077c841064dd29a76bc"
+      "git_blob": "67bace40eeaf74d7b544b585a6d990b63a7ec6ab",
+      "sha256": "1f10b0f96ac85f3c18d1644fb123a82e88e6d7031a93c0008430c9a173222862"
     },
     {
       "path": "scripts/run-project-optimization-baseline.ps1",

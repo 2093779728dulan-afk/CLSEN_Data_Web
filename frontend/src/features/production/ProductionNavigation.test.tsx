@@ -80,7 +80,7 @@ beforeEach(() => {
     if (path.startsWith("/api/production/summary?")) return { expected_units: "100", actual_units: "70", difference_units: "30", shipment_period_filtered: false, items: [], skus: [] };
     if (path === "/api/production/orders/101") return order;
     if (path.startsWith("/api/production/orders?") || path.startsWith("/api/production/shipments?")) return { items: [], page: 1, page_size: 20, total: 0 };
-    if (path === "/api/production/inventory/availability") return { items: [], scopes: [] };
+    if (path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=balances") return { items: [], scopes: [] };
     if (path.startsWith("/api/production/inventory/forecast?")) return { items: [], excluded_pending: [] };
     if (path.startsWith("/api/production/inventory/")) return { items: [] };
     throw new Error(`Unexpected fictional request: ${path}`);

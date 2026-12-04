@@ -38,7 +38,7 @@ def main() -> None:
         command = [
             r"D:\Program Files\Java\jdk-21.0.11\bin\java.exe",
             "-jar",
-            str(ROOT / "backend-java/target/dataweb-production-1.2.2.jar"),
+            str(ROOT / "backend-java/target/dataweb-production-1.2.3.jar"),
         ]
         if args.service == "migrate":
             command.append("--migrate")
