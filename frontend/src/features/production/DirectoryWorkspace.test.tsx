@@ -8,7 +8,7 @@ import { ProductionWorkspace } from "./ProductionWorkspace";
 import { ApiRequestError } from "../../api/client";
 import type { DirectoryRecord } from "./directoryTypes";
 
-const api = vi.hoisted(() => ({ read: vi.fn<(path: string) => Promise<unknown>>(), write: vi.fn<(path: string, options: { body: Record<string, unknown> }) => Promise<unknown>>() }));
+const api = vi.hoisted(() => ({ read: vi.fn<(path: string, options?: RequestInit) => Promise<unknown>>(), write: vi.fn<(path: string, options: { body: Record<string, unknown> }) => Promise<unknown>>() }));
 vi.mock("../../api/client", async original => ({ ...await original<typeof import("../../api/client")>(), requestApi: api.read, writeApi: api.write }));
 const warehouse: DirectoryRecord = { id: "900", name: "虚构青禾仓", type: "FACTORY", country: "中国", status: "ACTIVE", revision: "1", region: "", address: "", operator: "", contact: "", phone: "", timezone: "", seller_account: "", marketplace: "", inventory_state: "UNINITIALIZED", scopes: [], factory_ids: [], history: [] };
 const readyWarehouse: DirectoryRecord = { ...warehouse, id: "1", name: "虚构广州仓", inventory_state: "READY", scopes: [{ warehouse_id: "1", owner_id: "1", warehouse_name: "虚构广州仓", owner_name: "公司自有（虚构）", warehouse_status: "ACTIVE", warehouse_type: "FACTORY" }] };
@@ -17,6 +17,9 @@ const stockItems = [
   { warehouse_id: "1", owner_id: "1", sku_id: "1002", style_code: "2301", standard_color: "Blue", standard_size: "L", on_hand_units: "2", free_available_units: "1", qualified_units: "2", pending_units: "0", defective_units: "0", held_units: "0", reserved_units: "1", state: "ready" },
   { warehouse_id: "1", owner_id: "1", sku_id: "1003", style_code: "2301", standard_color: "White", standard_size: "M", on_hand_units: "1", free_available_units: "1", qualified_units: "1", pending_units: "0", defective_units: "0", held_units: "0", reserved_units: "0", state: "ready" },
 ];
+function batchStock(fact: { on_hand_units: string; free_available_units: string; dispatch_allowed_units: string; own_reserved_units: string }) {
+  return { items: [{ warehouse_id: "1", owner_id: "1", sku_id: "1001", state: "ready", ...fact }] };
+}
 const catalogItems = stockItems.map((item, index) => ({ sku_id: item.sku_id, style_id: "23", style_code: "2301", standard_color: item.standard_color, standard_size: item.standard_size, code: `2301-${item.standard_color}-${item.standard_size}`, label: `短袖T恤 ${item.standard_color} ${item.standard_size}`, status: "active", catalog_version: String(index + 1) }));
 function installWarehouseCenterMocks(options: { warehouses?: DirectoryRecord[]; documents?: unknown[]; shipments?: unknown[]; loans?: Record<string, unknown>[] } = {}) {
   const original = api.read.getMockImplementation()!;
@@ -241,7 +244,7 @@ it("quality wizard refreshes stock without losing quantities and distinguishes r
   const original = api.read.getMockImplementation()!;
   let mode = "error";
   api.read.mockImplementation(async path => {
-    if ((path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=scopes")) {
+    if (path === "/api/production/inventory/availability?projection=balances") {
       if (mode === "error") throw Error("虚构库存读取暂时失败");
       return { items: [{ ...stockItems[0], qualified_units: "0", pending_units: "4" }, { ...stockItems[0], owner_id: "9", qualified_units: "99" }], scopes: readyWarehouse.scopes };
     }
@@ -327,7 +330,7 @@ it("keeps production and receipt facts visible without turning unknown productio
   installWarehouseCenterMocks();
   const source = { id: "10", revision: "2", status: "CONFIRMED", business_number: "QA-RECEIPT-REFERENCE", factory_name: "虚构制衣厂", receipt_warehouse_id: "1", receipt_owner_id: "1", expected_units: "4", received_units: "1", actual_units: "0", lines: [{ id: "101", sku_id: "1001", sku_label: "QA-M", expected_units: "4", produced_units: null, received_units: "1", actual_units: "0", difference_units: "4" }] };
   const original = api.read.getMockImplementation()!;
-  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path.includes("inventory/availability?") && path.includes("sku_id=") ? Promise.resolve({ state: "ready", on_hand_units: "10", dispatch_allowed_units: "8", own_reserved_units: "0" }) : original(path));
+  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path === "/api/production/inventory/availability-batch" ? Promise.resolve(batchStock({ on_hand_units: "10", free_available_units: "8", dispatch_allowed_units: "8", own_reserved_units: "0" })) : original(path));
   mount("warehouses", "/production/warehouses/1?tab=records&receive=1&mode=receive&source_order=10");
   const dialog = await screen.findByRole("dialog", { name: "入库" });
   expect(await within(dialog).findByRole("link", { name: "查看生产单" })).toHaveAttribute("href", "/production/orders/10");
@@ -347,6 +350,10 @@ it("keeps production and receipt facts visible without turning unknown productio
   const inventory = await within(dialog).findByRole("table", { name: "本仓当前库存" });
   await userEvent.type(within(dialog).getByLabelText("QA-M本次合格"), "1");
   expect(within(inventory).getByRole("row", { name: /QA-M/ })).toHaveTextContent("QA-M10");
+  const batch = api.read.mock.calls.filter(([path]) => path === "/api/production/inventory/availability-batch");
+  expect(batch).toHaveLength(1);
+  expect(JSON.parse(batch[0]![1]!.body as string)).toEqual({ warehouse_id: "1", owner_id: "1", items: [{ sku_id: "1001", order_line_ids: [] }] });
+  expect(api.read.mock.calls.some(([path]) => path.includes("sku_id="))).toBe(false);
   expect(within(dialog).getByLabelText("QA-M已入库1件，确认后2件")).toBeInTheDocument();
 });
 it("shows over-receipt against the order before and after the current receipt", async () => {
@@ -368,7 +375,7 @@ it("guides a warehouse shipment through destination, quantity and cartons before
   installWarehouseCenterMocks();
   const source = { id: "10", revision: "2", status: "CONFIRMED", business_number: "QA-SHIP", receipt_warehouse_id: "1", receipt_owner_id: "1", destination: "虚构海外仓", lines: [{ id: "101", sku_id: "1001", sku_label: "QA-M", expected_units: "4", actual_units: "0", tracking_state: "OPEN" }] };
   const original = api.read.getMockImplementation()!;
-  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path.includes("inventory/availability?") && path.includes("sku_id=") ? Promise.resolve({ state: "ready", dispatch_allowed_units: "4", own_reserved_units: "0" }) : original(path));
+  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path === "/api/production/inventory/availability-batch" ? Promise.resolve(batchStock({ on_hand_units: "4", free_available_units: "4", dispatch_allowed_units: "4", own_reserved_units: "0" })) : original(path));
   api.write.mockResolvedValue({ id: "70", revision: "1", status: "DRAFT", business_number: "S-QA", system_number: "S-QA", business_date: "2026-10-26", warehouse_id: "1", owner_id: "1", destination: "虚构海外仓", sources: [{ sku_id: "1001", actual_units: "2", fulfillment_mode: "WAREHOUSE_STOCK", allocations: [{ order_line_id: "101", units: "2" }] }], cartons: [{ number: "QA-BOX", items: [{ sku_id: "1001", units: "2" }] }] });
   mount("warehouses", "/production/warehouses/1?tab=records&ship=1&mode=ship&source_order=10");
   const dialog = await screen.findByRole("dialog", { name: "新建出货单" });
@@ -391,7 +398,7 @@ it("shows shipment progress, current stock and the result after this shipment", 
   installWarehouseCenterMocks();
   const source = { id: "10", revision: "2", status: "CONFIRMED", business_number: "QA-SHIP-REFERENCE", receipt_warehouse_id: "1", receipt_owner_id: "1", destination: "虚构海外仓", expected_units: "10", actual_units: "3", difference_units: "7", lines: [{ id: "101", sku_id: "1001", sku_label: "QA-M", expected_units: "10", actual_units: "3", difference_units: "7", produced_units: "9", received_units: "8", tracking_state: "OPEN" }] };
   const original = api.read.getMockImplementation()!;
-  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path.includes("inventory/availability?") && path.includes("sku_id=") ? Promise.resolve({ state: "ready", on_hand_units: "12", dispatch_allowed_units: "8", own_reserved_units: "1" }) : original(path));
+  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path === "/api/production/inventory/availability-batch" ? Promise.resolve(batchStock({ on_hand_units: "12", free_available_units: "7", dispatch_allowed_units: "8", own_reserved_units: "1" })) : original(path));
   mount("warehouses", "/production/warehouses/1?tab=records&ship=1&mode=ship&source_order=10");
   const dialog = await screen.findByRole("dialog", { name: "新建出货单" });
   const reference = await within(dialog).findByRole("region", { name: "出货业务参照" });
@@ -404,6 +411,10 @@ it("shows shipment progress, current stock and the result after this shipment", 
   expect(row).toHaveTextContent("计划10件已发3件差额7件");
   const inventory = within(row).getByLabelText("本仓库存参照");
   expect(inventory).toHaveTextContent("实际在库12件");
+  const batch = api.read.mock.calls.filter(([path]) => path === "/api/production/inventory/availability-batch");
+  expect(batch).toHaveLength(1);
+  expect(JSON.parse(batch[0]![1]!.body as string)).toEqual({ warehouse_id: "1", owner_id: "1", items: [{ sku_id: "1001", order_line_ids: ["101"] }] });
+  expect(api.read.mock.calls.some(([path]) => path.includes("sku_id="))).toBe(false);
   expect(inventory).toHaveTextContent("当前可发8件");
   await userEvent.type(within(dialog).getByLabelText("QA-M本次出货"), "2");
   expect(inventory).toHaveTextContent("本次后可发 6件");
@@ -413,7 +424,7 @@ it("does not show zero when the shipment stock reference failed to load", async 
   installWarehouseCenterMocks();
   const source = { id: "10", revision: "2", status: "CONFIRMED", business_number: "QA-SHIP-STOCK-ERROR", receipt_warehouse_id: "1", receipt_owner_id: "1", destination: "虚构海外仓", lines: [{ id: "101", sku_id: "1001", sku_label: "QA-M", expected_units: "4", actual_units: "0", difference_units: "4", tracking_state: "OPEN" }] };
   const original = api.read.getMockImplementation()!;
-  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path.includes("inventory/availability?") && path.includes("sku_id=") ? Promise.reject(Error("虚构库存读取失败")) : original(path));
+  api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : path === "/api/production/inventory/availability-batch" ? Promise.reject(Error("虚构库存读取失败")) : original(path));
   mount("warehouses", "/production/warehouses/1?tab=records&ship=1&mode=ship&source_order=10");
   const dialog = await screen.findByRole("dialog", { name: "新建出货单" });
   await userEvent.click(await within(dialog).findByRole("button", { name: "下一步" }));
