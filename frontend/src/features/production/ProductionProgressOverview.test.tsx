@@ -100,6 +100,24 @@ it("shows production and receipt facts by stage and opens the original multi-ord
  await userEvent.click(within(dialog).getByRole("button",{name:"本批成品入库"}));expect(await screen.findByRole("combobox",{name:"本次实收入库仓库"})).toHaveValue("8:1");expect(screen.getAllByRole("dialog")).toHaveLength(1);
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("button",{name:"导入表格"})).toBeVisible();expect(screen.getByRole("link",{name:"下载入库模板"})).toHaveAttribute("href",expect.stringContaining("receipt-batches/table/template"));expect(api.write).not.toHaveBeenCalled();
 });
+it("loads receipt scopes and order sources in parallel without a full inventory read",async()=>{
+ const original=api.read.getMockImplementation()!;const grouped=orders.slice(0,3).map(o=>({...o,receipt_warehouse_id:"8",receipt_owner_id:"1"}));
+ let finishScopes!:(value:unknown)=>void;const scopes=new Promise(resolve=>{finishScopes=resolve;});
+ api.read.mockImplementation((p:string)=>{
+  if(p.includes("progress-chains"))return Promise.resolve({items:[{id:"order-1",orders:grouped,shipments:[],completed:false}],total:1,page:1,page_size:5,chain_counts:{active:1,completed:0,all:1},detail_scope:"complete_chain_groups"});
+  if(p==="/api/production/inventory/availability?projection=scopes")return scopes;
+  if(p==="/api/production/inventory/availability")return new Promise(()=>undefined);
+  if(p.includes("receipt-batches/sources"))return Promise.resolve({id:"receipt-batch",revision:"1:1,2:1,3:1",status:"CONFIRMED",receipt_batch:true,lines:grouped.flatMap(o=>o.lines.map(l=>({...l,order_id:o.id,order_label:o.business_number})))});
+  return original(p) as Promise<unknown>;
+ });
+ mount("/production/overview?trace_kind=order&trace_id=1&trace_stage=receipt&trace_summary=1&receipt_edit=1&receipt_orders=1:1,2:1,3:1");
+ await waitFor(()=>expect(api.read.mock.calls.some(([p])=>String(p).includes("receipt-batches/sources?"))).toBe(true));
+ expect(api.read.mock.calls.some(([p])=>p==="/api/production/inventory/availability")).toBe(false);
+ expect(screen.queryByRole("combobox",{name:"本次实收入库仓库"})).not.toBeInTheDocument();
+ finishScopes({writes_enabled:true,items:[],scopes:[{warehouse_id:"8",owner_id:"1",warehouse_name:"成品仓",owner_name:"自有",warehouse_status:"ACTIVE",warehouse_type:"OWN"}]});
+ expect(await screen.findByRole("combobox",{name:"本次实收入库仓库"})).toHaveValue("8:1");
+ expect(api.write).not.toHaveBeenCalled();
+});
 it("opens a single shipment directly at transport and composes dirty and unknown-result protection",async()=>{
  const original=api.read.getMockImplementation()!;let transport={registered:false,shipment_id:"6",shipment_revision:"1",shipment_status:"CONFIRMED",warehouse_id:"8",owner_id:"1",destination_id:"9",status:"UNREGISTERED",record:null as unknown,events:[],history:[],shipment_units:"2",destination_received_units:"0",latest_event:null,source_revision_current:true};
  const batch={id:"6",business_number:"SIM-BATCH",system_number:"SH6",owner_id:"1",warehouse_id:"8",destination_id:"9",source_name:"成品仓",destination_name:"FBA",shipped_units:"2",received_units:"0",unreceived_units:"2",settled_units:"0",stage:"UNREGISTERED",transport,sources:[{id:"61",sku_id:"1",sku_label:"款1",actual_units:"2",received_units:"0",allocations:[],bindings:[]}],receipt_dates:[]};

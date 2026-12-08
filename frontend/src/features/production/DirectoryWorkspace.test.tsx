@@ -27,7 +27,7 @@ function installWarehouseCenterMocks(options: { warehouses?: DirectoryRecord[]; 
     const warehouseMatch = path.match(/^\/api\/production\/warehouses\/(\d+)$/);
     if (warehouseMatch) return warehouses.find(item => item.id === warehouseMatch[1]) || readyWarehouse;
     if (path.startsWith("/api/production/inventory/availability?")) return { items: stockItems, scopes: readyWarehouse.scopes, writes_enabled: true, opening_enabled: false, production_receipts_supported: true };
-    if (path === "/api/production/inventory/availability") return { items: stockItems, scopes: readyWarehouse.scopes, writes_enabled: true, production_receipts_supported: true };
+    if ((path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=scopes")) return { items: stockItems, scopes: readyWarehouse.scopes, writes_enabled: true, production_receipts_supported: true };
     if (path === "/api/production/skus?contract_version=2") return { items: catalogItems };
     if (path.startsWith("/api/production/inventory/documents?")) return { items: options.documents || [], limit: 200 };
     const movementMatch = path.match(/^\/api\/production\/inventory\/documents\/(\d+)$/);
@@ -241,7 +241,7 @@ it("quality wizard refreshes stock without losing quantities and distinguishes r
   const original = api.read.getMockImplementation()!;
   let mode = "error";
   api.read.mockImplementation(async path => {
-    if (path === "/api/production/inventory/availability") {
+    if ((path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=scopes")) {
       if (mode === "error") throw Error("虚构库存读取暂时失败");
       return { items: [{ ...stockItems[0], qualified_units: "0", pending_units: "4" }, { ...stockItems[0], owner_id: "9", qualified_units: "99" }], scopes: readyWarehouse.scopes };
     }
@@ -1031,7 +1031,7 @@ it("offers a direct stocktake for the selected SKU without inventing a quality r
 
 it("continues a new domestic warehouse into its opening dialog without posting inventory", async () => {
  const base=api.read.getMockImplementation()!;
- api.read.mockImplementation(path=>path.endsWith('/inventory/availability')?Promise.resolve({items:[],scopes:[],opening_enabled:true}):base(path));
+ api.read.mockImplementation(path=>path.endsWith('/inventory/availability?projection=scopes')?Promise.resolve({items:[],scopes:[],opening_enabled:true}):base(path));
  api.write.mockResolvedValue(warehouse);mount('warehouses','/production/warehouses');
  await userEvent.click(await screen.findByRole('button',{name:'新建仓库'}));
  const form=within(screen.getByRole('dialog'));

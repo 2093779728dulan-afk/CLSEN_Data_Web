@@ -16,7 +16,7 @@ afterEach(()=>{cleanup();read.mockReset();vi.useRealTimers();});
 it("deduplicates SKU and line references, splits at 50 and only runs one batch at a time",async()=>{
  const pending:{init?:RequestInit;resolve:(value:unknown)=>void}[]=[];
  read.mockImplementation((_path,init)=>new Promise(resolve=>pending.push({init,resolve})));
- const sources=[...Array.from({length:121},(_,i)=>source(String(i+1))),source("1",["4","4"]),source("1",["3"])];
+ const sources:Source[]=[...Array.from({length:121},(_,i)=>source(String(i+1))),source("1",["4","4"]),source("1",["3"]),{...source("1",["999"]),fulfillment_mode:"PRODUCTION_DIRECT"},{...source("999"),fulfillment_mode:"PRODUCTION_DIRECT"}];
  const {result}=renderHook(()=>useDispatchAvailability(sources,"1","1",0),{wrapper});
  await waitFor(()=>expect(pending).toHaveLength(1));
  expect((JSON.parse(pending[0]!.init!.body as string) as {items:unknown[]}).items).toHaveLength(50);

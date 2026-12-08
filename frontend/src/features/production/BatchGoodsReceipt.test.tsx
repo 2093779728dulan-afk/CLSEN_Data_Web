@@ -12,7 +12,7 @@ beforeEach(()=>{
   await Promise.resolve();
   if(path==="/api/production/shipments/4")return {id:"4",system_number:"SIM-4",business_number:"SIM-GOODS",revision:"2",status:"CONFIRMED",dispatch_purpose:"WAREHOUSE_DISPATCH",destination_id:"2",owner_id:"1",cartons:null,sources:[{id:"12",sku_id:"9",sku_label:"1112-Black-S",actual_units:"4",allocations:[]}]};
   if(path.includes("destination-state"))return {shipment:{id:"4",revision:"2",destination_id:"2"},bindings:[{id:"7",source_line_id:"12",allocation_id:null,carton_id:"",sku_id:"9",sku_label:"1112-Black-S",catalog_version:"V2",identity_status:"active",units:"4",received_units:"1",settled_units:"0"}],receipts:[],settlements:[]};
-  if(path.endsWith("/availability"))return {writes_enabled:true,scopes:[{warehouse_id:"2",owner_id:"1",warehouse_name:"目的仓",owner_name:"自有"}],items:[]};
+  if(path.endsWith("/availability?projection=scopes"))return {writes_enabled:true,scopes:[{warehouse_id:"2",owner_id:"1",warehouse_name:"目的仓",owner_name:"自有"}],items:[]};
   throw Error(path);
  });
  api.write.mockResolvedValue({id:"30",revision:"1",status:"DRAFT",warehouse_id:"2",owner_id:"1",lines:[]});

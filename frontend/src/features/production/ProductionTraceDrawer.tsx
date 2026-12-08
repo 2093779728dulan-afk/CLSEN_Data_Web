@@ -74,9 +74,7 @@ export function ProductionTraceDrawer({node,order,batch,group,warehouses=[],cata
 }
 
 function TraceReceipt({selectBatchOrders,orders,warehouse,owner,catalog,refresh,canWrite,close,resumeDraftId,onDraftSaved,saved}:{selectBatchOrders?:boolean;orders:string;warehouse?:string;owner?:string;catalog:Sku[];refresh:number;canWrite:boolean;close:()=>void;resumeDraftId?:string;onDraftSaved:(id:string)=>void;saved?:()=>void}) {
- const [retry,setRetry]=useState(0);const stock=useLoad<WorkbenchStock>("/api/production/inventory/availability",`${refresh}:${retry}`,true,true);
- if(!stock.current)return <StatusMessage kind={stock.error?"danger":"info"} title={stock.error?"入库仓库读取未完成":"正在核对入库仓库"} action={stock.error?<Button onClick={()=>setRetry(v=>v+1)}>重新读取</Button>:undefined}>{stock.error}</StatusMessage>;
- if(!stock.value?.writes_enabled)return <StatusMessage kind="warning" title="当前范围未开放库存写入"/>;
- const plan=stock.value.scopes.find(scope=>scope.warehouse_id===warehouse&&scope.owner_id===owner&&scope.warehouse_status==="ACTIVE"&&["OWN","FACTORY","THIRD_PARTY"].includes(scope.warehouse_type||""));
- return <ReceiptBatchEditor selectBatchOrders={selectBatchOrders} orders={orders} warehouse={plan?.warehouse_id} owner={plan?.owner_id} stock={stock.value} catalog={catalog} refresh={refresh} canWrite={canWrite} close={close} resumeDraftId={resumeDraftId} onDraftSaved={onDraftSaved} saved={saved}/>;
+ const [retry,setRetry]=useState(0);const stock=useLoad<WorkbenchStock>("/api/production/inventory/availability?projection=scopes",`${refresh}:${retry}`,canWrite,true);
+ const plan=stock.value?.scopes.find(scope=>scope.warehouse_id===warehouse&&scope.owner_id===owner&&scope.warehouse_status==="ACTIVE"&&["OWN","FACTORY","THIRD_PARTY"].includes(scope.warehouse_type||""));
+ return <ReceiptBatchEditor selectBatchOrders={selectBatchOrders} orders={orders} warehouse={plan?.warehouse_id} owner={plan?.owner_id} stock={stock.value} stockCurrent={stock.current} stockError={stock.error} retryStock={()=>setRetry(v=>v+1)} catalog={catalog} refresh={refresh} canWrite={canWrite} close={close} resumeDraftId={resumeDraftId} onDraftSaved={onDraftSaved} saved={saved}/>;
 }

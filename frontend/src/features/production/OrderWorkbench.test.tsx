@@ -40,6 +40,16 @@ async function openOperation(tab: string) {
   await userEvent.click(await screen.findByRole("button", { name: tab === "receive" ? "新建入库" : "新建出货单" }));
   return screen.findByRole("dialog", { name: tab === "receive" ? "入库" : "新建出货单" });
 }
+it.each(["receive", "ship"])("opens %s without waiting for full inventory",async tab=>{
+  const original=api.read.getMockImplementation()!;
+  api.read.mockImplementation(path=>path==="/api/production/inventory/availability"?new Promise(()=>undefined):original(path));
+  mount(`/production/orders/10?tab=${tab}${tab==="ship"?"&operation=guided":""}`);
+  await openOperation(tab);
+  expect(await screen.findByRole("button",{name:"下一步"})).toBeEnabled();
+  expect(api.read.mock.calls.some(([path])=>path==="/api/production/inventory/availability?projection=scopes")).toBe(true);
+  expect(api.read.mock.calls.some(([path])=>path==="/api/production/inventory/availability")).toBe(false);
+  expect(api.write).not.toHaveBeenCalled();
+});
 it("saves a user-created production status without submitting quantity changes", async () => {
   api.write.mockResolvedValue({ ...order, revision: "3", lines: order.lines!.map(line => ({ ...line, production_status: "面料待到厂" })) });
   mount();

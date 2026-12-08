@@ -19,7 +19,7 @@ export function ShipmentEntry({ canWrite }: { canWrite: boolean }) {
   const legacyChooser = params.get("mode") === "order";
   const candidates = useLoad<DocumentPage>(`/api/production/orders?${new URLSearchParams({ status: "CONFIRMED", selectable: "true", q: query, page: String(page), page_size: "20" })}`, refresh, canWrite && !sourceId && legacyChooser);
   const source = useLoad<Document>(`/api/production/orders/${sourceId}`, refresh, canWrite && !!sourceId, true);
-  const stock = useLoad<WorkbenchStock>("/api/production/inventory/availability", refresh, canWrite && !!sourceId, true);
+  const stock = useLoad<WorkbenchStock>("/api/production/inventory/availability?projection=scopes", refresh, canWrite && !!sourceId, true);
   const close = () => { void navigate("/production/shipments"); };
   const retry = () => setRefresh(value => value + 1);
   if (canWrite && !sourceId && !legacyChooser) {

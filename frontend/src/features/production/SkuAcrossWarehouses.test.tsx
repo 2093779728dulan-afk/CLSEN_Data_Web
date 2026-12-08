@@ -38,6 +38,7 @@ it.each(['','?view=summary','?view=sku','?stock_layout=matrix'])('uses one multi
   mount('/production/stock'+search);const table=await screen.findByRole('table',{name:'多款库存总表'});
   await screen.findByRole('button',{name:'展开款号1112'});expect(within(table).getAllByRole('row')).toHaveLength(3);expect(screen.queryByRole('region',{name:'展示范围库存与整批运输汇总'})).not.toBeInTheDocument();expect(screen.queryByRole('link',{name:'登记库存业务'})).not.toBeInTheDocument();expect(within(table).queryByRole('button',{name:'更多'})).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'筛选'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'展开款号2121'})).toHaveAttribute('aria-expanded','false');
+  expect(api.read.mock.calls.filter(([path])=>path.split('?')[0]!.endsWith('/availability')).map(([path])=>path)).toEqual(['/api/production/inventory/availability?overview=1&projection=overview']);
   expect(screen.queryByRole('button',{name:'SKU清单'})).not.toBeInTheDocument();expect(api.read.mock.calls.some(([path])=>path.includes('sku-locations'))).toBe(false);
 });
 it('independently opens multiple styles by text action and keyboard without blank detail rows',async()=>{
@@ -196,4 +197,18 @@ it('keeps selected styles and explains disabled writes, then saves and restores 
   cleanup();
   mount('/production/stock');
   await screen.findByRole('button',{name:'展开款号1112'});
+});
+
+
+it('retains source links and review fields with only the compact overview index',async()=>{
+  const compact={...stock,items:stock.items.map(item=>({...item,cutoff_on:'2026-12-01',source_reference:'FICTIONAL-SOURCE',opening_metadata:{review_id:'SIM review/1',review_revision:'3',owner_state:'ASSIGNED',quantity_basis:'NORMAL_DISPATCHABLE_V1'}}))};
+  api.read.mockImplementation(path=>Promise.resolve(path.includes('/skus?')?catalog:path.includes('transport-summary')?summary:path.includes('transit-batches')?batches:path.includes('/sku-locations?')?data:compact));
+  mount('/production/stock?sku_id=11');
+  await userEvent.click(await screen.findByRole('button',{name:'1112-Black-L · SIM FBA · SIM owner · 查看明细'}));
+  const dialog=await screen.findByRole('dialog',{name:'1112-Black-L'});
+  await userEvent.click(within(dialog).getByText('来源与历史 · 1条库存记录'));
+  expect(dialog).toHaveTextContent('核对修订 3 · 货权状态 ASSIGNED');
+  expect(dialog).toHaveTextContent('仓库表按正常可发库存登记');
+  expect(dialog).toHaveTextContent('来源日期 2026-12-01 · FICTIONAL-SOURCE');
+  expect(within(dialog).getByRole('link',{name:'查看来源资料'})).toHaveAttribute('href','/production/inventory?review=SIM%20review%2F1');
 });

@@ -53,7 +53,7 @@ async function loadOverview(signal: AbortSignal): Promise<Overview> {
     pages<Directory>("/api/production/factories?status=ACTIVE", signal),
     pages<Directory>("/api/production/factories?status=INACTIVE", signal),
     pages<Directory>("/api/production/warehouses", signal),
-    requestApi<StockResult>("/api/production/inventory/availability", { signal }),
+    requestApi<StockResult>("/api/production/inventory/availability?projection=balances", { signal }),
     requestApi<{ items: Loan[]; limit: number }>("/api/production/inventory/loans", { signal }),
     requestApi<{ total: number }>("/api/production/inventory/documents?page=1&page_size=1&kind=ADJUST&status=draft", { signal }),
     loadBatches(signal).then(items => ({items, error: undefined})).catch((error: unknown) => ({items: [] as TransitItem[], error: error instanceof Error ? error.message : "出货进度读取失败"})),

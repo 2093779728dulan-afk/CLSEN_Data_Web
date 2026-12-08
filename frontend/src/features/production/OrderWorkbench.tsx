@@ -64,8 +64,7 @@ function Workbench({ canWrite, create }: { canWrite: boolean; create: boolean })
   const factories = useLoad<{ items: FactoryRecord[]; total: number }>(`/api/production/factories?q=${encodeURIComponent(factoryQuery)}&page=${factoryPage}`, refresh, true, true, true);
   const selectedId = id || (newOrder || overview ? undefined : orders.value?.items[0]?.id);
   const selected = useLoad<Document>(`/api/production/orders/${selectedId}`, `${refresh}:${params.get("reload") || ""}`, !!selectedId, true, !newOrder && params.get("edit") !== "1" && !params.get("operation") && !["receive", "ship"].includes(params.get("tab") || ""));
-  const needsStock = !!selectedId && ["receive", "ship"].includes(params.get("tab") || "");
-  const stock = useLoad<WorkbenchStock>(`/api/production/inventory/availability${needsStock ? "" : "?projection=scopes"}`, refresh, true, true, true);
+  const stock = useLoad<WorkbenchStock>("/api/production/inventory/availability?projection=scopes", refresh, true, true, true);
   const catalog = useLoad<{ items: Sku[] }>("/api/production/skus?contract_version=2");
   function change(values: Record<string, string>, orderId = selectedId, replace = false) {
     const next = new URLSearchParams(params); for (const [key, value] of Object.entries(values)) { if (value) next.set(key, value); else next.delete(key); }

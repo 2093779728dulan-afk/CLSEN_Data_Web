@@ -1023,7 +1023,13 @@ def stock_read(
     if (
         resource == "availability"
         and request.query_params.get("projection", "full") != "full"
-        and (request.query_params.get("overview") == "1" or sku_id is not None)
+        and (
+            sku_id is not None
+            or (
+                request.query_params.get("overview") == "1"
+                and request.query_params.get("projection") != "overview"
+            )
+        )
     ):
         raise ApiError(
             422, "invalid_projection_scope", "请选择完整库存读取以使用商品筛选。"

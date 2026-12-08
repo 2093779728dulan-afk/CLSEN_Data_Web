@@ -55,7 +55,7 @@ export function SkuAcrossWarehouses({ canWrite = false, renderTools, stockSource
   const [arrival,setArrival]=useState<TransitItem>();const [pendingArrival,setPendingArrival]=useState<{item:TransitItem;trigger:HTMLElement}>();const [arrivalClosing,setArrivalClosing]=useState(false);
   const [arrivalGuard,setArrivalGuard]=useState<OverviewGuard>({dirty:false,busy:false,unknown:false});const onArrivalGuard=useCallback((next:OverviewGuard)=>setArrivalGuard(next),[]);
   const catalog=useLoad<{items:Sku[]}>("/api/production/skus?contract_version=2",refresh,true,true);
-  const ownStock=useLoad<OverviewStock>("/api/production/inventory/availability?overview=1",refresh,!stockSource,true);const stock=stockSource||ownStock;
+  const ownStock=useLoad<OverviewStock>("/api/production/inventory/availability?overview=1&projection=overview",refresh,!stockSource,true);const stock=stockSource||ownStock;
   const transit=useLoad<TransportSummary>("/api/production/inventory/transport-summary",refresh,true,true);
   const balances=stock.value?.items||[];const scopes=stock.value?.scopes||[];const mapped=balances.filter(item=>item.identity_status!=="pending");const groups=groupsOf(catalog.value?.items||[],balances);
   const query=params.get('stock_q')||params.get('q')||'';const identity=params.get('identity')||'';

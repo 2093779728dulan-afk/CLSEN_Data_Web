@@ -1,9 +1,10 @@
-import {render,screen,waitFor} from "@testing-library/react";
+import {act,render,screen,waitFor} from "@testing-library/react";
+import {useState} from "react";
 import userEvent from "@testing-library/user-event";
 import {createMemoryRouter,RouterProvider} from "react-router-dom";
 import {afterEach,beforeEach,it,expect,vi} from "vitest";
 import {AuthzGenerationProvider} from "../../app/AuthzGenerationContext";
-import {BatchReceiptPage} from "./BatchReceiptPage";
+import {BatchReceiptPage,ReceiptBatchEditor} from "./BatchReceiptPage";
 const api=vi.hoisted(()=>({read:vi.fn(),write:vi.fn()}));
 vi.mock("../../api/client",async original=>({...await original<typeof import("../../api/client")>(),requestApi:api.read,writeApi:api.write}));
 afterEach(()=>vi.unstubAllGlobals());
@@ -39,4 +40,36 @@ it("shows production plans instead of demand when selecting receipt sources",asy
  mount();await screen.findByRole("columnheader",{name:"计划生产"});
  expect(screen.getAllByRole("cell",{name:"70"})).toHaveLength(2);
  expect(screen.queryByRole("cell",{name:"100"})).not.toBeInTheDocument();
+});
+
+it("loads selected order sources before warehouse scopes finish and never asks for full inventory",async()=>{
+ const original=api.read.getMockImplementation()!;let finishScopes!:(value:unknown)=>void;
+ const scopes=new Promise(resolve=>{finishScopes=resolve;});
+ api.read.mockImplementation((path:string)=>path==="/api/production/inventory/availability?projection=scopes"?scopes:path==="/api/production/inventory/availability"?new Promise(()=>undefined):original(path) as Promise<unknown>);
+ const router=createMemoryRouter([{path:"*",element:<BatchReceiptPage canWrite/>}],{initialEntries:["/production/orders/receipts/new?orders=1:3,2:3&warehouse_id=1&owner_id=1"]});
+ render(<AuthzGenerationProvider boundary={{principalId:1,roles:["admin"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><RouterProvider router={router}/></AuthzGenerationProvider>);
+ await waitFor(()=>expect(api.read.mock.calls.some(([p])=>String(p).includes("receipt-batches/sources?"))).toBe(true));
+ expect(api.read.mock.calls.some(([p])=>p==="/api/production/inventory/availability")).toBe(false);
+ expect(screen.queryByRole("combobox",{name:"本次实收入库仓库"})).not.toBeInTheDocument();
+ finishScopes({writes_enabled:true,items:[],scopes:[{warehouse_id:"1",owner_id:"1",warehouse_name:"成品仓1",warehouse_type:"OWN",warehouse_status:"ACTIVE"}]});
+ expect(await screen.findByRole("combobox",{name:"本次实收入库仓库"})).toHaveValue("1:1");
+ expect(api.write).not.toHaveBeenCalled();
+});
+
+it("retains entered receipt quantities across a failed warehouse refresh and recovery",async()=>{
+ const stock={writes_enabled:true,items:[],scopes:[{warehouse_id:"1",owner_id:"1",warehouse_name:"成品仓1",owner_name:"自有",warehouse_type:"OWN",warehouse_status:"ACTIVE"}]};
+ const retry=vi.fn();let update!:(value:{current:boolean;error?:string;refresh?:number})=>void;
+ function Editor(){const [state,setState]=useState<{current:boolean;error?:string;refresh?:number}>({current:true});update=setState;return <ReceiptBatchEditor orders="1:3,2:3" warehouse="1" owner="1" stock={stock} stockCurrent={state.current} stockError={state.error} retryStock={retry} catalog={[]} refresh={state.refresh||0} canWrite close={()=>undefined} onDraftSaved={()=>undefined} selectionUrl="/production/orders/receipts/new?factory=1"/>;}
+ const router=createMemoryRouter([{path:"*",element:<Editor/>}]);
+ render(<AuthzGenerationProvider boundary={{principalId:1,roles:["admin"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><RouterProvider router={router}/></AuthzGenerationProvider>);
+ await screen.findByRole("combobox",{name:"本次实收入库仓库"});await userEvent.click(screen.getByRole("button",{name:"下一步"}));
+ const amount=await screen.findByRole("textbox",{name:"PO1 / 款1本次合格"});await userEvent.type(amount,"7");
+ act(()=>update({current:false,error:"仓库读取暂不可用"}));
+ expect(amount).toHaveValue("7");expect(amount.closest("[inert]")).not.toBeNull();
+ await userEvent.click(screen.getByRole("button",{name:"重新读取"}));expect(retry).toHaveBeenCalledTimes(1);
+ act(()=>update({current:true}));expect(amount).toHaveValue("7");expect(amount.closest("[inert]")).toBeNull();
+ const original=api.read.getMockImplementation()!;api.read.mockImplementation((path:string)=>path.includes("receipt-batches/sources")?Promise.reject(new Error("来源订单读取暂不可用")):original(path) as Promise<unknown>);
+ act(()=>update({current:true,refresh:1}));await screen.findByText(/来源订单读取暂不可用/);
+ expect(amount).toHaveValue("7");expect(amount.closest("[inert]")).not.toBeNull();expect(screen.getByRole("link",{name:"重新选择来源订单"})).toHaveAttribute("href","/production/orders/receipts/new?factory=1");
+ expect(api.write).not.toHaveBeenCalled();
 });

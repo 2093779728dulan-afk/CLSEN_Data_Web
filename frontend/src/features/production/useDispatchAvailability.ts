@@ -15,7 +15,7 @@ export function useDispatchAvailability(sources:Source[], warehouse:string, owne
   const revision = useSyncExternalStore(productionReads.subscribe, productionReads.version);
   const selections = new Map<string, Set<string>>();
   for (const source of sources) {
-    if (!source.sku_id) continue;
+    if (!source.sku_id || source.fulfillment_mode === "PRODUCTION_DIRECT") continue;
     const ids = selections.get(source.sku_id) ?? new Set<string>();
     for (const allocation of source.allocations) if (allocation.order_line_id) ids.add(allocation.order_line_id);
     selections.set(source.sku_id, ids);

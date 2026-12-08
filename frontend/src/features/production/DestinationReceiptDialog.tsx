@@ -56,7 +56,7 @@ export function DestinationReceiptDialog({ shipmentId, warehouseId, ownerId, can
   const [dirty, setDirty] = useState(false); const [closePrompt, setClosePrompt] = useState(false); const [shortage, setShortage] = useState<Record<string, string>>({}); const [shortReason, setShortReason] = useState("");
   const shipment = useLoad<Document>(`/api/production/shipments/${shipmentId}`, refresh);
   const state = useLoad<DestinationState>(`${api}/destination-state?shipment_id=${shipmentId}`, refresh);
-  const stock = useLoad<WorkbenchStock>(`${api}/availability`, refresh);
+  const stock = useLoad<WorkbenchStock>(`${api}/availability?projection=scopes`, refresh);
   const receipt = useLoad<Receipt>(`${api}/destination-receipts/${selected}`, refresh, !!selected);
   const applied = useRef("");
   const done = () => { setRefresh(value => value + 1); saved(); };

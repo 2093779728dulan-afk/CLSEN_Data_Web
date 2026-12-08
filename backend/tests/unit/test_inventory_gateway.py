@@ -1012,8 +1012,9 @@ def test_order_editable_import_restores_server_owned_file_identity(
 
 
 @pytest.mark.parametrize("overview", [True, False])
+@pytest.mark.parametrize("projection", ["full", "overview"])
 def test_shared_display_filters_overview_and_preserves_other_stock_reads(
-    gateway: Any, monkeypatch: pytest.MonkeyPatch, overview: Any
+    gateway: Any, monkeypatch: pytest.MonkeyPatch, overview: Any, projection: str
 ) -> None:
     client, calls, _ = gateway
     monkeypatch.setattr(
@@ -1039,7 +1040,8 @@ def test_shared_display_filters_overview_and_preserves_other_stock_reads(
 
     monkeypatch.setattr(production, "production_request", send)
     response = client.get(
-        "/api/production/inventory/availability" + ("?overview=1" if overview else "")
+        f"/api/production/inventory/availability?projection={projection}"
+        + ("&overview=1" if overview else "")
     )
     assert response.status_code == 200
     assert [item["sku_id"] for item in response.json()["items"]] == (
@@ -1110,7 +1112,7 @@ def test_shared_display_uses_server_catalog_and_requires_manager(
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("projection", ["scopes", "summary", "balances"])
+@pytest.mark.parametrize("projection", ["scopes", "summary", "balances", "overview"])
 def test_light_availability_preserves_scope_query_and_rejects_sku_projection(
     gateway: tuple[TestClient, list[dict[str, Any]], FastAPI],
     projection: str,
@@ -1126,7 +1128,8 @@ def test_light_availability_preserves_scope_query_and_rejects_sku_projection(
     ]
     before = len(calls)
     assert client.get(base + "&sku_id=1001").status_code == 422
-    assert client.get(base + "&overview=1").status_code == 422
+    if projection != "overview":
+        assert client.get(base + "&overview=1").status_code == 422
     assert len(calls) == before
 
 

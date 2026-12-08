@@ -80,7 +80,7 @@ public class InventoryService {
         if(full&&!opening.isEmpty())result.put("opening_metadata","FBA_REAL_SNAPSHOT".equals(opening.path("quantity_basis").asText())?Map.of("quantity_basis","FBA_REAL_SNAPSHOT","source_id",opening.path("snapshot").path("source_id").asText(),"snapshot_on",opening.path("snapshot").path("snapshot_on").asText(),"simulated",false):opening);return result;
     }
     // List-only projection: read each source once in the existing repeatable-read transaction.
-    private Map<String,Object> balanceList(ProductionContext c,String where,List<Object> args){
+    private Map<String,Object> balanceList(ProductionContext c,String where,List<Object> args,boolean overview){
         var allowed=catalogAuthority.enabled()?catalogAuthority.allowedSkus(c.site()):Set.<Long>of();
         String scopedWhere=where.replace("site_id","s.site_id").replace("warehouse_id","s.warehouse_id").replace("owner_id","s.owner_id");
         var scopes=rows("SELECT s.*,w.name AS current_warehouse_name,w.type AS current_warehouse_type,w.status AS current_warehouse_status FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());
@@ -101,9 +101,17 @@ public class InventoryService {
         for(var balance:balances){
             var key=new Key(n(balance.get("warehouse_id")),n(balance.get("owner_id")),n(balance.get("sku_id")));
             var item=availability(key,!catalogAuthority.enabled()||allowed.contains(key.sku),balance,scopeMap.get(new Key(key.warehouse,key.owner,0)),holds.getOrDefault(key,0L),reservations.getOrDefault(key,0L),0,loans.getOrDefault(key,0L),false);
+            if(overview){
+                var scope=scopeMap.get(new Key(key.warehouse,key.owner,0));
+                if(scope!=null&&scope.get("opening_metadata") instanceof JsonNode metadata){
+                    var index=json.createObjectNode();
+                    for(String field:List.of("review_id","review_revision","owner_state","quantity_basis"))if(metadata.has(field))index.set(field,metadata.get(field));
+                    if(!index.isEmpty())item.put("opening_metadata",index);
+                }
+            }
             enrichDisplayIdentity(item,identities);items.add(item);
         }
-        return Map.of("items",items,"scopes",scopeOutput,"projection","balances","writes_enabled",writesEnabled||inventoryWritesEnabled,"opening_enabled",writesEnabled||openingEnabled,"production_receipts_supported",true);
+        return Map.of("items",items,"scopes",scopeOutput,"projection",overview?"overview":"balances","writes_enabled",writesEnabled||inventoryWritesEnabled,"opening_enabled",writesEnabled||openingEnabled,"production_receipts_supported",true);
     }
     private Map<Key,Long> occupancies(String table,String amount,String where,List<Object> args){
         var result=new HashMap<Key,Long>();
@@ -321,8 +329,8 @@ public class InventoryService {
             var args=new ArrayList<Object>(List.of(c.site()));String where="site_id=?";
             for(String key:List.of("warehouse_id","owner_id"))if(q.containsKey(key)){where+=" AND "+key+"=?";args.add(ProductionService.positive(json.getNodeFactory().textNode(q.get(key)),key));}
             String projection=q.getOrDefault("projection","full");
-            if(!Set.of("full","scopes","summary","balances").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
-            if(projection.equals("balances"))return balanceList(c,where,args);
+            if(!Set.of("full","scopes","summary","balances","overview").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
+            if(projection.equals("balances")||projection.equals("overview"))return balanceList(c,where,args,projection.equals("overview"));
             if(!projection.equals("full")){
                 String scopedWhere=where.replace("site_id","s.site_id").replace("warehouse_id","s.warehouse_id").replace("owner_id","s.owner_id");
                 var scopes=rows("SELECT s.warehouse_id,s.owner_id,COALESCE(w.name,s.warehouse_name) AS warehouse_name,s.owner_name,w.type AS warehouse_type,w.status AS warehouse_status,s.cutoff_on FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());

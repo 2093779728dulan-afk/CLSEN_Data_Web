@@ -49,7 +49,7 @@ function OwnerSelect({value,options,onOwner}:{value:string;options:{owner_id:str
 function OverviewOrdinaryStock({record,owner,onOwner,catalog,refresh,reload}:{record:DirectoryRecord;owner:string;onOwner:(id:string)=>void;catalog:Sku[];refresh:number;reload:()=>void}) {
  const scopes=(record.scopes||[]).filter(s=>s.warehouse_id===record.id);const chosen=owner||scopes[0]?.owner_id||"";
  const ready=record.inventory_state==="READY"&&scopes.some(s=>s.owner_id===chosen);
- const stock=useLoad<WarehouseStock>(`/api/production/inventory/availability?${new URLSearchParams({warehouse_id:record.id,owner_id:chosen})}`,refresh,ready,true);
+ const stock=useLoad<WarehouseStock>(`/api/production/inventory/availability?${new URLSearchParams({warehouse_id:record.id,owner_id:chosen,projection:"balances"})}`,refresh,ready,true);
  const value=stock.current?{...stock.value!,items:stock.value!.items.filter(i=>i.warehouse_id===record.id&&i.owner_id===chosen),scopes:stock.value!.scopes.filter(s=>s.warehouse_id===record.id&&s.owner_id===chosen)}:undefined;
  return <><OwnerSelect value={chosen} options={scopes} onOwner={onOwner}/>{!ready?<StatusMessage kind="info" title={record.inventory_state==="READY"?"货权范围待核":inventoryStates[record.inventory_state||""]||"库存状态待核"}/>:<ReadContent loading={stock.loading} error={stock.error} retry={reload}>{value?<WarehouseInventory key={`${record.id}:${chosen}`} stock={value} catalog={catalog} record={record} owner={chosen} writable={false}/>:!stock.error&&<ReadState/>}</ReadContent>}</>;
 }

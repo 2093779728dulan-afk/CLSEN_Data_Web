@@ -48,6 +48,10 @@ function mount(entry: string, canWrite = true, enabled = true) {
   render(<RouterProvider router={router} />);
   return router;
 }
+function batchStock(options: unknown, patch: Record<string, unknown> = {}) {
+  const body = JSON.parse((options as RequestInit).body as string) as { warehouse_id: string; owner_id: string; items: { sku_id: string }[] };
+  return { items: body.items.map(item => ({ ...item, warehouse_id: body.warehouse_id, owner_id: body.owner_id, state: "ready", on_hand_units: "3", free_available_units: "3", dispatch_allowed_units: "3", ...patch })) };
+}
 const primary = () => screen.getByRole("navigation", { name: "工作区" });
 const currentLink = () => within(primary()).getAllByRole("link").filter(link => link.getAttribute("aria-current") === "page");
 
@@ -63,8 +67,9 @@ beforeEach(() => {
       if (signal) Object.defineProperty(this, "signal", { value: signal });
     }
   });
-  api.read.mockImplementation(async (path: string) => {
+  api.read.mockImplementation(async (path: string, options?: unknown) => {
     await Promise.resolve();
+    if (path.endsWith("/availability-batch")) return batchStock(options);
     if (path === "/api/production/workbench") return { directory_supported: true };
     if (path.startsWith("/api/production/warehouses?")) return { items: [], total: 0, page: 1, page_size: 50 };
     if (path === "/api/production/skus?contract_version=2") return { items: [{ sku_id: "1001", label: "QA-BLUE-M" }], demo: true };
@@ -80,7 +85,7 @@ beforeEach(() => {
     if (path.startsWith("/api/production/summary?")) return { expected_units: "100", actual_units: "70", difference_units: "30", shipment_period_filtered: false, items: [], skus: [] };
     if (path === "/api/production/orders/101") return order;
     if (path.startsWith("/api/production/orders?") || path.startsWith("/api/production/shipments?")) return { items: [], page: 1, page_size: 20, total: 0 };
-    if (path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=balances") return { items: [], scopes: [] };
+    if (["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path)) return { items: [], scopes: [] };
     if (path.startsWith("/api/production/inventory/forecast?")) return { items: [], excluded_pending: [] };
     if (path.startsWith("/api/production/inventory/")) return { items: [] };
     throw new Error(`Unexpected fictional request: ${path}`);
@@ -122,7 +127,7 @@ describe("independent production pages", () => {
   });
   it("order receipt entry starts from the confirmed order without an independent order search", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path: string) => path === "/api/production/orders/101" ? Promise.resolve({ ...order, received_units: "0" }) : path === "/api/production/inventory/availability" ? Promise.resolve({ items: [], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path) as Promise<unknown>);
+    api.read.mockImplementation((path: string) => path === "/api/production/orders/101" ? Promise.resolve({ ...order, received_units: "0" }) : ["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path) ? Promise.resolve({ items: [], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path) as Promise<unknown>);
     const user = userEvent.setup(); mount("/production/orders/101");
     await user.click(await screen.findByRole("button", { name: "登记生产实收" }));
     await screen.findByRole("heading", { name: "从订单登记生产实收" });
@@ -137,7 +142,7 @@ describe("independent production pages", () => {
     { canWrite: true, supported: true, writes: true, status: "VOID" },
   ])("order receipt entry respects role, capability, write policy and source status: %j", async ({ canWrite, supported, writes, status }) => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path: string) => path === "/api/production/orders/101" ? Promise.resolve({ ...order, status, received_units: "0" }) : path === "/api/production/inventory/availability" ? Promise.resolve({ items: [], scopes: [], writes_enabled: writes, production_receipts_supported: supported }) : original(path) as Promise<unknown>);
+    api.read.mockImplementation((path: string) => path === "/api/production/orders/101" ? Promise.resolve({ ...order, status, received_units: "0" }) : ["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path) ? Promise.resolve({ items: [], scopes: [], writes_enabled: writes, production_receipts_supported: supported }) : original(path) as Promise<unknown>);
     mount("/production/orders/101", canWrite);
     await screen.findByRole("heading", { name: order.business_number, level: 1 });
     expect(screen.queryByRole("button", { name: "登记生产实收" })).not.toBeInTheDocument();
@@ -228,7 +233,7 @@ describe("independent production pages", () => {
 
   it("shows current availability for the order's stable SKU and keeps unknown stock explicit", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path: string) => path === "/api/production/inventory/availability" ? Promise.resolve({ items: [
+    api.read.mockImplementation((path: string) => ["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path) ? Promise.resolve({ items: [
       { warehouse_id: "1", sku_id: "1001", state: "not_ready", free_available_units: null },
       { warehouse_id: "1", sku_id: "9999", state: "ready", free_available_units: "999" },
     ], scopes: [{ warehouse_id: "1", warehouse_name: "虚构仓" }] }) : original(path) as Promise<unknown>);
@@ -290,9 +295,9 @@ describe("independent production pages", () => {
     const user = userEvent.setup();
     const original = api.read.getMockImplementation()!;
     api.read.mockImplementation((path: string, options?: unknown) => {
-      if (path === "/api/production/inventory/availability") return Promise.resolve({ items: [], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1" }] });
+      if (["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path)) return Promise.resolve({ items: [], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1" }] });
       if (path === "/api/production/inventory/plans") return Promise.resolve({ items: [] });
-      if (path.startsWith("/api/production/inventory/availability?")) return Promise.resolve({ state: "ready", on_hand_units: "3", free_available_units: "3", dispatch_allowed_units: "3" });
+      if (path.endsWith("/availability-batch")) return Promise.resolve(batchStock(options));
       if (path.startsWith("/api/production/orders?status=CONFIRMED")) return Promise.resolve({ items: [order] });
       return original(path, options) as Promise<unknown>;
     });
@@ -315,7 +320,7 @@ describe("independent production pages", () => {
     const user = userEvent.setup(); const original = api.read.getMockImplementation()!;
     let available = "3";
     api.read.mockImplementation((path: string, options?: unknown) => {
-      if (path.startsWith("/api/production/inventory/availability?")) return Promise.resolve({ state: "ready", on_hand_units: "6", qualified_units: available, pending_units: "2", defective_units: "1", unassessed_units: "0", free_available_units: available, dispatch_allowed_units: available });
+      if (path.endsWith("/availability-batch")) return Promise.resolve(batchStock(options, { state: "ready", on_hand_units: "6", qualified_units: available, pending_units: "2", defective_units: "1", unassessed_units: "0", free_available_units: available, dispatch_allowed_units: available }));
       return original(path, options) as Promise<unknown>;
     });
     mount("/production/shipments/new?order_id=101&warehouse_id=1");
@@ -337,7 +342,7 @@ describe("independent production pages", () => {
     const user = userEvent.setup(); const original = api.read.getMockImplementation()!;
     let failed = true;
     api.read.mockImplementation((path: string, options?: unknown) => {
-      if (path.startsWith("/api/production/inventory/availability?")) return failed ? Promise.reject(new Error("虚构库存读取中断")) : Promise.resolve({ state: "not_ready", on_hand_units: "6", dispatch_allowed_units: null, free_available_units: null, missing: "货品状态待核，当前不能发货。" });
+      if (path.endsWith("/availability-batch")) return failed ? Promise.reject(new Error("虚构库存读取中断")) : Promise.resolve(batchStock(options, { state: "not_ready", on_hand_units: "6", dispatch_allowed_units: null, free_available_units: null, missing: "货品状态待核，当前不能发货。" }));
       return original(path, options) as Promise<unknown>;
     });
     mount("/production/shipments/new?order_id=101&warehouse_id=1");
@@ -353,7 +358,7 @@ describe("independent production pages", () => {
   it("prefills the selected sales plan without inventing a shipment quantity", async () => {
     const original = api.read.getMockImplementation()!;
     api.read.mockImplementation((path: string) => {
-      if (path === "/api/production/inventory/availability") return Promise.resolve({ items: [], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1" }] });
+      if (["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path)) return Promise.resolve({ items: [], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1" }] });
       if (path === "/api/production/inventory/plans") return Promise.resolve({ items: [{ id: "91", warehouse_id: "1", sku_id: "1001", direction: "OUT", source_reference: "虚构销售安排", planned_on: "2026-10-20", remaining_units: "4" }] });
       return original(path) as Promise<unknown>;
     });
@@ -367,9 +372,9 @@ describe("independent production pages", () => {
     const user = userEvent.setup();
     const original = api.read.getMockImplementation()!;
     api.read.mockImplementation((path: string) => {
-      if (path === "/api/production/inventory/availability") return Promise.resolve({ items: [], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1" }] });
+      if (["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path)) return Promise.resolve({ items: [], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1" }] });
       if (path === "/api/production/inventory/plans") return Promise.resolve({ items: [{ id: "91", warehouse_id: "1", sku_id: "1001", direction: "OUT", source_reference: "虚构销售安排", planned_on: "2026-10-20", remaining_units: "4" }] });
-      if (path.startsWith("/api/production/inventory/availability?")) return Promise.resolve({ state: "not_ready", on_hand_units: null, free_available_units: null, dispatch_allowed_units: null });
+      if ((path.startsWith("/api/production/inventory/availability?") && new URL(path,"http://qa").searchParams.has("sku_id"))) return Promise.resolve({ state: "not_ready", on_hand_units: null, free_available_units: null, dispatch_allowed_units: null });
       return original(path) as Promise<unknown>;
     });
     api.write.mockImplementation((path: string, options?: { body?: unknown }) => path === "/api/production/sources/shipments/check" ? Promise.resolve({ candidates: [] }) : Promise.resolve({ id: "201", system_number: "SH-QA-201", status: "CONFIRMED", revision: "1", ...(options?.body as object) }));

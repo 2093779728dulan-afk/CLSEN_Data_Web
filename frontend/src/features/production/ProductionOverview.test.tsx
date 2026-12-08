@@ -22,7 +22,7 @@ beforeEach(() => { api.read.mockReset(); api.write.mockReset(); api.read.mockImp
  if (path.includes("factories?status=INACTIVE")) return Promise.resolve({ items: [], total: 0, page_size: 50 });
  if (path.startsWith("/api/production/factories?")) return Promise.resolve({ items: [{ id: "1", name: "甲厂" }, { id: "2", name: "乙厂" }], total: 2, page_size: 50 });
  if (path.startsWith("/api/production/warehouses?")) return Promise.resolve({ items: [{ id: "8", name: "虚构仓", status: "ACTIVE" }, { id: "9", name: "停用仓", status: "INACTIVE" }], total: 2, page_size: 50 });
- if (path === "/api/production/inventory/availability") return Promise.resolve({ scopes: [], items: [] });
+ if (path === "/api/production/inventory/availability?projection=balances") return Promise.resolve({ scopes: [], items: [] });
  if (path === "/api/production/inventory/loans") return Promise.resolve({ items: [], limit: 200 });
  if (path.startsWith("/api/production/inventory/documents?")) return Promise.resolve({ total: 0 });
  return Promise.reject(new Error(`unexpected ${path}`)); }); });
@@ -117,7 +117,7 @@ describe("business overview", () => {
  it("exposes read failure and retry without fabricating zero totals", async () => { api.read.mockRejectedValueOnce(new Error("服务不可用")); mount(); expect(await screen.findByText("服务不可用")).toBeVisible(); expect(screen.queryByText("PO-1")).not.toBeInTheDocument(); await userEvent.click(screen.getByRole("button", { name: "重试" })); expect(await screen.findByText("PO-1")).toBeVisible(); });
  it.each([false, true])("shows one on-hand balance per warehouse and preserves unknown scopes: %s", async missing => {
   const previous = api.read.getMockImplementation()!;
-  api.read.mockImplementation((path: string) => path === "/api/production/inventory/availability" ? Promise.resolve({ scopes: [{ warehouse_id: "8", owner_id: "1", warehouse_name: "虚构仓", owner_name: "货权甲" }, { warehouse_id: "8", owner_id: "2", warehouse_name: "虚构仓", owner_name: "货权乙" }, { warehouse_id: "8", owner_id: "3", warehouse_name: "虚构仓", owner_name: "货权丙" }].slice(0, missing ? 3 : 2), items: [{ warehouse_id: "8", owner_id: "1", sku_id: "1", on_hand_units: "30", free_available_units: "30", pending_units: "0", defective_units: "0" }, { warehouse_id: "8", owner_id: "2", sku_id: "1", on_hand_units: "7", free_available_units: null, pending_units: "0", defective_units: "0" }] }) : previous(path) as Promise<unknown>);
+  api.read.mockImplementation((path: string) => path === "/api/production/inventory/availability?projection=balances" ? Promise.resolve({ scopes: [{ warehouse_id: "8", owner_id: "1", warehouse_name: "虚构仓", owner_name: "货权甲" }, { warehouse_id: "8", owner_id: "2", warehouse_name: "虚构仓", owner_name: "货权乙" }, { warehouse_id: "8", owner_id: "3", warehouse_name: "虚构仓", owner_name: "货权丙" }].slice(0, missing ? 3 : 2), items: [{ warehouse_id: "8", owner_id: "1", sku_id: "1", on_hand_units: "30", free_available_units: "30", pending_units: "0", defective_units: "0" }, { warehouse_id: "8", owner_id: "2", sku_id: "1", on_hand_units: "7", free_available_units: null, pending_units: "0", defective_units: "0" }] }) : previous(path) as Promise<unknown>);
   mount(); await screen.findByText("PO-1");
   const table = screen.getByRole("table", { name: "仓库当前状态" });
   expect(within(table).getAllByRole("columnheader").map(c => c.textContent)).toEqual(["仓库", "在库", "操作"]);

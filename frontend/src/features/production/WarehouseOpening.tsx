@@ -19,7 +19,7 @@ export function WarehouseOpeningDialog({ warehouseId, name, saved, close }: { wa
 }
 export function WarehouseOpening({warehouseId,saved,onGuardChange}:{warehouseId:string;saved:()=>void;onGuardChange?:(guard:Guard)=>void}) {
  const catalog=useLoad<{items:Sku[]}>('/api/production/skus?contract_version=2');
- const policy=useLoad<{opening_enabled?:boolean;scopes:{warehouse_id:string}[]}>('/api/production/inventory/availability');
+ const policy=useLoad<{opening_enabled?:boolean;scopes:{warehouse_id:string}[]}>('/api/production/inventory/availability?projection=scopes');
  const [cutoff,setCutoff]=useState('');const [reason,setReason]=useState('');const [source,setSource]=useState(`FICTIONAL-OPENING-${warehouseId}`);
  const [uploaded,setUploaded]=useState<{source_id:string;filename:string}>();
  const [amounts,setAmounts]=useState<Record<string,string>>({});const [preview,setPreview]=useState(false);const [dirty,setDirty]=useState(false);const [reading,setReading]=useState(false);const [error,setError]=useState('');const fileRef=useRef<HTMLInputElement>(null);

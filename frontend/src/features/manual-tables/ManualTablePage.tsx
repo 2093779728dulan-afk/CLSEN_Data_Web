@@ -191,7 +191,7 @@ function ManualTableWorkspace({ view = "full", initialKind, targetUrl }: ManualP
   async function loadOrders() {
     const currentGeneration = liveGeneration.current;
     try {
-      const [orders, availability] = await Promise.all([requestApi<DocumentPage>("/api/production/orders"), requestApi<{ scopes: typeof scopes }>("/api/production/inventory/availability")]);
+      const [orders, availability] = await Promise.all([requestApi<DocumentPage>("/api/production/orders"), requestApi<{ scopes: typeof scopes }>("/api/production/inventory/availability?projection=scopes")]);
       if (currentGeneration !== liveGeneration.current) return; setOrderOptions(orders.items.filter(o => o.status === "CONFIRMED")); setScopes(availability.scopes);
     } catch (reason) { if (currentGeneration === liveGeneration.current) setError(reason instanceof Error ? reason.message : "业务前置读取失败。"); }
   }
