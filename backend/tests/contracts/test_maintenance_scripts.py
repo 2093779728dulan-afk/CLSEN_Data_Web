@@ -655,9 +655,20 @@ try {Sync-OwnedProcessTree -RootProcessId 100 -Role 'fixture'}catch{$rejected=$t
         encoding="utf-8",
     )
     completed = subprocess.run(
-        ["pwsh", "-NoProfile", "-File", str(probe),
-         "-LiveScriptPath", str(CATALOG_LIVE_SCRIPT), "-Scenario", scenario],
-        capture_output=True, text=True, encoding="utf-8", check=True,
+        [
+            "pwsh",
+            "-NoProfile",
+            "-File",
+            str(probe),
+            "-LiveScriptPath",
+            str(CATALOG_LIVE_SCRIPT),
+            "-Scenario",
+            scenario,
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
     )
     result = json.loads(completed.stdout)
     assert result == {"assigned": assigned, "rejected": rejected}

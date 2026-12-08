@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "2f79d85194eba0950a7e848bee710f4a10e81d92",
-  "source_tree": "dd329e2ba0670c83dd5ed64d67884f8f79e5079e",
+  "source_sha": "d4d0dab170a0aee9e79b051c71da705313cf89e6",
+  "source_tree": "3920e79a58ac7a36d21c5344f4f16428141ec4ef",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -1904,8 +1904,8 @@
     },
     {
       "path": "backend/tests/contracts/test_maintenance_scripts.py",
-      "git_blob": "8d0df1ee899f94f5338a92c9e1995b7e8953d043",
-      "sha256": "60c93c44ddb33b62885920828c60eb5b0684d021ed5c7b74c2f70c13f84eacbd"
+      "git_blob": "bcea4604d8d4f2b491407c5b609f096b75483b98",
+      "sha256": "30f48b1cfab06b9f02ace420db14f4663101a2785619a7ec5c94c0042342d4f7"
     },
     {
       "path": "backend/tests/contracts/test_migration_contract.py",
