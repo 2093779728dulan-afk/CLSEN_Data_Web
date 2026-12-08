@@ -9,6 +9,7 @@ from typing import Any, cast
 
 import pytest
 from app.api.dependencies import (
+    get_production_read_context,
     require_csrf_principal,
     require_principal,
     require_request_principal,
@@ -20,6 +21,8 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 _SESSION_SECURITY: list[dict[str, list[str]]] = [{"SessionCookie": []}]
+# Explicit pure-query POST: no business mutation, command token or CSRF write proof.
+_READ_ONLY_POSTS = {("/api/production/inventory/availability-batch", "post")}
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 _GENERATED_TYPES = _REPOSITORY_ROOT / "frontend" / "src" / "api" / "generated.ts"
 
@@ -324,7 +327,7 @@ def test_all_write_operations_expose_csrf_and_expected_idempotency(
     writes = {
         key: operation
         for key, operation in _api_operations(schema).items()
-        if key[1] in write_methods
+        if key[1] in write_methods and key not in _READ_ONLY_POSTS
     }
     assert no_idempotency_header <= writes.keys()
 
@@ -349,6 +352,24 @@ def test_all_write_operations_expose_csrf_and_expected_idempotency(
         idempotency_key = headers["Idempotency-Key"]
         assert idempotency_key["required"] is True
         assert idempotency_key["schema"]["format"] == "uuid"
+
+
+def test_dispatch_batch_is_a_bounded_authenticated_read(schema: dict[str, Any]) -> None:
+    operation = _operation(
+        schema, "/api/production/inventory/availability-batch", "post"
+    )
+    assert operation["security"] == _SESSION_SECURITY
+    assert not operation.get("parameters")
+    assert _request_schema(operation) == {
+        "$ref": "#/components/schemas/DispatchAvailabilityInput"
+    }
+    body = schema["components"]["schemas"]["DispatchAvailabilityInput"]
+    assert body["additionalProperties"] is False
+    assert body["properties"]["items"]["minItems"] == 1
+    assert body["properties"]["items"]["maxItems"] == 50
+    item = schema["components"]["schemas"]["DispatchSelection"]
+    assert item["additionalProperties"] is False
+    assert item["properties"]["order_line_ids"]["maxItems"] == 200
 
 
 def test_import_and_review_payload_shapes_are_stable(
@@ -517,6 +538,14 @@ def test_server_side_permission_dependencies_are_part_of_route_contract(
     for path, method in _api_operations(openapi):
         if (path, method) in public_routes:
             continue
+        calls = _dependency_calls(_route(application, path, method))
+        if get_production_read_context in calls:
+            # This short transaction retains the same session proof and site checks;
+            # its lifecycle is covered by test_production_read_context, including 401.
+            assert path.startswith("/api/production/")
+            assert method == "get" or (path, method) in _READ_ONLY_POSTS
+            assert _operation(openapi, path, method)["security"] == _SESSION_SECURITY
+            continue
         authentication_dependency = (
             require_request_principal
             if path.startswith("/api/published-details")
@@ -528,7 +557,11 @@ def test_server_side_permission_dependencies_are_part_of_route_contract(
 
     write_methods = {"delete", "patch", "post", "put"}
     for path, method in _api_operations(openapi):
-        if method not in write_methods or path == "/api/auth/login":
+        if (
+            method not in write_methods
+            or path == "/api/auth/login"
+            or (path, method) in _READ_ONLY_POSTS
+        ):
             continue
         assert require_csrf_principal in _dependency_calls(
             _route(application, path, method)

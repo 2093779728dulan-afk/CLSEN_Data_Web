@@ -128,10 +128,12 @@ def test_production_transport_preserves_request_contract(
     assert len(requests) == 1
 
 
-def test_production_transport_forwards_existing_request_id(monkeypatch):
+def test_production_transport_forwards_existing_request_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.logging import request_id_context
 
-    def respond(request):
+    def respond(request: httpx2.Request) -> httpx2.Response:
         assert request.headers["X-Request-ID"] == "dispatch-fixture-trace"
         return httpx2.Response(200, json={"items": []})
 
@@ -237,7 +239,9 @@ def gateway(
     return TestClient(app), calls, app
 
 
-def test_dispatch_batch_is_read_only_and_bound_to_session_site(gateway):
+def test_dispatch_batch_is_read_only_and_bound_to_session_site(
+    gateway: tuple[TestClient, list[dict[str, Any]], FastAPI],
+) -> None:
     client, calls, app = gateway
     viewer = CurrentSiteContext(
         4,

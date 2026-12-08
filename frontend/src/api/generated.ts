@@ -2,7 +2,7 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: 3bb28c97153793005b7d191548f8f78a7ecd6a29f0d23448263ee5d0bd0490cf
+// OpenAPI SHA-256: 723ec0c7a11f63a9d11af57e81e0ca20e05998f03f9fa7847a4cc4bc98eb6fa2
 
 export interface components {
   schemas: {
@@ -71,8 +71,10 @@ export interface components {
     "DedupDecisionResponse": { "canonical_member_id": number | null; "decision": "confirmed_distinct" | "duplicate_of"; "dedup_publication_revision": number; "group_id": string; "group_revision": number; "payload": string; "snapshot_id": number; };
     "DedupGroupsResponse": { "dedup_publication_revision": number; "groups": Array<components["schemas"]["ReturnDedupGroupResponse"]>; "page": number; "page_size": number; "payload": string; "snapshot_id": number; "total_items": number; };
     "DiscardDraftRequest": { "dataset_id": number; "expected_active_draft": components["schemas"]["VersionExpectationRequest"]; "reason": string; };
+    "DispatchAvailabilityInput": { "items": Array<components["schemas"]["DispatchSelection"]>; "owner_id": string; "warehouse_id": string; };
     "DispatchReviewInput": { "layout"?: "standard" | "packing_totals"; "owner_id": string; "rows": Array<components["schemas"]["DispatchReviewRow"]>; "source_id": string; "sources"?: Array<components["schemas"]["DispatchSourceInput"]> | null; "warehouse_id": string; };
     "DispatchReviewRow": { "actual_units": string; "line_id"?: string | null; "sku_id": string; "source_row"?: number | null; };
+    "DispatchSelection": { "order_line_ids"?: Array<string>; "sku_id": string; };
     "DispatchSourceInput": { "layout"?: "standard" | "packing_totals"; "source_id": string; };
     "DispatchSourcesInput": { "owner_id": string; "sources": Array<components["schemas"]["DispatchSourceInput"]>; "warehouse_id": string; };
     "DraftCommandResponse": { "completed_at": string; "data_revision": number; "dataset_id": number; "operation_token": string; "result_kind": "revision_created" | "published_move_revision_created" | "published_move_revision_cancelled"; "review_revision": number; "source_dataset_id": number | null; "source_version_id": number | null; "status": "draft" | "cancelled"; "version_id": number; "version_no": number; };
@@ -355,8 +357,10 @@ export type DedupDecisionRequest = components["schemas"]["DedupDecisionRequest"]
 export type DedupDecisionResponse = components["schemas"]["DedupDecisionResponse"];
 export type DedupGroupsResponse = components["schemas"]["DedupGroupsResponse"];
 export type DiscardDraftRequest = components["schemas"]["DiscardDraftRequest"];
+export type DispatchAvailabilityInput = components["schemas"]["DispatchAvailabilityInput"];
 export type DispatchReviewInput = components["schemas"]["DispatchReviewInput"];
 export type DispatchReviewRow = components["schemas"]["DispatchReviewRow"];
+export type DispatchSelection = components["schemas"]["DispatchSelection"];
 export type DispatchSourceInput = components["schemas"]["DispatchSourceInput"];
 export type DispatchSourcesInput = components["schemas"]["DispatchSourcesInput"];
 export type DraftCommandResponse = components["schemas"]["DraftCommandResponse"];
@@ -760,6 +764,7 @@ export const API_OPERATIONS = {
   "inventory_preview_api_production_inventory_reviews__review_id__preview_post": { method: "POST", path: "/api/production/inventory-reviews/{review_id}/preview" },
   "inventory_product_match_api_production_inventory_reviews__review_id__product_match_get": { method: "GET", path: "/api/production/inventory-reviews/{review_id}/product-match" },
   "stocktake_snapshot_api_production_inventory_snapshot_get": { method: "GET", path: "/api/production/inventory-snapshot" },
+  "dispatch_availability_api_production_inventory_availability_batch_post": { method: "POST", path: "/api/production/inventory/availability-batch" },
   "count_exchange_export_api_production_inventory_count_exchange_export_get": { method: "GET", path: "/api/production/inventory/count-exchange/export" },
   "count_exchange_preview_api_production_inventory_count_exchange_preview_post": { method: "POST", path: "/api/production/inventory/count-exchange/preview" },
   "inventory_count_preview_api_production_inventory_count_table_preview_post": { method: "POST", path: "/api/production/inventory/count-table/preview" },
@@ -2893,6 +2898,17 @@ export interface operations {
     query: Record<string, never>;
     headers: Record<string, never>;
     requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "dispatch_availability_api_production_inventory_availability_batch_post": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: components["schemas"]["DispatchAvailabilityInput"];
     responses: {
       200: unknown;
       422: components["schemas"]["ApiErrorResponse"];
