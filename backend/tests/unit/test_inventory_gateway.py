@@ -15,7 +15,11 @@ import openpyxl  # type: ignore[import-untyped]
 import pytest
 from app.api import production
 from app.api.catalog_common import catalog_write_context
-from app.api.dependencies import get_current_site_context, get_database_engine
+from app.api.dependencies import (
+    get_current_site_context,
+    get_database_engine,
+    get_production_read_context,
+)
 from app.api.errors import ApiError
 from app.config import Settings
 from app.production import client as production_client
@@ -124,6 +128,45 @@ def test_production_transport_preserves_request_contract(
     assert len(requests) == 1
 
 
+def test_production_transport_forwards_existing_request_id(monkeypatch):
+    from app.logging import request_id_context
+
+    def respond(request):
+        assert request.headers["X-Request-ID"] == "dispatch-fixture-trace"
+        return httpx2.Response(200, json={"items": []})
+
+    monkeypatch.setattr(
+        httpx2,
+        "Client",
+        partial(httpx2.Client, transport=httpx2.MockTransport(respond)),
+    )
+    context = CurrentSiteContext(
+        4,
+        frozenset({"viewer"}),
+        1,
+        "DEMO_LOCAL_ONLY",
+        "Fake",
+        1,
+        1,
+        "UTC",
+        "UTC",
+        "USD",
+    )
+    token = request_id_context.set("dispatch-fixture-trace")
+    try:
+        assert production_client.production_request(
+            Settings(
+                production_service_url="https://production.invalid",
+                production_service_token="fictional-token-" * 3,
+            ),
+            context,
+            "GET",
+            "inventory/availability",
+        ) == {"items": []}
+    finally:
+        request_id_context.reset(token)
+
+
 def test_production_transport_timeout_does_not_retry_write(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -171,6 +214,7 @@ def gateway(
         4, frozenset({"admin"}), 1, "DEMO_LOCAL_ONLY", "Fake", 1, 1, "UTC", "UTC", "USD"
     )
     app.dependency_overrides[get_current_site_context] = lambda: context
+    app.dependency_overrides[get_production_read_context] = lambda: context
     app.dependency_overrides[catalog_write_context] = lambda: context
     app.dependency_overrides[get_database_engine] = lambda: object()
     calls: list[dict[str, Any]] = []
@@ -191,6 +235,45 @@ def gateway(
         production, "_operation_actor", lambda *args: "qa.admin · 虚构管理员"
     )
     return TestClient(app), calls, app
+
+
+def test_dispatch_batch_is_read_only_and_bound_to_session_site(gateway):
+    client, calls, app = gateway
+    viewer = CurrentSiteContext(
+        4,
+        frozenset({"viewer"}),
+        1,
+        "DEMO_LOCAL_ONLY",
+        "Fake",
+        1,
+        1,
+        "UTC",
+        "UTC",
+        "USD",
+    )
+    app.dependency_overrides[get_current_site_context] = lambda: viewer
+    app.dependency_overrides[get_production_read_context] = lambda: viewer
+    payload = {"warehouse_id": "1", "owner_id": "1", "items": [{"sku_id": "354"}]}
+    response = client.post("/api/production/inventory/availability-batch", json=payload)
+    assert response.status_code == 200
+    assert calls[-1]["args"][1] == viewer
+    assert calls[-1]["args"][2:4] == ("POST", "inventory/availability-batch")
+    assert calls[-1]["body"]["items"] == [{"sku_id": "354", "order_line_ids": []}]
+    assert "operation_key" not in calls[-1]
+    for items in (
+        [],
+        [{"sku_id": "354"}] * 51,
+        [{"sku_id": "354", "order_line_ids": ""}],
+        [{"sku_id": "354", "warehouse_id": "2"}],
+    ):
+        assert (
+            client.post(
+                "/api/production/inventory/availability-batch",
+                json={**payload, "items": items},
+            ).status_code
+            == 422
+        )
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("kind", ["receipt", "packing"])

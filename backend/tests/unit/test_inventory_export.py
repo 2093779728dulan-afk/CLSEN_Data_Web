@@ -9,7 +9,11 @@ from uuid import uuid4
 import openpyxl  # type: ignore[import-untyped]
 import pytest
 from app.api import production
-from app.api.dependencies import get_current_site_context, get_database_engine
+from app.api.dependencies import (
+    get_current_site_context,
+    get_database_engine,
+    get_production_read_context,
+)
 from app.api.errors import ApiError
 from app.config import Settings
 from app.production import inventory_review as ir
@@ -130,6 +134,7 @@ def api(
         1, frozenset({"viewer"}), 1, "QA", "QA", 1, 1, "UTC", "UTC", "USD"
     )
     app.dependency_overrides[get_current_site_context] = lambda: context
+    app.dependency_overrides[get_production_read_context] = lambda: context
     app.dependency_overrides[get_database_engine] = lambda: object()
     calls: list[int] = []
     identifier = str(uuid4())

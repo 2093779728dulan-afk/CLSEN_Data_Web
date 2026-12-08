@@ -217,3 +217,36 @@ def get_current_site_context(
     """Bind the authenticated caller to the server's sole active site."""
 
     return resolve_current_site_context(database_session, principal)
+
+
+def get_production_read_context(
+    request: Request,
+    factory: Annotated[SessionFactory, Depends(get_session_factory)],
+    service: Annotated[SessionService, Depends(get_session_service)],
+    session_token: Annotated[str | None, Security(_SESSION_COOKIE)],
+) -> CurrentSiteContext:
+    """Finish authentication telemetry before a production read borrows again.
+
+    get_principal touches last_seen_at. Keeping that transaction open during
+    downstream reads holds the session-row lock and a pool connection while
+    sibling requests wait for the same row. All proof and site checks remain
+    server-owned; business writes retain their existing transaction dependency.
+    """
+    if not session_token:
+        raise ApiError(401, "authentication_required", "Authentication is required.")
+    with factory() as session:
+        try:
+            principal = _authenticated_principal(
+                request, session, service, session_token
+            )
+            context = resolve_current_site_context(session, principal)
+            session.commit()
+            return context
+        except BaseException:
+            session.rollback()
+            raise
+
+
+ProductionReadContext = Annotated[
+    CurrentSiteContext, Depends(get_production_read_context)
+]

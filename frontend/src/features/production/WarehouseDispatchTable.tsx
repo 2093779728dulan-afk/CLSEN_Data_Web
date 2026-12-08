@@ -1,40 +1,26 @@
 import { Disclosure } from "../../design-system";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
 import { Button, Input, LinkButton } from "../../design-system";
 import { productionFieldId } from "./productionForm";
-import { useLoad } from "./useProductionApi";
+import { useDispatchAvailability } from "./useDispatchAvailability";
 import { units, type Source } from "./types";
 import styles from "./WarehouseDispatchTable.module.css";
 
-type Balance = { state:string; dispatch_allowed_units:string|null; on_hand_units:string|null; free_available_units:string|null; own_reserved_units?:string|null; held_units?:string|null; qualified_units?:string|null; pending_units?:string|null; defective_units?:string|null; unassessed_units?:string|null; missing?:string };
-type Fact = { value?:Balance; current:boolean; error?:string };
 type Plan = {id:string;sku_id:string;warehouse_id:string;direction:string;source_reference:string;planned_on:string|null;remaining_units:string};
 export type DispatchTableValidation = { pending:boolean; error?:string; field?:string };
 const number=(value?:string|null)=>value!=null&&/^[0-9]{1,19}$/.test(value)&&BigInt(value)<=9223372036854775807n?BigInt(value):undefined;
-
-function AvailabilityRead({identity,path,changed}:{identity:string;path:string;changed:(identity:string,fact:Fact)=>void}) {
- const {value,current,error}=useLoad<Balance>(path);
- useEffect(()=>changed(identity,{value,current,error}),[identity,changed,value,current,error]);
- return null;
-}
 
 export function WarehouseDispatchTable({sources,options,warehouse,owner,warehouseName,destination,date,plans,fieldErrors,locked,refresh,refreshStock,change,add,remove,validationChanged}:{
  sources:Source[];options:{value:string;label:string}[];warehouse:string;owner:string;warehouseName:string;destination:string;date:string;plans:Plan[];fieldErrors:Record<string,string>;locked:boolean;refresh:number;
  refreshStock:()=>void;change:(index:number,patch:Partial<Source>)=>void;add:()=>void;remove:(index:number)=>void;validationChanged:(state:DispatchTableValidation)=>void;
 }) {
- const [facts,setFacts]=useState<Record<string,Fact>>({});const [expanded,setExpanded]=useState<number>();
- const {generation,registerSensitivePurge}=useAuthzGeneration();
- useEffect(()=>registerSensitivePurge(()=>setFacts({})),[registerSensitivePurge]);
- const changed=useCallback((identity:string,fact:Fact)=>setFacts(current=>({...current,[identity]:fact})),[]);
- const reads=useMemo(()=>[...new Set(sources.map(s=>s.sku_id).filter(Boolean))].map(sku=>{
-  const ids=[...new Set(sources.filter(s=>s.sku_id===sku).flatMap(s=>s.allocations.map(a=>a.order_line_id)).filter(Boolean))].sort().join(",");
-  return {sku,identity:`${generation}:${refresh}:${warehouse}:${owner}:${sku}:${ids}`,path:`/api/production/inventory/availability?${new URLSearchParams({warehouse_id:warehouse,owner_id:owner,sku_id:sku,order_line_ids:ids})}`};
- }),[sources,warehouse,owner,generation,refresh]);
+ const [expanded,setExpanded]=useState<number>();
+ const facts=useDispatchAvailability(sources,warehouse,owner,refresh);
+ const reads=useMemo(()=>[...new Set(sources.map(s=>s.sku_id).filter(Boolean))].map(sku=>({sku})),[sources]);
  const validation=useMemo<DispatchTableValidation>(()=>{
   for(const read of reads){
-   const fact=facts[read.identity];
+   const fact=facts[read.sku];
    if(!fact||!fact.current&&!fact.error)return {pending:true};
    if(fact.error)return {pending:false,error:"当前可发量读取失败，请刷新后再继续。"};
    const allowed=fact.value?.state==="ready"?number(fact.value.dispatch_allowed_units):undefined;
@@ -52,11 +38,10 @@ export function WarehouseDispatchTable({sources,options,warehouse,owner,warehous
   const next=fields?.[index+(event.key==="ArrowUp"||event.shiftKey?-1:1)];if(next){next.focus();next.select();}
  }
  return <section className={styles.workspace} aria-label="编辑本批出货商品">
-  {reads.map(read=><AvailabilityRead key={read.identity} {...read} changed={changed}/>)}
   <header className={styles.context}><strong>{warehouseName||"来源仓待选"} → {destination||"目的地待填"}</strong><span>{date}</span><Button variant="quiet" disabled={locked||!warehouse||!owner} onClick={refreshStock}>刷新可发量</Button></header>
   <div className={styles.scroll} tabIndex={0} aria-label="出货商品表格滚动区"><table ref={table} className={styles.table} aria-label="本批商品出货表"><colgroup><col className={styles.productColumn}/><col className={styles.availableColumn}/><col className={styles.quantityColumn}/><col className={styles.actionColumn}/></colgroup><thead><tr><th>商品规格</th><th>当前可发</th><th>本次出货</th><th><span className={styles.srOnly}>操作</span></th></tr></thead><tbody>
    {sources.map((source,index)=>{
-    const read=reads.find(item=>item.sku===source.sku_id);const fact=read?facts[read.identity]:undefined;
+    const fact=facts[source.sku_id];
     const balance=fact?.current?fact.value:undefined;const allowed=balance?.state==="ready"?number(balance.dispatch_allowed_units):undefined;
     const total=sources.filter(item=>item.sku_id===source.sku_id).reduce((sum,item)=>sum+(number(item.actual_units)??0n),0n);
     const shortage=allowed!==undefined&&total>allowed?total-allowed:0n;

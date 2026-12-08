@@ -110,6 +110,46 @@ public class InventoryService {
         for(var row:rows("SELECT warehouse_id,owner_id,sku_id,SUM("+amount+") AS units FROM "+table+" WHERE "+where+" GROUP BY warehouse_id,owner_id,sku_id",args.toArray()))result.put(new Key(n(row.get("warehouse_id")),n(row.get("owner_id")),n(row.get("sku_id"))),n(row.get("units")));
         return result;
     }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=10)
+    public Object dispatchAvailability(ProductionContext c,JsonNode body){
+        var selection=DispatchAvailability.parse(body);
+        var selected=selection.lines();
+        var referenced=new TreeMap<Long,Long>();
+        for(var entry:selected.entrySet())for(long line:entry.getValue()){
+            Long previous=referenced.put(line,entry.getKey());
+            if(previous!=null&&previous.longValue()!=entry.getKey())throw error(409,"order_line_scope_mismatch","订单明细与当前商品或站点不一致，请重新选择。");
+        }
+        if(!referenced.isEmpty()){
+            var args=new ArrayList<Object>(List.of(c.site()));args.addAll(referenced.keySet());
+            var found=rows("SELECT id,sku_id FROM production_order_line WHERE site_id=? AND id IN ("+String.join(",",Collections.nCopies(referenced.size(),"?"))+")",args.toArray());
+            if(found.size()!=referenced.size()||found.stream().anyMatch(line->!Objects.equals(referenced.get(n(line.get("id"))),n(line.get("sku_id")))))throw error(409,"order_line_scope_mismatch","订单明细与当前商品或站点不一致，请重新选择。");
+        }
+        var scope=scope(c.site(),new Key(selection.warehouse(),selection.owner(),0));
+        if(scope!=null&&scope.get("opening_metadata")!=null)scope.put("opening_metadata",json.readTree(scope.get("opening_metadata").toString()));
+        var args=new ArrayList<Object>(List.of(c.site(),selection.warehouse(),selection.owner()));args.addAll(selected.keySet());
+        String where="site_id=? AND warehouse_id=? AND owner_id=? AND sku_id IN ("+String.join(",",Collections.nCopies(selected.size(),"?"))+")";
+        var balances=new HashMap<Long,Map<String,Object>>();
+        for(var b:rows("SELECT * FROM inventory_balance WHERE "+where,args.toArray()))balances.put(n(b.get("sku_id")),b);
+        var holds=occupancies("inventory_hold","units-released_units",where,args);
+        var reservations=occupancies("inventory_reservation","units-consumed_units-released_units",where,args);
+        var loans=occupancies("inventory_loan","borrowed_units-returned_units-settled_units",where+" AND is_active=TRUE",args);
+        var own=new HashMap<Long,Long>();
+        if(!referenced.isEmpty()){
+            var ownArgs=new ArrayList<>(args);ownArgs.addAll(referenced.keySet());
+            for(var r:rows("SELECT sku_id,order_line_id,SUM(units-consumed_units-released_units) AS units FROM inventory_reservation WHERE "+where+" AND order_line_id IN ("+String.join(",",Collections.nCopies(referenced.size(),"?"))+") GROUP BY sku_id,order_line_id",ownArgs.toArray())){
+                long sku=n(r.get("sku_id"));
+                if(selected.get(sku).contains(n(r.get("order_line_id"))))own.merge(sku,n(r.get("units")),InventoryService::total);
+            }
+        }
+        var allowed=catalogAuthority.enabled()?catalogAuthority.allowedSkus(c.site()):Set.<Long>of();
+        var items=new ArrayList<Object>();
+        for(long sku:selected.keySet()){
+            var key=new Key(selection.warehouse(),selection.owner(),sku);
+            var balance=balances.get(sku);
+            items.add(availability(key,!catalogAuthority.enabled()||allowed.contains(sku),balance,scope,holds.getOrDefault(key,0L),reservations.getOrDefault(key,0L),own.getOrDefault(sku,0L),loans.getOrDefault(key,0L),false));
+        }
+        return Map.of("items",items,"max_skus",DispatchAvailability.MAX_SKUS);
+    }
     static Map<String,Object> displayIdentity(String label){
         var result=new LinkedHashMap<String,Object>();
         if(label==null)return result;

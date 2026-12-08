@@ -8,7 +8,11 @@ from uuid import uuid4
 import pytest
 from app.api import production
 from app.api.catalog_common import catalog_write_context
-from app.api.dependencies import get_current_site_context, get_database_engine
+from app.api.dependencies import (
+    get_current_site_context,
+    get_database_engine,
+    get_production_read_context,
+)
 from app.config import Settings
 from app.production import inventory_review as ir
 from app.site_context import CurrentSiteContext
@@ -52,6 +56,7 @@ def api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[FastAPI, list[
         "USD",
     )
     app.dependency_overrides[get_current_site_context] = lambda: context
+    app.dependency_overrides[get_production_read_context] = lambda: context
     app.dependency_overrides[catalog_write_context] = lambda: context
     app.dependency_overrides[get_database_engine] = lambda: object()
     calls: list[str] = []

@@ -11,6 +11,7 @@ public class InventoryController {
     private final InventoryService service;
     public InventoryController(InventoryService service){this.service=service;}
     private ProductionContext context(HttpServletRequest r){return (ProductionContext)r.getAttribute("production.context");}
+    @PostMapping("/availability-batch") public Object availabilityBatch(HttpServletRequest r,@RequestBody JsonNode body){return service.dispatchAvailability(context(r),body);}
     @GetMapping("/{resource}") public Object read(HttpServletRequest r,@PathVariable String resource,@RequestParam Map<String,String> q){return service.read(context(r),resource,q);}
     @GetMapping("/documents/{id}") public Object detail(HttpServletRequest r,@PathVariable long id){return service.read(context(r),"documents/"+id,Map.of());}
     @GetMapping("/destination-receipts/{id}") public Object destinationReceipt(HttpServletRequest r,@PathVariable long id){return service.read(context(r),"destination-receipts/"+id,Map.of());}

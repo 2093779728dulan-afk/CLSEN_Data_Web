@@ -155,6 +155,16 @@ class CatalogAuthorityTest {
             else {assertEquals(403,response.getStatus());assertTrue(response.getContentAsString().contains("库存期初仍未启用"));verifyNoInteractions(chain);}
         }
     }
+    @Test void transportWritesFollowDailyInventoryFlagAndOnlySupportedPostRoutes() throws Exception {
+        var valid=Set.of("inventory/transport-records","inventory/transport-events","inventory/transport-records/1/correct","inventory/transport-events/12/correct");
+        var paths=new ArrayList<>(valid);paths.addAll(List.of("inventory/transport-records-extra","inventory/transport-events/extra","inventory/transport-records/1/delete","inventory/transport-events/0/correct","inventory/transport-events/1/correct/extra","inventory/openings/confirm","inventory/unknown"));
+        for(boolean daily:List.of(false,true))for(boolean shipments:List.of(false,true))for(String method:List.of("POST","PUT","DELETE","PATCH"))for(String path:paths){
+            var request=request(method,path);var response=new org.springframework.mock.web.MockHttpServletResponse();var chain=mock(jakarta.servlet.FilterChain.class);
+            new InternalIdentityFilter("t".repeat(48),false,false,daily,shipments).doFilter(request,response,chain);
+            if(daily&&method.equals("POST")&&valid.contains(path))verify(chain).doFilter(request,response);
+            else {assertEquals(403,response.getStatus(),method+" "+path);verifyNoInteractions(chain);}
+        }
+    }
     @Test void approvedCatalogScopeSeesNewPublicationsWithoutRecreatingAuthority() {
         var db=database();
         var authority=new CatalogAuthority(db,json,"catalog_transactional","clsen_data_test_production_catalog_20261015","approved_catalog");

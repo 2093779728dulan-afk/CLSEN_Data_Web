@@ -199,7 +199,7 @@ Python 保持商品主档唯一写入方，Java 对已批准目录及期初核�
 
 1. 先固定完整来源，包括未跟踪实现、Alembic 迁移、Flyway V1—V20、
    frontend 锁文件、Java pom 和本扩展；准备快照不能代替正式 Git SHA/CI。
-2. 用现有 JDK21/Maven 构建 backend-java/target/dataweb-production-1.2.3.jar。
+2. 用现有 JDK21/Maven 构建 backend-java/target/dataweb-production-1.2.4.jar。
    Dockerfile 只复制这个明确制品，不下载 Maven 依赖或挑选其他历史 JAR。
    Java 镜像使用 eclipse-temurin:21-jre-jammy，正式镜像构建后记录实际 digest；
    本机无该镜像时，已有宿主 JDK 检查不能冒充 Linux 镜像验证。

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "982c0bcfc79969fb3cccfdf8baf6028a3248dd39",
-  "source_tree": "76ea7cffa3c30d91caf41048d2e2bddeb77553df",
+  "source_sha": "256f150a4fceb61ad5c127799be5edcbf7a5560b",
+  "source_tree": "53cf0a60fe73f0280cdabdf3fbbe4be40f2d106b",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -44,13 +44,13 @@
     },
     {
       "path": "backend-java/Dockerfile",
-      "git_blob": "12b9ca81aae1d855a045f708872477714b25a3fa",
-      "sha256": "ef09c4f54adfa3e925da8e2872b7c01aee5263ad797b8105eddb962ea152c7e2"
+      "git_blob": "24bf954e65365e08cdd51ae4d6ae2930604b2e40",
+      "sha256": "d4336767f9974c2b91064f6ed4fb7bc22ed7f2369fcf5cd92802e65877ae6a03"
     },
     {
       "path": "backend-java/pom.xml",
-      "git_blob": "27e79a12b59c02379758dbfb56be67dfd9b3a29f",
-      "sha256": "f652d477414bac6e566d209bccbfca464ddf497b4035ac12c1183ab5d05e8a2a"
+      "git_blob": "26d49c310323ff0447d723953159f9130fe0e84e",
+      "sha256": "81b95c8e6969074f6509b1f10977d323c2cbfa0e24d48b239247338918d168dd"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/CatalogAuthority.java",
@@ -83,6 +83,11 @@
       "sha256": "18b635c68068109d4bfd024159108333936e42c2d593dae307dc3230c45cf12f"
     },
     {
+      "path": "backend-java/src/main/java/com/clsen/dataweb/production/DispatchAvailability.java",
+      "git_blob": "e9eb3e25e16b728b6c22b6769f5040b2fa911557",
+      "sha256": "e7ca5963c4a0a782cfa6c7292704f6180d12fe46424f188f2b2f3ce7c19511d6"
+    },
+    {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/FbaClassificationStore.java",
       "git_blob": "2c9c5fda3431a718aee3da5819e67ff4ab126150",
       "sha256": "51b430abf7d776155ce0d5e45ac9c5208c5c5da72de5563747082050a37e1d50"
@@ -94,13 +99,13 @@
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InternalIdentityFilter.java",
-      "git_blob": "cb92b399829eb2ee568213245fb1be676207f0c6",
-      "sha256": "86d4861f471a2279f996eed57090a93cd5c0f0f61fe58ac551c771e500304e5e"
+      "git_blob": "23764a2271fdfa6d4fc364b4833336a9e3daedf9",
+      "sha256": "72e8e32f202b6ca413a9b26b4f063a986cd0501b815f5f599345d4cba1b49878"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InventoryController.java",
-      "git_blob": "eef112786d280d78642b54a2227812f5f3aaa1dc",
-      "sha256": "ec7eb0795dc60237c9cac73ea93c7806564bd3f75f2e0479878d037fe83031cb"
+      "git_blob": "3e80ab7f86d150495d76ebe10b639868dc4c69a1",
+      "sha256": "2261e7c30da29fcec242fc56f9056ca605b1c4e270c049575e10e07a1e653bc9"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InventoryDisplaySettings.java",
@@ -119,8 +124,8 @@
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InventoryService.java",
-      "git_blob": "8aaeaa2f4e7abe162f3d4ef803a0dc93f7cc337e",
-      "sha256": "b33f6aa137d972009c3ea75300278164d31ca3de4a19751addfe262e1ee9c50b"
+      "git_blob": "53922eb290c8a579095a41f27d5958996fbc6c6f",
+      "sha256": "3cb831b170bb85847324c63ce48297397e11a5c96384925f100b80134435b960"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionApplication.java",
@@ -144,8 +149,8 @@
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionError.java",
-      "git_blob": "4c819b35c3e110e2859acb7d0a2f5d8bc57ef3ae",
-      "sha256": "4465056c20d85044fd77e567706f40c982340f83380bfc35964c7952a976b3b8"
+      "git_blob": "511b7d5555117ec5b05d3cfaec6cd47563f228da",
+      "sha256": "214020956fd566c15130fba591147aa6de8cdeea80d820eef12f28343582d328"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionFileController.java",
@@ -156,6 +161,11 @@
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionFiles.java",
       "git_blob": "dbabdf17fd9b84e5c94c095e5b9908e343b8b8d0",
       "sha256": "3cad110c8d7c536b34f62cb3da0b3226525846ea677435e036072a8a01f190f5"
+    },
+    {
+      "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionRequestLog.java",
+      "git_blob": "f2cc82bf113865ad68bdbadea5c7e16ebc5f8ac7",
+      "sha256": "d491a37706109cb55e6995555a576ca759c7273b90773299a5694b3adca127fd"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionService.java",
@@ -289,8 +299,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/CatalogAuthorityTest.java",
-      "git_blob": "37e8937da172eae404ff303849ca755dacc489de",
-      "sha256": "d8a3dabaa7b07e5b6d35a45dfb4f15b23d0783724f6d9087da80d6faefedeea4"
+      "git_blob": "36d92a841a8c4cdeb100c09040fd7c287789e78d",
+      "sha256": "105904671c23dad4b649f6eac00f21a35e8772e4b25cdc7979171d771efde8f6"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/DestinationReceiptBindingsTest.java",
@@ -306,6 +316,11 @@
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/DestinationReceiptQuantitiesTest.java",
       "git_blob": "79807776bf8001c52d485338a92f48a7b184c45e",
       "sha256": "793738e740acbe9b1a2094c66e9c2b59ecd9756f77da34519ba92cb54f7ae5cf"
+    },
+    {
+      "path": "backend-java/src/test/java/com/clsen/dataweb/production/DispatchAvailabilityTest.java",
+      "git_blob": "70790caa377ec39d2312b176486c7e7c06535721",
+      "sha256": "165e171686b21aa99078918ac4e929e3430ec2668e2bce04ab060474362a74fa"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaInventoryDatabaseTest.java",
@@ -324,8 +339,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/InventoryContractsTest.java",
-      "git_blob": "119ebe1367063471b3d91e4c19cf777e66c9428a",
-      "sha256": "f9fa67d11fed6f91b271a53085957f4c388ad639a9a2c855aeb80cb3f08bfb41"
+      "git_blob": "974adaa59e510479f388a38cb690d2adcc600c1e",
+      "sha256": "4956ac90e83048af40fe63a45f39452b582229e0a4aad8879558fede7024342f"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/InventoryIdentityRebindingContractsTest.java",
@@ -769,8 +784,8 @@
     },
     {
       "path": "backend/app/api/dependencies.py",
-      "git_blob": "c202fae21ce37cd578722f21f2f177d2f5c189cd",
-      "sha256": "b28d354c2ff053dcc6fb019638b356d5f2d6dca77c6b2cf042ee975a1e5a0274"
+      "git_blob": "7eb2f269ae7fb3778db9c1d5bde4bad345af8850",
+      "sha256": "20ba2d7340bc82bdbe1eb1bc1d0d1c1fd9b1c568a59ff2df7b171556500f6999"
     },
     {
       "path": "backend/app/api/drafts.py",
@@ -799,8 +814,8 @@
     },
     {
       "path": "backend/app/api/production.py",
-      "git_blob": "ba6864a82a796f168e8d15af671424eb6c8557c5",
-      "sha256": "0909964c13752fbec7016ae2be792501cedf4c05971f5dac5d2031988935168f"
+      "git_blob": "a4173491e62bbadce599519716ab8d0e911cfa94",
+      "sha256": "a8923269a965de1d6f1dd6fa0f15bd6b9d9aa18e42cabc37ab0c0eff201d4f7d"
     },
     {
       "path": "backend/app/api/production_fba.py",
@@ -1464,8 +1479,8 @@
     },
     {
       "path": "backend/app/production/client.py",
-      "git_blob": "516a8db7ecefd1ab7f58cfafd3b83cd1e56b8cf8",
-      "sha256": "7934870426ce8ef9e71489106e1f15cb2d38bdd6e8283e74fbbb782aa92ada56"
+      "git_blob": "13f497585f6a3da92d3d4d96b7f61d04df560b3e",
+      "sha256": "c263c57f9f71e759d1a3a1d7348d9837402743e288f3c94b1af217a44886f352"
     },
     {
       "path": "backend/app/production/count_tables.py",
@@ -1476,6 +1491,11 @@
       "path": "backend/app/production/destination_receipt_files.py",
       "git_blob": "ae943cec46e7e28787304ebdbbd3ca29f7279340",
       "sha256": "f9f7e75852cd41d950ac2e882f78cca54be657d573bfaa51994e5a760a0c2d02"
+    },
+    {
+      "path": "backend/app/production/dispatch_availability.py",
+      "git_blob": "0ff0a0daf62331ca7da31efaa19522b90f24034f",
+      "sha256": "91d8057f7ed1aa2bc5b9a67101d480977e948d655f83bc76ac932e80b9154ad5"
     },
     {
       "path": "backend/app/production/dispatch_import_review.py",
@@ -1549,8 +1569,8 @@
     },
     {
       "path": "backend/app/production/inventory_overview.py",
-      "git_blob": "806c45d285583918b40f01dd0e1e0590c3735783",
-      "sha256": "eae657e468d6a3df8f6c6829240946c90f0a4f9c85b23f2e74d609de371cdbaa"
+      "git_blob": "8654f14a6983a1b3d87190f0b71e75cf4de72516",
+      "sha256": "c2681176ff8597492457567d899c3def42d42bc97e7b261b0982ed3f3e84f5bc"
     },
     {
       "path": "backend/app/production/inventory_product_match.py",
@@ -3024,28 +3044,28 @@
     },
     {
       "path": "backend/tests/unit/test_inventory_export.py",
-      "git_blob": "fd7a64f8d5a4860a604dacc8796314040ca3154f",
-      "sha256": "c7c916088d8f6e2eeb83aec29fc3fb3ab6b376d984ebf604291971acfc9fa3d5"
+      "git_blob": "1569e2d1f4f6cbd2ced7bb217b475ca88d10b847",
+      "sha256": "784f5c9b3989ec1f674a83202177ee14106f299eb1436218738e2bf30abcf626"
     },
     {
       "path": "backend/tests/unit/test_inventory_gateway.py",
-      "git_blob": "16b9188c5ac23ca45ef84887cc2fd76f697dc724",
-      "sha256": "6bae987440326930264afc774ca90caf41757018b0adfa645ab50ca8c7612c75"
+      "git_blob": "b29aa98ca1e3eae4a5a1022cf7ef6d9cb263320d",
+      "sha256": "f4db6f3e30a93210818ee601472c7dfe438f06d59606c7fd1b00f52bf03d13bb"
     },
     {
       "path": "backend/tests/unit/test_inventory_overview.py",
-      "git_blob": "eeb764da06bc9aed2695003a7a273b0cfaba6133",
-      "sha256": "c90af7b7673e467a604326dbc0ba50924104908b8b25bb1ce8af6d13e8a1a99b"
+      "git_blob": "4a368516ff9191b8fae36a8857bc72d80bfc059d",
+      "sha256": "80228bb3e453b04254e3fdee822ba8e57ecc82d806c9eed95c08a08e47e01bb0"
     },
     {
       "path": "backend/tests/unit/test_inventory_product_match.py",
-      "git_blob": "24b154b5aaba297949be5eb930fe0590396869cb",
-      "sha256": "bb0a957434c6187f4e7251708a8b182dccec99bdd49eadb09b79a09a738c0c5c"
+      "git_blob": "31171fca794aab7e3fee6c7f4976c279ca10a5c6",
+      "sha256": "4ae03f4b8ecf76bd65d037c10f8b1ed4a795ad3655902667b13315c395d798f5"
     },
     {
       "path": "backend/tests/unit/test_inventory_review_activation.py",
-      "git_blob": "e5ce8f22967ecdaed05522993535bf42a1109370",
-      "sha256": "1c671175b35cc7c22d47eff65546e15c508250ad924ac1bc8aca46c5c5de4d9d"
+      "git_blob": "1c857a02108c8a28bd6839e8ae4dcfeb9f263133",
+      "sha256": "cb3088ffd4d794e006a20412bd67756edb62a8039df12d59957aaa73b8ea2dcd"
     },
     {
       "path": "backend/tests/unit/test_inventory_sheet_source.py",
@@ -3121,6 +3141,11 @@
       "path": "backend/tests/unit/test_production_order_source_drafts.py",
       "git_blob": "6b11b2782a83f0c2326335ff607cc851735bc2ca",
       "sha256": "b35c234ff925f222e8f992f46599fbdf9881143d6c06f892a7e93bb5e8d9e5ca"
+    },
+    {
+      "path": "backend/tests/unit/test_production_read_context.py",
+      "git_blob": "63990003b18d38835ad01ed155546d90d62c8111",
+      "sha256": "548cf1f8eb55abc2e7c46924943793d85004aa1c4e46e78e8837af043a897b8b"
     },
     {
       "path": "backend/tests/unit/test_production_readonly_snapshots.py",
@@ -3819,8 +3844,8 @@
     },
     {
       "path": "frontend/src/api/productionReadCache.ts",
-      "git_blob": "c3bab1b5f37fcd0ec2d345164a3d25f5ef6d73e9",
-      "sha256": "f308a91daeec102ed0ed7f664c1e1d65becace7c51376fcb8d0a392c872cd728"
+      "git_blob": "0cb410bed94e8d6a2d6105ee7e569e3dcabf8310",
+      "sha256": "b12d1623b628c00eec8a9c424d2ba104981dbb10da111dbd96328b593c193316"
     },
     {
       "path": "frontend/src/api/requestGate.test.ts",
@@ -6074,13 +6099,13 @@
     },
     {
       "path": "frontend/src/features/production/ProductionViews.tsx",
-      "git_blob": "494383c00f21440591c775467f14305ded31b65c",
-      "sha256": "d3379afaba05540a2bef5af63d8480e8f70ef115e94b004f6f22cb950c6ef510"
+      "git_blob": "2b1e5a7b90b16b7ab543a2af0aae11615875406a",
+      "sha256": "bc617d25bde47862c2fbea3692e449d1fc2b7c4505f697e58372037ba9fc6605"
     },
     {
       "path": "frontend/src/features/production/ProductionWorkspace.tsx",
-      "git_blob": "163b40f8bb4fc357eae13f8f6b12148ab4ddcc50",
-      "sha256": "dec1a6606c58ac0980273070be205383c79de5430ec978025e352a506ea10b80"
+      "git_blob": "3696207c5971b4204fb3ebbee980fd75dd3dd775",
+      "sha256": "5f7b475890b05e364f9828a1fc0a32f592de420d334616781ebc876b5cf30eb4"
     },
     {
       "path": "frontend/src/features/production/PublicationStockStatus.test.tsx",
@@ -6144,8 +6169,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "bc695d7bc39853bd619b0c8756c2919fdbe4c37d",
-      "sha256": "c9e821a83b48fa07d7da368a8578bbb1620a4bcf3af1532026c4062ced3b76ae"
+      "git_blob": "bb24bd6377b17cbec4dda0d3cdcf0c66ca17ca64",
+      "sha256": "805ff72c6cce79636ce4a87f917df81992fe0bd2c8885e96cbbafd68179acfac"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",
@@ -6299,8 +6324,8 @@
     },
     {
       "path": "frontend/src/features/production/WarehouseDispatchTable.tsx",
-      "git_blob": "70c327ae6c6676cf8a63c01f5f239b2de784981c",
-      "sha256": "0fbf489ae80b4e1d3099bc53aa42eaad57fba8c1e9dd11025efb1be3260ba071"
+      "git_blob": "d9eb7a3c2cab6258473eaeb168f007a8f9919f6d",
+      "sha256": "8a402dd5e2bb6601f69a5678b5be830e2e7d8265c1ca9dad177b76153a34cc60"
     },
     {
       "path": "frontend/src/features/production/WarehouseOpening.test.tsx",
@@ -6359,8 +6384,8 @@
     },
     {
       "path": "frontend/src/features/production/WorkbenchOperations.tsx",
-      "git_blob": "b7b69ef66bc80d8b71272ef38b492c93f36488c0",
-      "sha256": "ffdc8bc274d43242ecb387b668a56b03633f7c6d1b95362c5693617c2d870cc3"
+      "git_blob": "e564ee0e36dcecfc9ec39731e26ab05f5488f40b",
+      "sha256": "d6a7b3d2b8505186d05cd45a37706213f451d93d644e6fff810b367dce5c1e4e"
     },
     {
       "path": "frontend/src/features/production/chinaProvinceCities.json",
@@ -6531,6 +6556,16 @@
       "path": "frontend/src/features/production/types.ts",
       "git_blob": "c7b61234fd6e9380d28e2219ed574979f9bacc81",
       "sha256": "1d30332aa5aad0b07464d9780c79d33cccadba39fdd1468dcb8e28293e53fee9"
+    },
+    {
+      "path": "frontend/src/features/production/useDispatchAvailability.test.tsx",
+      "git_blob": "704d57ca75c41d5efb1e0f7cb57aa2ba98ca3548",
+      "sha256": "6a6144493c0509cd501429c3794066ec5b2587543822afdb7d3ce68c584637f4"
+    },
+    {
+      "path": "frontend/src/features/production/useDispatchAvailability.ts",
+      "git_blob": "754650cf8bcd1cf3821894199a4daeaa924fbbbb",
+      "sha256": "b6b1ac049cfbe2feb3feb0243be14278cf060be75955694a45f9625d0d8ff086"
     },
     {
       "path": "frontend/src/features/production/useProductionApi.test.tsx",
@@ -16034,8 +16069,8 @@
     },
     {
       "path": "ops/DEPLOYMENT.md",
-      "git_blob": "3b9867c2acfb6a24656b17d8f717a7424f5dc70a",
-      "sha256": "3bbdcda70d8672b6670d75584f9e12178431c6e94555ba433c20145adf09ee56"
+      "git_blob": "9b78da37fc9e75e658e1b1569bae439e373fbfba",
+      "sha256": "c3c0c1367ef6c2d7b3e12cbbea2c041f7595dd546e82d5d1671f9b1ca0365796"
     },
     {
       "path": "ops/backup-production.ps1",
@@ -16069,8 +16104,8 @@
     },
     {
       "path": "ops/nginx/default.conf",
-      "git_blob": "8d77b25bccd5830659a0194ee599210711065086",
-      "sha256": "5305fdde30fca380857048dd0cbde123de3f5a00f087a1365d787e97612e8eca"
+      "git_blob": "2ff821273079594a46fbf5e0fcbafc9c11893905",
+      "sha256": "0de1be559578ed369a78a43549eb89115fa7c6916e163e4f0280c29b844f406f"
     },
     {
       "path": "ops/nginx/proxy_params",
@@ -16234,13 +16269,13 @@
     },
     {
       "path": "scripts/run-production-ci.py",
-      "git_blob": "1f71b208228d94913ad86d3fc95169ce4b8abb4f",
-      "sha256": "2a5267d7f1c4f0845044dfc0ce8bd1a58e0f2ebd458ed67d28e6f517d0f49c80"
+      "git_blob": "a94f855b20b988d9dfb37f6c95285c0c1398dffb",
+      "sha256": "bb63d8aecb22f4134660204711548ce1519b42f2e549fb1b89a8956e303a1e36"
     },
     {
       "path": "scripts/run-production-local.py",
-      "git_blob": "67bace40eeaf74d7b544b585a6d990b63a7ec6ab",
-      "sha256": "1f10b0f96ac85f3c18d1644fb123a82e88e6d7031a93c0008430c9a173222862"
+      "git_blob": "4af5189fd03bcc607e5d2ed37e6dca0fcb653149",
+      "sha256": "8336f7f62cbd32fcab8b384a6ac0049948a9d2bbd28ba4aa1ad2eae7291300c8"
     },
     {
       "path": "scripts/run-project-optimization-baseline.ps1",

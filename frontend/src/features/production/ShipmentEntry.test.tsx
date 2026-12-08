@@ -8,7 +8,7 @@ import { packingError } from "./shipmentPacking";
 import type { Document } from "./types";
 import { ApiRequestError } from "../../api/client";
 
-const api = vi.hoisted(() => ({ read: vi.fn<(path: string) => Promise<unknown>>(), write: vi.fn<(path: string, options: { body: Record<string, unknown>; method?: string }) => Promise<unknown>>() }));
+const api = vi.hoisted(() => ({ read: vi.fn<(path: string, options?: RequestInit) => Promise<unknown>>(), write: vi.fn<(path: string, options: { body: Record<string, unknown>; method?: string }) => Promise<unknown>>() }));
 vi.mock("../../api/client", async original => ({ ...await original<typeof import("../../api/client")>(), requestApi: api.read, writeApi: api.write }));
 const isStockList = (path: string) => path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=balances";
 const order: Document = { id: "10", business_number: "虚构生产单A", system_number: "PO-QA-A", business_date: "2026-10-27", status: "CONFIRMED", revision: "2", notes: "", actual_units: "0", destination: "虚构海外仓", receipt_warehouse_id: "900", receipt_owner_id: "1", lines: [{ id: "101", sku_id: "1001", sku_label: "QA Blue M", expected_units: "20", actual_units: "0", difference_units: "20" }] };
@@ -19,7 +19,8 @@ beforeEach(() => {
   api.read.mockReset(); api.write.mockReset();
   const NativeRequest = globalThis.Request;
   vi.stubGlobal("Request", class extends NativeRequest { constructor(input: RequestInfo | URL, init?: RequestInit) { const { signal, ...options } = init || {}; super(input, options); if (signal) Object.defineProperty(this, "signal", { value: signal }); } });
-  api.read.mockImplementation(async (path: string) => {
+  api.read.mockImplementation(async (path: string, options?: RequestInit) => {
+    if (path === "/api/production/inventory/availability-batch") { const body=JSON.parse(options!.body as string) as {warehouse_id:string;owner_id:string;items:{sku_id:string}[]}; return {items:body.items.map(item=>({...item,warehouse_id:body.warehouse_id,owner_id:body.owner_id,state:"ready",on_hand_units:"50",free_available_units:"40",dispatch_allowed_units:"40",qualified_units:"40",pending_units:"10",own_reserved_units:"0"}))}; }
     await Promise.resolve();
     if (path === "/api/production/workbench") return { version: 1, directory_supported: false };
     if (path.startsWith("/api/production/orders?")) return { items: [order], total: 1, page: 1, page_size: 20 };
@@ -101,7 +102,7 @@ it("refreshes an entirely unmatched packing import after inbound without replaci
  let scopeReads=0;
  let finishRefresh!:(value:unknown)=>void;
  const refreshed=new Promise(resolve=>{finishRefresh=resolve;});
- api.read.mockImplementation(path=>isStockList(path) ? scopeReads++===0 ? Promise.resolve(stock) : refreshed : path==="/api/production/skus?contract_version=2" ? Promise.resolve({items:[{sku_id:"1001",label:"QA",code:"QA",status:"active"},{sku_id:"1002",label:"QA-NEW",code:"QA-NEW",status:"active"}]}) : original(path));
+ api.read.mockImplementation((path,options)=>isStockList(path) ? scopeReads++===0 ? Promise.resolve(stock) : refreshed : path==="/api/production/skus?contract_version=2" ? Promise.resolve({items:[{sku_id:"1001",label:"QA",code:"QA",status:"active"},{sku_id:"1002",label:"QA-NEW",code:"QA-NEW",status:"active"}]}) : original(path,options));
  mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
@@ -130,9 +131,9 @@ it("retains edited mappings and deleted rows while a failed refresh retries only
  const stock=await original("/api/production/inventory/availability") as {items:unknown[]};
  const catalog=[{sku_id:"1001",label:"QA",code:"QA",status:"active"},{sku_id:"1002",label:"QA-NEW",code:"QA-NEW",status:"active"},{sku_id:"1003",label:"AMB-A",code:"AMB",status:"active"},{sku_id:"1004",label:"AMB-B",code:"AMB",status:"active"},{sku_id:"1005",label:"FOREIGN",code:"FOREIGN",status:"active"},{sku_id:"1006",label:"OFF",code:"OFF",status:"disabled"},{sku_id:"1007",label:"REMOVED",code:"REMOVED",status:"active"},{sku_id:"1008",label:"MANUAL",code:"MANUAL",status:"active"}];
  let scopeReads=0;
- api.read.mockImplementation(path=>{
+ api.read.mockImplementation((path,options)=>{
   if(path==="/api/production/skus?contract_version=2")return Promise.resolve({items:catalog});
-  if(!isStockList(path))return original(path);
+  if(!isStockList(path))return original(path,options);
   scopeReads++;
   if(scopeReads===1)return Promise.resolve(stock);
   if(scopeReads===2)return Promise.reject(new Error("本次库存刷新失败"));
@@ -168,7 +169,7 @@ it("restores the original comparison from a saved draft without changing its inp
  const original = api.read.getMockImplementation()!;
  const reference = "dispatch-review-"+"c".repeat(64);
  const baseline = {kind:"packing",filename:"saved.xlsx",warehouse_id:"900",owner_id:"1",source_id:"upload-shipments-"+"a".repeat(64),source_digest:"a".repeat(64),source_layout:"standard",rows:[],source_rows:[{row:2,sku_code:"QA",sku_id:"1001",units:"8"},{row:3,sku_code:"RAW-X",sku_id:"",units:"4"}],issues:[],cartons:[]};
- api.read.mockImplementation(path => path===`/api/production/shipments/table/reviews/${reference}` ? Promise.resolve({baseline,rows:[{source_row:3,line_id:"302",sku_id:"1001",actual_units:"3"},{source_row:2,line_id:"301",sku_id:"1001",actual_units:"5"}]}) : path==="/api/production/shipments/20" ? Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,manual_source_note:`出货校对=${reference}`,sources:[{...draft.sources![0]!,actual_units:"5",allocations:[]},{...draft.sources![0]!,id:"302",actual_units:"3",allocations:[]}]}) : original(path));
+ api.read.mockImplementation((path,options) => path===`/api/production/shipments/table/reviews/${reference}` ? Promise.resolve({baseline,rows:[{source_row:3,line_id:"302",sku_id:"1001",actual_units:"3"},{source_row:2,line_id:"301",sku_id:"1001",actual_units:"5"}]}) : path==="/api/production/shipments/20" ? Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,manual_source_note:`出货校对=${reference}`,sources:[{...draft.sources![0]!,actual_units:"5",allocations:[]},{...draft.sources![0]!,id:"302",actual_units:"3",allocations:[]}]}) : original(path,options));
  mount("/production/shipments/20/edit?flow=guided");
  await screen.findByRole("heading",{name:"来源与目的地"});
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
@@ -282,7 +283,7 @@ it("selects a product and its order inside the modal before advancing to packing
 
 it("retains cartons in a confirmed-shipment correction and requires a correction reason", async () => {
   const original = api.read.getMockImplementation()!;
-  api.read.mockImplementation(path => path === "/api/production/shipments/20" ? Promise.resolve({ ...draft, status: "CONFIRMED" }) : original(path));
+  api.read.mockImplementation((path,options) => path === "/api/production/shipments/20" ? Promise.resolve({ ...draft, status: "CONFIRMED" }) : original(path,options));
   mount("/production/shipments/20/edit");
   const dialog = await screen.findByRole("dialog", { name: "出货装箱" });
   for (let index = 0; index < 3; index++) await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
@@ -297,12 +298,12 @@ it("retains cartons in a confirmed-shipment correction and requires a correction
   expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ expected_revision: "4", reason: "虚构资料核对", destination: "虚构海外仓", cartons: draft.cartons });
 });
 
-function warehouseStock() { const original=api.read.getMockImplementation()!; api.read.mockImplementation(path=>isStockList(path) ? Promise.resolve({writes_enabled:true,scopes:[{warehouse_id:"900",owner_id:"1",warehouse_name:"广州成品仓",owner_name:"自有",warehouse_type:"OWN",warehouse_status:"ACTIVE"},{warehouse_id:"901",owner_id:"1",warehouse_name:"美国FBA",warehouse_type:"FBA",warehouse_status:"ACTIVE"}],items:[{warehouse_id:"900",owner_id:"1",sku_id:"1001",state:"ready",free_available_units:"40"}]}) : original(path)); }
+function warehouseStock() { const original=api.read.getMockImplementation()!; api.read.mockImplementation((path,options)=>isStockList(path) ? Promise.resolve({writes_enabled:true,scopes:[{warehouse_id:"900",owner_id:"1",warehouse_name:"广州成品仓",owner_name:"自有",warehouse_type:"OWN",warehouse_status:"ACTIVE"},{warehouse_id:"901",owner_id:"1",warehouse_name:"美国FBA",warehouse_type:"FBA",warehouse_status:"ACTIVE"}],items:[{warehouse_id:"900",owner_id:"1",sku_id:"1001",state:"ready",free_available_units:"40"}]}) : original(path,options)); }
 it("waits for compact source balances before allowing warehouse selection or advancing",async()=>{
  destinationDirectory();const original=api.read.getMockImplementation()!;
  let resolveStock!:(value:unknown)=>void;
  const pending=new Promise(resolve=>{resolveStock=resolve;});
- api.read.mockImplementation(path=>isStockList(path)?pending:original(path));
+ api.read.mockImplementation((path,options)=>isStockList(path)?pending:original(path,options));
  mount("/production/shipments/intake");
  const dialog=await screen.findByRole("dialog",{name:"新建仓库出货"});
  await waitFor(()=>expect(within(dialog).getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
@@ -363,7 +364,7 @@ it("opens a modal leave prompt for warehouse shipment input and requires explici
 });
 it("recovers a failed source inventory read and never substitutes a default warehouse",async()=>{
   const original=api.read.getMockImplementation()!;let fail=true;
-  api.read.mockImplementation(path=>isStockList(path)&&fail?Promise.reject(new Error("库存暂不可读")):original(path));
+  api.read.mockImplementation((path,options)=>isStockList(path)&&fail?Promise.reject(new Error("库存暂不可读")):original(path,options));
   mount("/production/shipments/intake");
   expect(await screen.findByText("库存暂不可读")).toBeInTheDocument();
   expect(screen.getByLabelText(/^来源仓库/)).toHaveValue("");
@@ -373,7 +374,7 @@ it("recovers a failed source inventory read and never substitutes a default ware
 
 it("shows an independent warehouse batch without a misleading order-allocation requirement",async()=>{
  warehouseStock();const original=api.read.getMockImplementation()!;
- api.read.mockImplementation(path=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",sources:[{...draft.sources![0]!,sku_label:"QA Blue M",actual_units:"5",allocations:[]}]}):path.startsWith("/api/production/inventory/availability?")&&!path.includes("sku_id=")?Promise.resolve({scopes:[{warehouse_name:"广州成品仓"}]}):original(path));
+ api.read.mockImplementation((path,options)=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",sources:[{...draft.sources![0]!,sku_label:"QA Blue M",actual_units:"5",allocations:[]}]}):path.startsWith("/api/production/inventory/availability?")&&!path.includes("sku_id=")?Promise.resolve({scopes:[{warehouse_name:"广州成品仓"}]}):original(path,options));
  mount("/production/shipments/20");expect(await screen.findByRole("table",{name:"本批商品数量"})).toHaveTextContent("QA");
  expect(await screen.findByText(/来源仓库：广州成品仓/)).toBeInTheDocument();expect(screen.queryByRole("columnheader",{name:"系统订单"})).not.toBeInTheDocument();
  expect(screen.queryByText("未分配，确认前需要完成订单归属。")).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
@@ -383,7 +384,7 @@ const destinationFba={id:"901",name:"美国FBA",type:"FBA",status:"ACTIVE"};
 const destinationOverseas={id:"902",name:"海外仓A",type:"THIRD_PARTY",status:"ACTIVE"};
 function destinationDirectory(fbaItems=[destinationFba]) {
  warehouseStock();const original=api.read.getMockImplementation()!;
- api.read.mockImplementation(path=>path==="/api/production/workbench"?Promise.resolve({version:1,directory_supported:true}):path.includes("/warehouses?")?Promise.resolve({items:path.includes("type=FBA")?fbaItems:[destinationOverseas],total:path.includes("type=FBA")?fbaItems.length:51,page:1,page_size:50}):original(path));
+ api.read.mockImplementation((path,options)=>path==="/api/production/workbench"?Promise.resolve({version:1,directory_supported:true}):path.includes("/warehouses?")?Promise.resolve({items:path.includes("type=FBA")?fbaItems:[destinationOverseas],total:path.includes("type=FBA")?fbaItems.length:51,page:1,page_size:50}):original(path,options));
 }
 it("defaults only a new warehouse dispatch to the unique active FBA and does not dirty an untouched form",async()=>{
  destinationDirectory();const router=mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");
@@ -395,7 +396,7 @@ it("lets the user replace or clear the default FBA destination",async()=>{
  await userEvent.selectOptions(field,"902");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("海外仓A");await userEvent.selectOptions(field,"");await userEvent.type(screen.getByLabelText(/^本批实际发货目的地/),"本次其他地点");expect(field).toHaveValue("");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("本次其他地点");expect(api.write).not.toHaveBeenCalled();
 });
 it("does not overwrite a manual destination when the FBA directory arrives late",async()=>{
- destinationDirectory();const original=api.read.getMockImplementation()!;let resolve:(value:unknown)=>void=()=>undefined;const pending=new Promise(ready=>{resolve=ready;});api.read.mockImplementation(path=>path.includes("type=FBA")?pending:original(path));
+ destinationDirectory();const original=api.read.getMockImplementation()!;let resolve:(value:unknown)=>void=()=>undefined;const pending=new Promise(ready=>{resolve=ready;});api.read.mockImplementation((path,options)=>path.includes("type=FBA")?pending:original(path,options));
  mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");const field=await screen.findByLabelText("选择收货仓或地点");await screen.findByRole("option",{name:"海外仓A"});await userEvent.selectOptions(field,"902");
  await act(async()=>{resolve({items:[destinationFba],total:1,page:1,page_size:50});await pending;});expect(field).toHaveValue("902");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("海外仓A");
 });
@@ -403,11 +404,11 @@ it.each([{candidates:[]},{candidates:[destinationFba,{...destinationFba,id:"903"
  destinationDirectory(candidates);mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");const field=await screen.findByLabelText("选择收货仓或地点");await screen.findByRole("option",{name:"海外仓A"});expect(field).toHaveValue("");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("");expect(api.write).not.toHaveBeenCalled();
 });
 it("retries a failed FBA directory without dropping a manually selected destination",async()=>{
- destinationDirectory();const original=api.read.getMockImplementation()!;let fail=true;api.read.mockImplementation(path=>path.includes("type=FBA")&&fail?Promise.reject(new Error("FBA目录读取失败")):original(path));mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");
+ destinationDirectory();const original=api.read.getMockImplementation()!;let fail=true;api.read.mockImplementation((path,options)=>path.includes("type=FBA")&&fail?Promise.reject(new Error("FBA目录读取失败")):original(path,options));mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");
  await screen.findByText("FBA目录读取失败");const field=screen.getByLabelText("选择收货仓或地点");await userEvent.selectOptions(field,"902");fail=false;await userEvent.click(screen.getByRole("button",{name:"重新读取FBA仓库"}));await screen.findByRole("option",{name:"美国FBA"});expect(field).toHaveValue("902");
 });
 it("keeps the saved warehouse-dispatch destination instead of applying the new default",async()=>{
- destinationDirectory();const original=api.read.getMockImplementation()!;api.read.mockImplementation(path=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",destination:"海外仓A",destination_id:"902",destination_type:"WAREHOUSE"}):original(path));mount("/production/shipments/20/edit?flow=guided");
+ destinationDirectory();const original=api.read.getMockImplementation()!;api.read.mockImplementation((path,options)=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",destination:"海外仓A",destination_id:"902",destination_type:"WAREHOUSE"}):original(path,options));mount("/production/shipments/20/edit?flow=guided");
  expect(await screen.findByLabelText("选择收货仓或地点")).toHaveValue("902");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("海外仓A");expect(api.read.mock.calls.some(([path])=>path.includes("type=FBA"))).toBe(false);expect(api.write).not.toHaveBeenCalled();
 });
 
@@ -431,7 +432,7 @@ it("preserves warehouse, owner and arrangement context from the ordinary shipmen
 
 it("restores a saved batch goods draft into a three-step review without requiring cartons",async()=>{
  warehouseStock();const original=api.read.getMockImplementation()!;
- api.read.mockImplementation(path=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,sources:[{...draft.sources![0]!,allocations:[],actual_units:"5"}]}):original(path));
+ api.read.mockImplementation((path,options)=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,sources:[{...draft.sources![0]!,allocations:[],actual_units:"5"}]}):original(path,options));
  mount("/production/shipments/20/edit");const dialog=await screen.findByRole("dialog",{name:"仓库出货明细"});
  await waitFor(()=>expect(within(dialog).getByLabelText(/^来源仓库/)).toHaveValue("900:1"));
  await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
@@ -453,13 +454,13 @@ it.each(["取消", "关闭新建仓库出货"])("returns to the original warehou
 
 it("opens the shared FBA arrival workflow from shipment details and returns focus on close", async () => {
   const original = api.read.getMockImplementation()!;
-  api.read.mockImplementation(async path => {
+  api.read.mockImplementation(async (path,options) => {
     if (path === "/api/production/shipments/20") return {...draft, status: "CONFIRMED", destination_id: "901"};
     if (path.includes("destination-state?shipment_id=20")) return {bindings:[{id:"701",sku_id:"1001",source_line_id:"301",allocation_id:null,units:"3",received_units:"0"},{id:"702",sku_id:"1001",source_line_id:"302",allocation_id:null,units:"2",received_units:"0"}]};
     if (path.includes("transport-state")) return {registered:false,shipment_status:"CONFIRMED",record:null,events:[],history:[],shipment_units:"5",destination_received_units:"0"};
     if (path === "/api/production/warehouses/901") return {id:"901",name:"虚构FBA",type:"FBA",status:"ACTIVE",scopes:[{warehouse_id:"901",owner_id:"1"}]};
     if (path.includes("/fba/state")) return {enabled:true,initialized:true,scopes:[{id:"8",warehouse_id:"901",owner_id:"1"}],references:[],batches:[],events:[],identities:[{scope_id:"8",sku_id:"1001",tracked:true}],actions:[],history:[],stock:{items:[]}};
-    return original(path);
+    return original(path,options);
   });
   mount("/production/shipments/20");
   const trigger = await screen.findByRole("button", {name:"核对本批到仓入库"});
@@ -475,7 +476,7 @@ it("opens the shared FBA arrival workflow from shipment details and returns focu
 it("keeps the warehouse or overview return context through saving, draft review and shipment details",async()=>{
  const back="/production/overview?chain_progress=all&trace_kind=order&trace_id=10&trace_stage=receipt";
  destinationDirectory();
- const original=api.read.getMockImplementation()!;api.read.mockImplementation(path=>path.includes("availability?")?Promise.resolve({scopes:[{warehouse_id:"900",owner_id:"1",warehouse_name:"虚构仓900"}],items:[]}):path.includes("transport-state")?Promise.resolve({registered:false,events:[],history:[],shipment_status:"DRAFT",shipment_units:"5",destination_received_units:"0"}):path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,sources:[{...draft.sources![0]!,allocations:[]}]}):original(path));
+ const original=api.read.getMockImplementation()!;api.read.mockImplementation((path,options)=>path.includes("availability?")?Promise.resolve({scopes:[{warehouse_id:"900",owner_id:"1",warehouse_name:"虚构仓900"}],items:[]}):path.includes("transport-state")?Promise.resolve({registered:false,events:[],history:[],shipment_status:"DRAFT",shipment_units:"5",destination_received_units:"0"}):path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,sources:[{...draft.sources![0]!,allocations:[]}]}):original(path,options));
  const router=mount(`/production/shipments/20?return_to=${encodeURIComponent(back)}`);
  const link=await screen.findByRole("link",{name:"返回业务总览"});expect(link).toHaveAttribute("href",back);
  const review=screen.getByRole("link",{name:"核对并确认出货"});expect(review).toHaveAttribute("href",`/production/shipments/20/edit?${new URLSearchParams({return_to:back})}`);
@@ -484,7 +485,7 @@ it("keeps the warehouse or overview return context through saving, draft review 
 
 async function openEditableDispatch(allowed:string|null) {
  destinationDirectory();const original=api.read.getMockImplementation()!;
- api.read.mockImplementation(path=>path.includes("inventory/availability?")&&path.includes("sku_id=")?Promise.resolve({state:"ready",on_hand_units:"2",free_available_units:allowed,dispatch_allowed_units:allowed,qualified_units:"2",pending_units:"0",own_reserved_units:"0"}):original(path));
+ api.read.mockImplementation((path,options)=>{ if(path === "/api/production/inventory/availability-batch") {const body=JSON.parse(options!.body as string) as {warehouse_id:string;owner_id:string;items:{sku_id:string}[]}; return Promise.resolve({items:body.items.map(item=>({...item,warehouse_id:body.warehouse_id,owner_id:body.owner_id,state:"ready",on_hand_units:"2",free_available_units:allowed,dispatch_allowed_units:allowed,qualified_units:"2",pending_units:"0",own_reserved_units:"0"}))});}return original(path,options);});
  mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  return screen.findByRole("table",{name:"本批商品出货表"});
 }
@@ -580,7 +581,7 @@ it("appends packing lists to the same batch while retaining manual edits and fil
 it("imports repeated SKUs into a manual draft without reusing a saved source ID",async()=>{
  warehouseStock();destinationDirectory();
  const original=api.read.getMockImplementation()!;
- api.read.mockImplementation(path=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,sources:[{id:"301",sku_id:"1001",actual_units:"5",fulfillment_mode:"WAREHOUSE_STOCK",allocations:[]}]}):original(path));
+ api.read.mockImplementation((path,options)=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",cartons:null,sources:[{id:"301",sku_id:"1001",actual_units:"5",fulfillment_mode:"WAREHOUSE_STOCK",allocations:[]}]}):original(path,options));
  mount("/production/shipments/20/edit");
  await waitFor(()=>expect(screen.getByLabelText(/^来源仓库/)).toHaveValue("900:1"));
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
@@ -601,7 +602,7 @@ it("prefers outstanding warehouse order attribution and provides the genuine ove
  const original=api.read.getMockImplementation()!;
  const fresh={...order,id:"5",business_number:"SIM-NEW-5",destination_id:"901",lines:[{...order.lines![0]!,id:"501",expected_units:"20",actual_units:"0"}]};
  const spent={...order,id:"1",business_number:"SIM-OLD-1",destination_id:"901",lines:[{...order.lines![0]!,id:"201",expected_units:"2",actual_units:"2"}]};
- api.read.mockImplementation(path=>path==="/api/production/orders/5"?Promise.resolve(fresh):path==="/api/production/orders/1"?Promise.resolve(spent):original(path));
+ api.read.mockImplementation((path,options)=>path==="/api/production/orders/5"?Promise.resolve(fresh):path==="/api/production/orders/1"?Promise.resolve(spent):original(path,options));
  mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1&source_orders=5,1");
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));await userEvent.selectOptions(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"12");

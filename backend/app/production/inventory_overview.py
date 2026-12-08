@@ -1188,7 +1188,7 @@ def read_sheet(
             "来源已更新，请刷新总表后继续；提醒草稿已保留。",
         )
     return {
-        "application_version": "1.2.3",
+        "application_version": "1.2.4",
         "transit_opening": {
             name: transit_opening[name]
             for name in (

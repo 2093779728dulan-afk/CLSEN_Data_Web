@@ -106,6 +106,53 @@ class InventoryContractsTest {
         assertFalse(slim.path("scopes").get(0).has("opening_metadata"));
         assertTrue(full.path("scopes").get(0).has("opening_metadata"));
     }
+    JsonNode batch(ProductionContext actor,String warehouse,String owner,List<Map<String,Object>> items){return json.valueToTree(stock.dispatchAvailability(actor,json.valueToTree(Map.of("warehouse_id",warehouse,"owner_id",owner,"items",items))));}
+    @Test void dispatchBatchPreservesScalarReservationsAndRejectsMixedReferences(){
+        command("openings/confirm",Map.of("warehouse_id","1","owner_id","1","cutoff_on","2026-10-01","source_reference","FICTIONAL-BATCH-"+context.site(),"reason","独立虚构双规格期初","lines",List.of(Map.of("sku_id","1001","quality","QUALIFIED","units","20"),Map.of("sku_id","1002","quality","QUALIFIED","units","8"))));
+        var order=order();String line=order.path("lines").get(0).path("id").asText();
+        command("reservations",Map.of("warehouse_id","1","owner_id","1","sku_id","1001","order_line_id",line,"units","3","expected_balance_revision",availability().path("revision").asText(),"reason","虚构预留"));
+        for(var ids:List.of(List.<String>of(),List.of(line,line))){
+            var items=List.<Map<String,Object>>of(Map.of("sku_id","1001","order_line_ids",ids),Map.of("sku_id","1002"));
+            var batched=batch(context,"1","1",items).path("items");
+            var single=json.valueToTree(stock.read(context,"availability",Map.of("warehouse_id","1","owner_id","1","sku_id","1001","order_line_ids",String.join(",",ids))));
+            for(String field:List.of("state","on_hand_units","free_available_units","dispatch_allowed_units","own_reserved_units","held_units","reserved_units"))assertEquals(single.path(field),batched.get(0).path(field),field);
+            assertFalse(batched.get(0).has("opening_metadata"));assertEquals("8",batched.get(1).path("dispatch_allowed_units").asText());
+        }
+        assertEquals(1,batch(context,"1","1",List.of(Map.of("sku_id","1001"),Map.of("sku_id","1001"))).path("items").size());
+        for(var ids:List.of(List.of(line,"999999999"),List.of("999999999")))assertEquals("order_line_scope_mismatch",assertThrows(ProductionError.class,()->batch(context,"1","1",List.of(Map.of("sku_id","1001","order_line_ids",ids)))).code);
+        assertEquals("order_line_scope_mismatch",assertThrows(ProductionError.class,()->batch(context,"1","1",List.of(Map.of("sku_id","1002","order_line_ids",List.of(line))))).code);
+        for(var scope:List.of(List.of("2","1"),List.of("1","2")))assertEquals("not_ready",batch(context,scope.get(0),scope.get(1),List.of(Map.of("sku_id","1001"))).path("items").get(0).path("state").asText());
+        var other=new ProductionContext(context.site()+1,4,Set.of("viewer"));assertEquals("not_ready",batch(other,"1","1",List.of(Map.of("sku_id","1001"))).path("items").get(0).path("state").asText());
+        assertEquals("order_line_scope_mismatch",assertThrows(ProductionError.class,()->batch(other,"1","1",List.of(Map.of("sku_id","1001","order_line_ids",List.of(line))))).code);
+        var viewer=new ProductionContext(context.site(),4,Set.of("viewer"));assertEquals("ready",batch(viewer,"1","1",List.of(Map.of("sku_id","1001"))).path("items").get(0).path("state").asText());
+        assertEquals("20",availability().path("on_hand_units").asText());
+    }
+    @Test void dispatchBatchScaleAndConcurrentReadsRemainBounded() throws Exception {
+        opening("20");
+        var evidence=java.util.stream.IntStream.range(0,100).mapToObj(i->Map.of("row",i,"evidence","fictional-only-"+"x".repeat(60))).toList();
+        db.update("UPDATE inventory_scope SET opening_metadata=? WHERE site_id=?",json.writeValueAsString(Map.of("quantity_basis","FICTIONAL","rows",evidence)),context.site());
+        for(int sku=1;sku<=556;sku++)if(sku!=1001)db.update("INSERT INTO inventory_balance(site_id,warehouse_id,owner_id,sku_id,sku_label,catalog_version,qualified_units) VALUES(?,1,1,?,'虚构负载规格','DEMO_LOCAL_ONLY-v1',20)",context.site(),sku);
+        var groups=new ArrayList<List<Map<String,Object>>>();
+        for(int offset=1;offset<=556;offset+=50){var group=new ArrayList<Map<String,Object>>();for(int sku=offset;sku<=Math.min(offset+49,556);sku++)group.add(Map.of("sku_id",Integer.toString(sku),"order_line_ids",List.of()));groups.add(group);}
+        for(int users:List.of(1,4,8)){
+            var timings=Collections.synchronizedList(new ArrayList<Double>());
+            var pages=Collections.synchronizedList(new ArrayList<Double>());
+            try(var executor=Executors.newFixedThreadPool(users)){
+                var jobs=new ArrayList<Future<?>>();
+                int loads=users==1?20:users==4?80:100;
+                for(int page=0;page<loads;page++)jobs.add(executor.submit(()->{
+                    long start=System.nanoTime();
+                    for(var group:groups){long batchStart=System.nanoTime();var result=batch(context,"1","1",group);timings.add((System.nanoTime()-batchStart)/1_000_000.0);assertEquals(group.size(),result.path("items").size());assertTrue(json.writeValueAsBytes(result).length<=128*1024);for(var item:result.path("items")){assertEquals("20",item.path("dispatch_allowed_units").asText());assertFalse(item.has("opening_metadata"));}}
+                    pages.add((System.nanoTime()-start)/1_000_000.0);
+                }));
+                for(var job:jobs)job.get(120,TimeUnit.SECONDS);
+            }
+            var sorted=timings.stream().sorted().toList();var pageSorted=pages.stream().sorted().toList();
+            double p95=sorted.get((int)Math.ceil(sorted.size()*.95)-1),p99=sorted.get((int)Math.ceil(sorted.size()*.99)-1),page95=pageSorted.get((int)Math.ceil(pageSorted.size()*.95)-1);
+            System.out.printf(java.util.Locale.ROOT,"DISPATCH_SCALE users=%d pages=%d requests=%d p95_ms=%.3f p99_ms=%.3f page_p95_ms=%.3f%n",users,pages.size(),sorted.size(),p95,p99,page95);
+            assertTrue(p95<=2000);assertTrue(p99<=5000);assertTrue(page95<=15000);
+        }
+    }
     @Test void balanceListKeepsSkuOwnerAndWarehouseAggregatesSeparate() {
         opening("10");movement("OUT","1","BORROW");
         command("holds",Map.of("warehouse_id","1","owner_id","1","sku_id","1001","units","2","reason","虚构冻结"));

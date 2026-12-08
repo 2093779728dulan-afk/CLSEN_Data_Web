@@ -70,5 +70,6 @@ export function isBusinessWrite(path: string, method: string) {
   const pathname = path.split("?")[0]!;
   if (!/^\/api\/(?:production|catalog|review|batch-reviews|publications|imports|drafts|workbench)(?:\/|$)/.test(pathname)) return false;
   if (/^\/api\/production\/sources\/(?:orders|shipments)\/check$/.test(pathname)) return false;
+  if (pathname === "/api/production/inventory/availability-batch" && method.toUpperCase() === "POST") return false;
   return !/(?:\/preview|\/mapping-preview|\/source-check|\/validate)$/.test(pathname);
 }

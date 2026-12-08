@@ -23,10 +23,10 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.catalog_common import (
     CatalogEngine,
-    CatalogReadContext,
     CatalogWriteContext,
     require_catalog_manager,
 )
+from app.api.dependencies import ProductionReadContext as CatalogReadContext
 from app.api.errors import ApiError
 from app.api.production_fba import router as fba_router
 from app.catalog.queries import MySqlCatalogQueries
@@ -34,6 +34,7 @@ from app.production import destination_receipt_files as destination_files
 from app.production import inventory_review as ir
 from app.production.client import production_request
 from app.production.count_tables import count_template, preview_count
+from app.production.dispatch_availability import DispatchAvailabilityInput
 from app.production.dispatch_import_review import (
     DispatchReviewInput,
     DispatchSourcesInput,
@@ -974,6 +975,22 @@ def overview_sheet_export(
     )
 
 
+@router.post("/inventory/availability-batch")
+def dispatch_availability(
+    request: Request,
+    context: CatalogReadContext,
+    body: DispatchAvailabilityInput,
+) -> object:
+    # Read-only: Java validates the bounded selection and uses the session's site.
+    return production_request(
+        request.app.state.settings,
+        context,
+        "POST",
+        "inventory/availability-batch",
+        body=body.model_dump(),
+    )
+
+
 @router.get("/inventory/{resource}")
 def stock_read(
     resource: Literal[
@@ -1382,7 +1399,11 @@ def _dispatch_scope(
         context,
         "GET",
         "inventory/availability",
-        query=[("warehouse_id", str(warehouse_id)), ("owner_id", str(owner_id))],
+        query=[
+            ("warehouse_id", str(warehouse_id)),
+            ("owner_id", str(owner_id)),
+            ("projection", "balances"),
+        ],
     )
     scopes = [
         s
