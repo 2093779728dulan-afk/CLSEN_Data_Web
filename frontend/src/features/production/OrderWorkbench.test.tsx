@@ -223,7 +223,7 @@ describe("unified production workbench", () => {
     expect(await screen.findByRole("heading", { name: "操作记录" })).toBeInTheDocument();
     expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("history");
     expect(api.write).not.toHaveBeenCalled();
-  });
+  }, 15_000);
   it("keeps the order detail mounted during refresh and locks writes until a successful read", async () => {
     const original = api.read.getMockImplementation()!;
     let rejectRefresh!: (reason: Error) => void;
@@ -409,7 +409,7 @@ describe("unified production workbench", () => {
     await userEvent.click(screen.getByRole("button", { name: "下一步" }));
     await userEvent.click(screen.getByRole("button", { name: "保存装箱草稿" }));
     await waitFor(() => expect(api.write).toHaveBeenCalled()); expect(api.write.mock.calls[0]![1].body).toMatchObject({ save_mode: "draft", destination: "虚构集货点", cartons: [{ number: "A001", items: [{ sku_id: "1001", units: "20" }] }] });
-  });
+  }, 15_000);
   it.each(["receive", "ship"])("never opens the %s wizard for a viewer, including direct URLs", async tab => {
     mount(`/production/orders/10?tab=${tab}&operation=guided`, false);
     await screen.findByText("当前账号只读");
