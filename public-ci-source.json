@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "1f322c93cbce92f4796387e76e315ede6ab4a755",
-  "source_tree": "cf3685c0157b9d9196750f8576a076caee47db2f",
+  "source_sha": "2f79d85194eba0950a7e848bee710f4a10e81d92",
+  "source_tree": "dd329e2ba0670c83dd5ed64d67884f8f79e5079e",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -1904,8 +1904,8 @@
     },
     {
       "path": "backend/tests/contracts/test_maintenance_scripts.py",
-      "git_blob": "cfe87ddf2ef63defa9eab69f0b481ed4cd4522dc",
-      "sha256": "537deca4fb08189933297d094b7b4cca81c2e3b30314ad1d4a52b56b61fa165f"
+      "git_blob": "8d0df1ee899f94f5338a92c9e1995b7e8953d043",
+      "sha256": "60c93c44ddb33b62885920828c60eb5b0684d021ed5c7b74c2f70c13f84eacbd"
     },
     {
       "path": "backend/tests/contracts/test_migration_contract.py",
@@ -16254,8 +16254,8 @@
     },
     {
       "path": "scripts/run-product-catalog-live-e2e.ps1",
-      "git_blob": "b3da7ee2890c22fa3efcd3fa9a37d474f8cef06b",
-      "sha256": "0ce30a2a7a8bc7743237f6438f67584e71cfbcb7eaa27fb8df8bd42492d835a7"
+      "git_blob": "22342856bee27a4387cd87bc3ec3d528e2a7f53a",
+      "sha256": "01913de4c3a95912626c4f28e85376e97725d06a4623784376bf35d4842e6daf"
     },
     {
       "path": "scripts/run-product-catalog-mysql-tests.ps1",

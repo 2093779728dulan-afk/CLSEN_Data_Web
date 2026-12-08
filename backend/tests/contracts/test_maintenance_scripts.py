@@ -570,3 +570,94 @@ def test_product_catalog_release_runners_fail_closed_and_use_canonical_suites() 
     assert manifest["release_suites"]["restore"]["pytest_paths"] == [
         "backend/tests/integration/test_product_catalog_backup_restore.py"
     ]
+
+
+@pytest.mark.parametrize(
+    ("scenario", "assigned", "rejected"),
+    [
+        ("old-browser-branch", [101, 102], False),
+        ("submicrosecond-start", [101, 102], False),
+        ("pid-reused-after-snapshot", [], True),
+        ("child-exited", [], False),
+        ("live-access-denied", [101], True),
+        ("root-missing", [], True),
+    ],
+)
+def test_catalog_live_descendants_require_current_parent_identity(
+    tmp_path: Path, scenario: str, assigned: list[int], rejected: bool
+) -> None:
+    probe = tmp_path / "probe-descendant-identity.ps1"
+    probe.write_text(
+        r"""
+param([string]$LiveScriptPath, [string]$Scenario)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$tokens=$null; $parseErrors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile(
+    $LiveScriptPath,[ref]$tokens,[ref]$parseErrors)
+if($parseErrors.Count){throw 'Live script parsing failed'}
+foreach($name in @('Get-DescendantProcessIds','Get-DescendantProcesses',
+                   'Sync-OwnedProcessTree')){
+    $definition=@($ast.FindAll({param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq $name
+    },$true))
+    if($definition.Count){. ([scriptblock]::Create($definition[0].Extent.Text))}
+}
+# All lookups and assignments are fakes. Never query or modify any host PID.
+class CatalogLiveJob {
+    static [Collections.Generic.List[int]]$Assigned =
+        [Collections.Generic.List[int]]::new()
+    static [bool]$DenyLive=$false
+    static [void] Assign([int]$processId){
+        [CatalogLiveJob]::Assigned.Add($processId)
+        if($processId -ge 200 -or [CatalogLiveJob]::DenyLive){
+            throw 'simulated access denied'
+        }
+    }
+}
+$script:origin=[DateTime]::Parse('2026-12-08T02:05:15Z').ToUniversalTime()
+function New-Record([int]$id,[int]$parent,[int]$seconds){
+    [pscustomobject]@{ProcessId=$id;ParentProcessId=$parent;
+        CreationDate=$script:origin.AddSeconds($seconds)}
+}
+$script:snapshot=@(
+    (New-Record 102 101 2), (New-Record 202 201 10),
+    (New-Record 100 50 0), (New-Record 101 100 1),
+    (New-Record 201 100 -7200)
+)
+if($Scenario -eq 'root-missing'){
+    $script:snapshot=@($script:snapshot|Where-Object ProcessId -ne 100)
+}
+if($Scenario -eq 'live-access-denied'){[CatalogLiveJob]::DenyLive=$true}
+function Get-CimInstance {param([string]$ClassName) return $script:snapshot}
+function Get-Process {
+    param([int]$Id,[string]$ErrorAction)
+    if($Scenario -eq 'child-exited' -and $Id -ne 100){return $null}
+    $record=$script:snapshot|Where-Object ProcessId -eq $Id|Select-Object -First 1
+    if($null -eq $record){return $null}
+    $started=$record.CreationDate
+    if($Scenario -eq 'pid-reused-after-snapshot' -and $Id -eq 101){
+        $started=$started.AddSeconds(100)
+    }
+    if($Scenario -eq 'submicrosecond-start'){$started=$started.AddTicks(7)}
+    [pscustomobject]@{StartTime=$started;HasExited=$false}
+}
+$processRecords=[Collections.Generic.List[object]]::new()
+function Register-ProcessIdentity {
+    param([int]$ProcessId,[string]$Role)
+    $processRecords.Add([pscustomobject]@{pid=$ProcessId;role=$Role})
+}
+$rejected=$false
+try {Sync-OwnedProcessTree -RootProcessId 100 -Role 'fixture'}catch{$rejected=$true}
+@{assigned=@([CatalogLiveJob]::Assigned);rejected=$rejected}|ConvertTo-Json -Compress
+""",
+        encoding="utf-8",
+    )
+    completed = subprocess.run(
+        ["pwsh", "-NoProfile", "-File", str(probe),
+         "-LiveScriptPath", str(CATALOG_LIVE_SCRIPT), "-Scenario", scenario],
+        capture_output=True, text=True, encoding="utf-8", check=True,
+    )
+    result = json.loads(completed.stdout)
+    assert result == {"assigned": assigned, "rejected": rejected}

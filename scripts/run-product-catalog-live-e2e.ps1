@@ -305,25 +305,34 @@ function Register-ProcessIdentity {
     })
 }
 
-function Get-DescendantProcessIds {
+function Get-DescendantProcesses {
     param([Parameter(Mandatory)][int]$RootProcessId)
     $all = @(Get-CimInstance Win32_Process)
-    $known = [Collections.Generic.HashSet[int]]::new()
-    $known.Add($RootProcessId) | Out-Null
+    $root = $all | Where-Object ProcessId -eq $RootProcessId | Select-Object -First 1
+    if ($null -eq $root -or $null -eq $root.CreationDate) {
+        throw "Could not verify the runner-owned root process creation time."
+    }
+    $known = [Collections.Generic.Dictionary[int,datetime]]::new()
+    $known.Add($RootProcessId, $root.CreationDate)
     $changed = $true
     while ($changed) {
         $changed = $false
         foreach ($process in $all) {
             if (
-                -not $known.Contains([int]$process.ProcessId) -and
-                $known.Contains([int]$process.ParentProcessId)
+                -not $known.ContainsKey([int]$process.ProcessId) -and
+                $known.ContainsKey([int]$process.ParentProcessId) -and
+                $null -ne $process.CreationDate -and
+                $process.CreationDate -ge $known[[int]$process.ParentProcessId]
             ) {
-                $known.Add([int]$process.ProcessId) | Out-Null
+                # ParentProcessId survives parent exit; the PID may now belong to us.
+                $known.Add([int]$process.ProcessId, $process.CreationDate)
                 $changed = $true
             }
         }
     }
-    return @($known | Where-Object { $_ -ne $RootProcessId })
+    return @($all | Where-Object {
+        $_.ProcessId -ne $RootProcessId -and $known.ContainsKey([int]$_.ProcessId)
+    } | Sort-Object CreationDate)
 }
 
 function Sync-OwnedProcessTree {
@@ -331,8 +340,17 @@ function Sync-OwnedProcessTree {
         [Parameter(Mandatory)][int]$RootProcessId,
         [Parameter(Mandatory)][string]$Role
     )
-    foreach ($processId in Get-DescendantProcessIds -RootProcessId $RootProcessId) {
+    foreach ($candidate in Get-DescendantProcesses -RootProcessId $RootProcessId) {
+        $processId = [int]$candidate.ProcessId
         if ($null -eq ($processRecords | Where-Object { $_.pid -eq $processId } | Select-Object -First 1)) {
+            $current = Get-Process -Id $processId -ErrorAction SilentlyContinue
+            if ($null -eq $current -or $current.HasExited) { continue }
+            # CIM has microsecond precision; reject PID reuse after its snapshot too.
+            $started = $current.StartTime.ToUniversalTime().ToString('yyyyMMddHHmmssffffff')
+            $expected = $candidate.CreationDate.ToUniversalTime().ToString('yyyyMMddHHmmssffffff')
+            if ($started -cne $expected) {
+                throw "Refusing changed descendant PID identity before job assignment: $processId."
+            }
             try {
                 [CatalogLiveJob]::Assign($processId)
                 Register-ProcessIdentity -ProcessId $processId -Role "$Role-child"
