@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "afcfcbdcaf39c4a279f03eb7ce513a31f7f1b154",
-  "source_tree": "cc73e015ead1529751bf61c89ef1199bf95926cd",
+  "source_sha": "1f322c93cbce92f4796387e76e315ede6ab4a755",
+  "source_tree": "cf3685c0157b9d9196750f8576a076caee47db2f",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -6909,8 +6909,8 @@
     },
     {
       "path": "frontend/src/features/published-details/PublishedDetailLedgerPage.test.tsx",
-      "git_blob": "a3b753134fb15ab5dfd9b287a725b643b97feabf",
-      "sha256": "78eaef1b874b53e20af22bfc1fe819911aeb7a4baf2337e47ecc4b995e5f4080"
+      "git_blob": "bfa438c75fea43d1e4e00025f168fc0e54a76dbf",
+      "sha256": "30544b486b9634f28fc1fb6bd15c17e82970676c13a17340df17a5f6a6def493"
     },
     {
       "path": "frontend/src/features/published-details/PublishedDetailLedgerPage.tsx",

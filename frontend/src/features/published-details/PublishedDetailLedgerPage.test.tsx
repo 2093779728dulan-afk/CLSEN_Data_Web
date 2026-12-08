@@ -191,12 +191,12 @@ function renderPage(initialEntry: string | { entries: string[]; index: number } 
 beforeEach(() => {
   onLocationLayout = undefined;
   vi.clearAllMocks();
-  vi.mocked(api.loadPublishedRange).mockResolvedValue({
+  vi.mocked(api.loadPublishedRange).mockReset().mockResolvedValue({
     from_date: "2026-07-01",
     to_date: "2026-08-14",
   });
-  vi.mocked(api.loadPublishedRows).mockResolvedValue(rowsResponse());
-  vi.mocked(api.loadPublishedSummaries).mockImplementation((query) => (
+  vi.mocked(api.loadPublishedRows).mockReset().mockResolvedValue(rowsResponse());
+  vi.mocked(api.loadPublishedSummaries).mockReset().mockImplementation((query) => (
     Promise.resolve(summaryResponse(query.from, query.to))
   ));
 });
