@@ -765,4 +765,100 @@ class FbaUnifiedReceiptsDatabaseTest {
         assertEquals(2,db.queryForObject("SELECT defective_units FROM inventory_balance WHERE site_id=? AND warehouse_id=2 AND owner_id=1 AND sku_id=1001",Long.class,site));
         assertEquals(2,events());
     }
+
+    long currentReference(){return db.queryForObject("SELECT id FROM fba_reference WHERE site_id=? AND shipment_id=? ORDER BY id LIMIT 1",Long.class,site,shipment);}
+    JsonNode dispatchPlan(long reference,String revision,List<Map<String,String>> lines){
+        return call("fba-dispatch-plan",Map.of("scope_id",Long.toString(scope),"shipment_id",Long.toString(shipment),"expected_shipment_revision","1","reference_link_id",Long.toString(reference),"expected_revision",revision,"reason","SIM actual outbound manifest","lines",lines));
+    }
+    JsonNode referenceFollowup(){return json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","followup","group","reference","warehouse_id","2","owner_id","1","state","all"))));}
+    @Test void dispatchPlansDoNotPostStockAndKeepPerSkuOverageSeparate(){
+        confirm(draft(List.of(line("1",1001,"15",binding))));long reference=currentReference();long eventCount=events();long stock=balance(1001);
+        dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","10"),Map.of("binding_id",Long.toString(secondBinding),"units","20")));
+        assertEquals(eventCount,events());assertEquals(stock,balance(1001));
+        var rows=referenceFollowup().path("items");assertEquals(1,rows.size());assertEquals("30",rows.get(0).path("shipped_units").asText());assertEquals("15",rows.get(0).path("received_units").asText());assertEquals("20",rows.get(0).path("pending_units").asText());assertEquals("5",rows.get(0).path("overreceived_units").asText());
+        var detail=json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","receipt-detail","warehouse_id","2","owner_id","1","shipment_id",Long.toString(shipment),"reference_id",Long.toString(reference)))));
+        assertEquals("20",detail.path("summary").path("pending_units").asText());assertEquals("5",detail.path("summary").path("overreceived_units").asText());assertFalse(detail.path("reference_allocation_unknown").asBoolean());
+    }
+    @Test void dispatchReferencesKeepUnknownUntilConfirmedAndRejectOverAllocation(){
+        long first=currentReference();assertTrue(referenceFollowup().path("items").get(0).path("shipped_units").isNull());
+        call("fba-references",Map.of("scope_id",scope,"shipment_id",shipment,"expected_shipment_revision","1","reference_id","SIM-SECOND-OUTBOUND","reason","SIM split actual manifest"));
+        long second=db.queryForObject("SELECT MAX(id) FROM fba_reference WHERE site_id=? AND shipment_id=?",Long.class,site,shipment);
+        dispatchPlan(first,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
+        assertEquals("dispatch_quantity_exceeded",assertThrows(ProductionError.class,()->dispatchPlan(second,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","41")))).code);
+        dispatchPlan(second,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","40")));
+        var rows=referenceFollowup().path("items");assertEquals(2,rows.size());assertEquals("60",rows.get(0).path("shipped_units").asText());assertEquals("40",rows.get(1).path("shipped_units").asText());assertEquals("20",rows.get(0).path("unassigned_units").asText());
+        assertEquals("revision_conflict",assertThrows(ProductionError.class,()->dispatchPlan(first,"0",List.of())).code);
+        assertEquals("duplicate_dispatch_binding",assertThrows(ProductionError.class,()->dispatchPlan(first,"1",List.of(Map.of("binding_id",Long.toString(binding),"units","1"),Map.of("binding_id",Long.toString(binding),"units","2")))).code);
+        assertEquals(0,events());
+    }
+    @Test void dispatchPlanIdempotencyScopeAndTransportRegistrationArePreserved(){
+        long reference=currentReference();var body=body(Map.of("scope_id",Long.toString(scope),"shipment_id",Long.toString(shipment),"expected_shipment_revision","1","reference_link_id",Long.toString(reference),"expected_revision","0","reason","SIM manifest","lines",List.of(Map.of("binding_id",Long.toString(binding),"units","50"))));
+        var first=command("fba-dispatch-plan",body);var replay=command("fba-dispatch-plan",body);assertEquals(first,replay);
+        assertEquals(1,db.queryForObject("SELECT revision FROM fba_reference_dispatch WHERE site_id=? AND reference_id=?",Long.class,site,reference));
+        assertThrows(ProductionError.class,()->tx.execute(t->inventory.read(new ProductionContext(site+1,1,Set.of("data_manager"),"SIM other site"),"warehouse-transit",Map.of("projection","dispatch-plan","shipment_id",Long.toString(shipment)))));
+        db.update("INSERT INTO shipment_transport(site_id,shipment_id,shipment_revision,carrier,tracking_number,source_reference,source_snapshot) VALUES(?,?,1,'SIM carrier','SIM tracking','SIM source','{}')",site,shipment);
+        assertEquals("REGISTERED",referenceFollowup().path("items").get(0).path("transport_status").asText());
+    }
+    @Test void concurrentDispatchPlansCannotAllocateTheSameSourceTwice() throws Exception {
+        long first=currentReference();
+        call("fba-references",Map.of("scope_id",scope,"shipment_id",shipment,"expected_shipment_revision","1","reference_id","SIM-CONCURRENT-REF","reason","SIM split outbound"));
+        long second=db.queryForObject("SELECT MAX(id) FROM fba_reference WHERE site_id=? AND shipment_id=?",Long.class,site,shipment);
+        long beforeEvents=events(),beforeStock=balance(1001);
+        var gate=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var futures=new ArrayList<Future<String>>();
+            for(long reference:List.of(first,second))futures.add(pool.submit(()->{
+                gate.await();
+                try {dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));return "saved";}
+                catch(ProductionError error){return error.code;}
+            }));
+            gate.countDown();
+            var outcomes=new ArrayList<String>();
+            for(var future:futures)outcomes.add(future.get(30,TimeUnit.SECONDS));
+            assertEquals(1,Collections.frequency(outcomes,"saved"));
+            assertEquals(1,Collections.frequency(outcomes,"dispatch_quantity_exceeded"));
+        }
+        assertEquals(60,db.queryForObject("SELECT SUM(units) FROM fba_reference_dispatch_line WHERE site_id=? AND binding_id=?",Long.class,site,binding));
+        assertEquals(beforeEvents,events());assertEquals(beforeStock,balance(1001));
+    }
+
+    @Test void overviewOptionsRecognizeTheCanonicalAmazonUsScope() {
+        var options=json.valueToTree(tx.execute(t->inventory.read(actor,"overview-sheet-options",Map.of())));
+        assertEquals(1,options.path("fba").size());
+        assertEquals(Long.toString(scope),options.path("fba").get(0).path("id").asText());
+    }
+
+    @Test void perReferenceSettlementAgreesBetweenFollowupAndDetails() {
+        long first=currentReference();
+        call("fba-references",Map.of("scope_id",scope,"shipment_id",shipment,"expected_shipment_revision","1","reference_id","SIM-OTHER-CARTON","reason","SIM separate source"));
+        long second=db.queryForObject("SELECT MAX(id) FROM fba_reference WHERE site_id=? AND shipment_id=?",Long.class,site,shipment);
+        dispatchPlan(first,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
+        dispatchPlan(second,"0",List.of(Map.of("binding_id",Long.toString(secondBinding),"units","20")));
+        db.update("INSERT INTO destination_receipt_settlement(site_id,binding_id,units,reason,actor_id,actor_name,operation_token) VALUES(?,?,100,'SIM closed first carton',1,'SIM',?)",site,binding,UUID.randomUUID().toString());
+        var rows=referenceFollowup().path("items");
+        assertEquals("0",rows.get(0).path("pending_units").asText());
+        assertEquals("100",rows.get(0).path("settled_units").asText());
+        assertEquals("20",rows.get(1).path("pending_units").asText());
+        var detail=receiptDetail(Map.of("reference_id",Long.toString(first)));
+        assertEquals("0",detail.path("summary").path("pending_units").asText());
+        var complete=json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","followup","group","reference","warehouse_id","2","owner_id","1","state","complete"))));
+        assertEquals(1,complete.path("items").size());
+    }
+
+    @Test void receiptAssistanceUsesConfirmedReferenceQuantityAndInvalidatesStalePlans() {
+        long reference=currentReference();
+        dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
+        confirm(draft(List.of(line("1",1001,"20",binding))));
+        var state=json.valueToTree(tx.execute(t->inventory.read(actor,"destination-state",Map.of("shipment_id",Long.toString(shipment)))));
+        var dispatch=state.path("reference_dispatch");assertEquals("1",dispatch.path("references").get(0).path("revision").asText());
+        var quantity=dispatch.path("quantities").get(0);assertEquals("60",quantity.path("shipped_units").asText());assertEquals("20",quantity.path("received_units").asText());assertEquals("40",quantity.path("pending_units").asText());
+        assertEquals("20",dispatch.path("bindings").get(0).path("received_units").asText());
+        // A later source revision is not an authorization to reuse an older allocation.
+        db.update("UPDATE production_shipment SET revision=2 WHERE site_id=? AND id=?",site,shipment);
+        db.update("UPDATE fba_reference SET shipment_revision=2 WHERE site_id=? AND id=?",site,reference);
+        var stale=json.valueToTree(tx.execute(t->inventory.read(actor,"destination-state",Map.of("shipment_id",Long.toString(shipment)))));
+        assertEquals("0",stale.path("reference_dispatch").path("references").get(0).path("revision").asText());
+        assertTrue(referenceFollowup().path("items").get(0).path("shipped_units").isNull());
+    }
+
 }

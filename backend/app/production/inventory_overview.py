@@ -1311,10 +1311,20 @@ def sheet_summary(sheet: dict[str, Any], *, compact: bool = False) -> dict[str, 
     ]
     if compact:
         pool: list[Quantity] = []
-        indices: dict[str, int] = {}
+        indices: dict[object, int] = {}
 
         def index(value: Quantity) -> int:
-            key = json.dumps(value, sort_keys=True, ensure_ascii=False)
+            # Most cells contain only scalar fields. Avoid serializing thousands
+            # of identical cell dictionaries just to find their pool position.
+            # Type tags keep booleans distinct from integer counters.
+            key: object = (
+                tuple((name, type(item), item) for name, item in sorted(value.items()))
+                if all(
+                    type(item) in (str, int, bool, type(None))
+                    for item in value.values()
+                )
+                else json.dumps(value, sort_keys=True, ensure_ascii=False)
+            )
             position = indices.get(key)
             if position is None:
                 position = len(pool)

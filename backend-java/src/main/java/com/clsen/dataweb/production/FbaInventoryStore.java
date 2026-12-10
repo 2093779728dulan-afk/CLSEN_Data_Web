@@ -207,6 +207,7 @@ final class FbaInventoryStore {
             case "fba-extend-identities" -> extendIdentities(c,b,token);
             case "fba-tracking"->tracking(c,b,token);
             case "fba-references"->reference(c,b,token);
+            case "fba-dispatch-plan"->new FbaDispatchPlanStore(db).save(c,b,token,inventory);
             case "fba-uploads"->upload(c,b,token);
             case "fba-unified-save"->saveUnified(c,b,token);
             case "fba-unified-confirm"->confirmUnified(c,b,token);
@@ -335,10 +336,10 @@ final class FbaInventoryStore {
             db.update("UPDATE fba_reference SET reference_key=?,shipment_revision=?,evidence=? WHERE site_id=? AND id=?",bytes(reference),source.get("revision"),evidence,c.site(),link);
             long next=db.queryForObject("SELECT COALESCE(MAX(revision),0)+1 FROM production_revision WHERE site_id=? AND document_kind='fba_reference' AND document_id=?",Long.class,c.site(),link);
             inventory.audit(c,"fba_reference",link,next,token,"CORRECT",evidence,before,Map.of("reference_id",reference,"shipment_id",shipment));
-            return state(c,n(scope.get("warehouse_id")));
+            return b.path("response_projection").asText().equals("dispatch-plan")?new FbaDispatchPlanStore(db).read(c,Map.of("shipment_id",Long.toString(shipment))):state(c,n(scope.get("warehouse_id")));
         }
         db.update("INSERT INTO fba_reference(site_id,scope_id,reference_key,shipment_id,shipment_revision,evidence) VALUES(?,?,?,?,?,?)",c.site(),scope.get("id"),bytes(reference),shipment,source.get("revision"),evidence);
-        long id=last();inventory.audit(c,"fba_reference",id,1,token,"LINK",evidence,null,Map.of("reference_id",reference,"shipment_id",shipment));return state(c,n(scope.get("warehouse_id")));
+        long id=last();inventory.audit(c,"fba_reference",id,1,token,"LINK",evidence,null,Map.of("reference_id",reference,"shipment_id",shipment));return b.path("response_projection").asText().equals("dispatch-plan")?new FbaDispatchPlanStore(db).read(c,Map.of("shipment_id",Long.toString(shipment))):state(c,n(scope.get("warehouse_id")));
     }
     private Object upload(ProductionContext c,JsonNode b,String token){
         var scope=scope(c,id(b,"scope_id"));requireScope(db,c.site(),n(scope.get("warehouse_id")),n(scope.get("owner_id")));String name=required(b,"filename",255);if(name.contains("/")||name.contains("\\")||name.contains("\n")||name.contains("\r"))throw fail("fba_file_invalid","文件名无效。");

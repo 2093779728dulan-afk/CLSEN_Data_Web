@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from datetime import date, datetime
+from functools import lru_cache
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -164,6 +165,14 @@ def _publication_sort_key(day: PublicationDay) -> tuple[tuple[int, bytes | int],
     )
 
 
+@lru_cache(maxsize=4096)
+def _publication_member_bytes(
+    payload: tuple[tuple[str, str | int | None], ...],
+) -> bytes:
+    # Cache serialization only, keyed by every current source field. No fact cache.
+    return canonical_json_bytes(dict(payload))
+
+
 class PublicationRefs(_StrictModel):
     mode: FactBasis
     snapshot_id: str | None
@@ -183,7 +192,12 @@ class PublicationRefs(_StrictModel):
         digest = (
             "sha256:"
             + hashlib.sha256(
-                canonical_json_bytes([member.digest_payload() for member in ordered])
+                b"["
+                + b",".join(
+                    _publication_member_bytes(tuple(member.digest_payload().items()))
+                    for member in ordered
+                )
+                + b"]"
             ).hexdigest()
         )
         return cls(

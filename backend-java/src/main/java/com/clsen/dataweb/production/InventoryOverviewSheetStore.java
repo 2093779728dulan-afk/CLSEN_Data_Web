@@ -23,7 +23,7 @@ final class InventoryOverviewSheetStore {
 
     Object options(ProductionContext c) {
         return Map.of("domestic", rows("SELECT s.warehouse_id,s.owner_id,w.name warehouse_name,w.type,w.status,s.owner_name,s.cutoff_on FROM inventory_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND w.type IN ('OWN','FACTORY','THIRD_PARTY') AND w.status='ACTIVE' ORDER BY s.warehouse_id,s.owner_id", c.site()),
-                "fba", rows("SELECT s.id,s.warehouse_id,s.owner_id,w.name warehouse_name,s.store_evidence,s.report_source_scope_id,s.marketplace,s.cutoff_on,s.revision FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND w.status='ACTIVE' AND s.marketplace='US' ORDER BY s.id", c.site()));
+                "fba", rows("SELECT s.id,s.warehouse_id,s.owner_id,w.name warehouse_name,s.store_evidence,s.report_source_scope_id,s.marketplace,s.cutoff_on,s.revision FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND w.status='ACTIVE' AND s.marketplace IN ('US','amazon_us') ORDER BY s.id", c.site()));
     }
 
     Object read(ProductionContext c, Map<String,String> q) {
@@ -31,7 +31,7 @@ final class InventoryOverviewSheetStore {
         LocalDate asOf = InventoryService.day(q.getOrDefault("as_of", ""));
         var domestic = rows("SELECT s.*,w.type,w.status FROM inventory_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND s.warehouse_id=? AND s.owner_id=? AND w.type IN ('OWN','FACTORY','THIRD_PARTY') AND w.status='ACTIVE'", c.site(), warehouse, owner);
         if (domestic.isEmpty()) throw new ProductionError(409, "sheet_scope_unavailable", "所选成品仓/货主尚未建账或已停用，请重新选择。");
-        var fba = rows("SELECT s.*,w.status FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND s.id=? AND w.status='ACTIVE' AND s.marketplace='US'", c.site(), scopeId);
+        var fba = rows("SELECT s.*,w.status FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND s.id=? AND w.status='ACTIVE' AND s.marketplace IN ('US','amazon_us')", c.site(), scopeId);
         if (fba.isEmpty()) throw new ProductionError(409, "sheet_scope_unavailable", "所选美国FBA范围不存在或已停用。");
         var scope = fba.getFirst();
         var orders = rows("SELECT o.*,f.name factory_name FROM production_order o LEFT JOIN production_factory f ON f.site_id=o.site_id AND f.id=o.factory_id WHERE o.site_id=? AND o.status='CONFIRMED' AND o.business_date<=? AND ((o.receipt_warehouse_id=? AND o.receipt_owner_id=?) OR o.receipt_warehouse_id IS NULL OR o.receipt_owner_id IS NULL) ORDER BY o.id", c.site(), asOf, warehouse, owner);

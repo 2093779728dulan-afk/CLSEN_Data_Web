@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import date
 
 import pytest
@@ -9,6 +10,7 @@ from app.analytics.style_models import (
     PublicationDay,
     PublicationRefs,
 )
+from app.catalog.canonical_json import canonical_json_bytes
 from pydantic import ValidationError
 
 
@@ -125,3 +127,38 @@ def test_coverage_block_requires_nullable_business_dedup_fields() -> None:
         block.model_copy(update={"duplicate_of_rows": 0}, deep=True).__class__(
             **(block.model_dump() | {"duplicate_of_rows": 0})
         )
+
+
+def test_publication_digest_keeps_source_changes_and_canonical_bytes() -> None:
+    member = PublicationDay(
+        report_type="business_report",
+        report_date=date(2026, 12, 10),
+        report_status="published",
+        dataset_id="SIM-中文-😀",
+        published_version_id="7",
+        snapshot_member_id=None,
+        pointer_revision=1,
+    )
+
+    def build() -> PublicationRefs:
+        return PublicationRefs.build(mode="current", snapshot_id=None, members=[member])
+
+    before = build().members_digest
+    assert build().members_digest == before
+    for field, value in [
+        ("published_version_id", "8"),
+        ("pointer_revision", 2),
+        ("dataset_id", 'SIM\\line\nquote"'),
+        ("snapshot_member_id", "9"),
+    ]:
+        setattr(member, field, value)
+        result = build()
+        expected = (
+            "sha256:"
+            + hashlib.sha256(
+                canonical_json_bytes([member.digest_payload()])
+            ).hexdigest()
+        )
+        assert result.members_digest == expected
+        assert result.members_digest != before
+        before = result.members_digest

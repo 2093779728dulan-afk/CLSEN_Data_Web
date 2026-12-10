@@ -31,7 +31,7 @@ export function FbaReceiptDetail({warehouse,owner,shipmentId,orderId,label,refer
  const [revision,setRevision]=useState(0);const [closed,setClosed]=useState<string[]>([]);
  const query=params.get("receipt_q")||"";const [draft,setDraft]=useSearchDraft(query);const [composing,setComposing]=useState(false);
  const selected=params.get("receipt_sku")||"",reference=params.get("receipt_reference")||"";
- const referenceId=references.find(item=>item.id===reference)?.id;
+ const referenceId=shipmentId&&reference?reference:undefined;
  function change(values:Record<string,string>){setParams(previous=>{const next=new URLSearchParams(previous);for(const [key,value]of Object.entries(values)){if(value)next.set(key,value);else next.delete(key);}return next;},{replace:true});}
  useEffect(()=>{if(composing||draft.trim()===query)return;const timer=window.setTimeout(()=>setParams(previous=>{const next=new URLSearchParams(previous);if(draft.trim())next.set("receipt_q",draft.trim());else next.delete("receipt_q");next.delete("receipt_page");next.delete("receipt_sku");return next;},{replace:true}),300);return()=>window.clearTimeout(timer);},[draft,query,composing,setParams]);
  const base=new URLSearchParams({projection:"receipt-detail",warehouse_id:warehouse,owner_id:owner,...(shipmentId?{shipment_id:shipmentId}:{}),...(orderId?{order_id:orderId}:{}),...(referenceId?{reference_id:referenceId}:{})});

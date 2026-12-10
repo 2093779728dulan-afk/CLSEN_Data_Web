@@ -20,7 +20,7 @@
 .importActions { justify-content:flex-end; margin-top:12px; }
 .toolbar,.footer { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .footer { position:sticky; bottom:0; z-index:2; background:var(--color-surface); padding:10px 0; border-top:1px solid var(--color-border); justify-content:flex-end; }
-.grid { max-height:460px; overflow:auto; min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-control); }
+.grid { overflow-x:auto; min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-control); }
 .grid table { border-collapse:separate; border-spacing:0; width:100%; min-width:520px; table-layout:fixed; font-size:13px; font-variant-numeric:tabular-nums; }
 .grid th,.grid td { padding:4px 8px; border-bottom:1px solid var(--color-border); vertical-align:middle; text-align:right; overflow-wrap:anywhere; }
 .grid thead th { position:sticky; top:0; z-index:1; background:var(--color-surface-muted); white-space:nowrap; font-weight:500; color:var(--color-text-muted); }

@@ -44,7 +44,7 @@ function FbaArrival({ item, refresh, saved, onGuardChange }: { item: ArrivalBatc
   const [revision, setRevision] = useState(0);
   const [guard, setGuard] = useState<OverviewGuard>({ dirty: false, busy: false, unknown: false });
   const receiveGuard = useCallback((value: OverviewGuard) => setGuard(value), []);
-  const data = useLoad<FbaState>(`/api/production/fba/state?warehouse_id=${item.destination_id}`, `${refresh}:${revision}`, true, true);
+  const data = useLoad<FbaState>(`/api/production/fba/state?warehouse_id=${item.destination_id}&stock_projection=balances`, `${refresh}:${revision}`, true, true);
   const catalog = useLoad<{ items: Sku[] }>("/api/production/skus?contract_version=2", `${refresh}:${revision}`, true, true);
   const leave = useProductionLeave(guard.dirty, guard.busy, guard.unknown, overviewSearchParams);
   useEffect(() => { onGuardChange({ ...guard, blocked: leave.blocked }); }, [guard, leave.blocked, onGuardChange]);

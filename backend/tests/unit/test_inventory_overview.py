@@ -942,3 +942,52 @@ def test_production_plan_is_separate_from_demand_and_does_not_allocate_stock() -
     assert records[0]["production.ordered"] == "100"
     assert records[0]["production.planned"] == "70"
     assert facts["orders"][0]["lines"][0]["expected_units"] == "100"
+
+
+def test_compact_quantity_pool_keeps_scalar_types_and_nested_evidence() -> None:
+    values = {
+        "bool": quantity("1", marker=True),
+        "integer": quantity("1", marker=1),
+        "nested": quantity("1", evidence={"label": "SIM", "units": "1"}),
+    }
+    result = sheet_summary(
+        {"rows": [{"values": values}], "totals": values}, compact=True
+    )
+    assert len(result["quantity_pool"]) == 3
+    for name, index in result["rows"][0]["values"].items():
+        assert result["quantity_pool"][index] == values[name]
+        if name != "nested":
+            assert type(result["quantity_pool"][index]["marker"]) is type(
+                values[name]["marker"]
+            )
+
+
+def test_summary_http_response_preserves_json_quantity_contract(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from types import SimpleNamespace
+
+    from app.api.production import overview_sheet
+    from app.production import inventory_overview
+    from starlette.responses import JSONResponse
+
+    values = {
+        "zero": quantity("0"),
+        "unknown": quantity(),
+        "large": quantity("9007199254740993"),
+        "partial": quantity("2", "partial", reason="SIM 中文"),
+    }
+    sheet = {
+        "version": "SIM-current-source",
+        "rows": [{"sku_id": "1", "values": values}],
+        "totals": values,
+    }
+    monkeypatch.setattr(inventory_overview, "read_sheet", lambda *args, **kw: sheet)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(settings=None)),
+        query_params={"summary": "1", "compact": "1"},
+    )
+    result = overview_sheet(cast(Any, request), cast(Any, None), cast(Any, None))
+    assert isinstance(result, JSONResponse)
+    assert json.loads(bytes(result.body)) == sheet_summary(sheet, compact=True)

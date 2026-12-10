@@ -48,7 +48,10 @@ final class DestinationReceiptStore {
         var receipts=db.queryForList("SELECT id,status,revision,warehouse_id,owner_id,business_date,reason,replaces_receipt_id FROM destination_receipt WHERE site_id=? AND shipment_id=? ORDER BY id DESC",c.site(),shipment);
 
         var settlements=db.queryForList("SELECT x.* FROM destination_receipt_settlement x JOIN destination_shipment_binding b ON b.site_id=x.site_id AND b.id=x.binding_id WHERE b.site_id=? AND b.shipment_id=? ORDER BY x.id DESC",c.site(),shipment);
-        return Map.of("shipment",normalized(headers.getFirst()),"bindings",bindings.stream().map(DestinationReceiptStore::normalized).toList(),"receipts",receipts.stream().map(DestinationReceiptStore::normalized).toList(),"settlements",settlements.stream().map(DestinationReceiptStore::normalized).toList());
+        var result=new LinkedHashMap<String,Object>();
+        result.put("shipment",normalized(headers.getFirst()));result.put("bindings",bindings.stream().map(DestinationReceiptStore::normalized).toList());result.put("receipts",receipts.stream().map(DestinationReceiptStore::normalized).toList());result.put("settlements",settlements.stream().map(DestinationReceiptStore::normalized).toList());
+        if(db.queryForObject("SELECT COUNT(*) FROM fba_scope WHERE site_id=? AND warehouse_id=?",Long.class,c.site(),headers.getFirst().get("destination_id"))>0)result.put("reference_dispatch",new FbaDispatchPlanStore(db).receiptQuantities(c,shipment));
+        return result;
     }
 
     Object saveDraft(ProductionContext c,Long receiptId,JsonNode input,String token){

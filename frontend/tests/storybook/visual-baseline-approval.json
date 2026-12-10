@@ -913,6 +913,22 @@
       "font": "Noto Sans SC Variable 5.3.0",
       "playwright": "1.62.1",
       "story_filter": "pages-operations-experience|design-system-search-select"
+    },
+    {
+      "approved_by": "Codex（用户授权修复，代理视觉审阅；待用户体验）",
+      "reason": "本次FBA货件分配新增示例，代理已核对辅助填写、人工修改及窄屏单纵向滚动；只新增本轮两种状态的基线",
+      "generated_at": "2026-12-10T08:02:49.838Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--fba-shipment-outbound-(plan|long)"
+    },
+    {
+      "approved_by": "Codex（用户授权修复，代理视觉审阅；待用户体验）",
+      "reason": "新增逐FBA货件收货辅助填写示例，核对20件预填和人工改25件软提示，保留旧样板",
+      "generated_at": "2026-12-10T08:54:19.039Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--fba-receipt-per-reference"
     }
   ]
 }

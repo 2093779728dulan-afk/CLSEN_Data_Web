@@ -303,6 +303,7 @@ public class InventoryService {
         if(resource.equals("display-settings"))return new InventoryDisplaySettings(db,json,this).read(c);
         if(resource.equals("transport-summary"))return new WarehouseTransitStore(db,json,this).summary(c,java.time.Instant.now());
         if(resource.equals("transit-batches"))return new WarehouseTransitStore(db,json,this).batches(c,q,java.time.Instant.now());
+        if(resource.equals("warehouse-transit")&&"dispatch-plan".equals(q.get("projection")))return new FbaDispatchPlanStore(db).read(c,q);
         if(resource.equals("warehouse-transit")&&"receipt-detail".equals(q.get("projection")))return new FbaReceiptDetailStore(db).read(c,q);
         if(resource.equals("warehouse-transit")&&"followup".equals(q.get("projection")))return new FbaInboundFollowupStore(db).read(c,q);
         if(resource.equals("warehouse-transit"))return new WarehouseTransitStore(db,json,this).read(c,q,java.time.Instant.now());

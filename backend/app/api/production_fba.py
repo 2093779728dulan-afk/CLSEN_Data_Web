@@ -62,6 +62,7 @@ Command = Literal[
     "extend-identities",
     "tracking",
     "references",
+    "dispatch-plan",
     "unified-save",
     "unified-confirm",
     "batch-save",
@@ -373,10 +374,23 @@ def state(
     context: CatalogReadContext,
     warehouse_id: int,
     engine: CatalogEngine,
+    stock_projection: Literal["full", "balances"] = "full",
+    projection: Literal["full", "overview", "movements"] = "full",
+    scope_id: Annotated[int | None, Query(gt=0)] = None,
+    sku_id: Annotated[int | None, Query(gt=0)] = None,
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
 ) -> Any:
     result = cast(
         dict[str, Any],
-        read(request, context, "fba-state", [("warehouse_id", str(warehouse_id))]),
+        read(
+            request,
+            context,
+            "fba-state",
+            [
+                ("warehouse_id", str(warehouse_id)),
+                ("stock_projection", stock_projection),
+            ],
+        ),
     )
     if result.get("initialized"):
         result["reconciliation"] = {
@@ -391,7 +405,7 @@ def state(
         result["daily"] = {}
         with engine.connect() as connection:
             for scope in result["scopes"]:
-                projection = report_projection(
+                daily_projection = report_projection(
                     load_reports(connection, context.site_id, scope),
                     scope,
                     result["identities"],
@@ -402,19 +416,23 @@ def state(
                 )
                 from app.production.fba_daily import prepare_stock_sync
 
-                projection = prepare_stock_sync(projection, result, scope)
+                daily_projection = prepare_stock_sync(daily_projection, result, scope)
                 blocked = {
                     item["sku_id"]
-                    for item in projection["issues"]
+                    for item in daily_projection["issues"]
                     if item["code"] == "sales_stock_shortage"
                 }
-                projection["issues"].extend(
+                daily_projection["issues"].extend(
                     issue
-                    for issue in projection.pop("sync_issues")
+                    for issue in daily_projection.pop("sync_issues")
                     if issue.get("sku_id") not in blocked
                 )
-                result["daily"][str(scope["id"])] = projection
-    return result
+                result["daily"][str(scope["id"])] = daily_projection
+    from app.production.fba_state_projection import project_state
+
+    return project_state(
+        result, projection, scope_id=scope_id, sku_id=sku_id, page=page
+    )
 
 
 def sync_daily(

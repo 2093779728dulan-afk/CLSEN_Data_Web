@@ -1,8 +1,7 @@
 .center {
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr);
-  min-height: 100vh;
-  overflow: hidden;
+  min-height: 0;
   color: var(--color-text, #10213c);
   background: var(--color-surface, #fff);
 }
@@ -59,7 +58,7 @@
 .sidebar nav small { margin-top: 5px; color: #63758f; font-size: 12px; font-weight: 400; line-height: 1.4; }
 .allStock { display: flex; min-height: 38px; margin: 12px 22px 18px; padding: 8px 12px; justify-content: center; align-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-primary); font-size: 13px; font-weight: 600; text-decoration: none; }
 
-.main { min-width: 0; max-height: 100vh; padding: 26px 32px 34px; overflow: auto; background: #fff; container: warehouse-detail / inline-size; }
+.main { min-width: 0; padding: 26px 32px 34px; background: #fff; container: warehouse-detail / inline-size; }
 .heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; }
 .heading h1 { display: flex; margin: 0; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 28px; line-height: 1.3; letter-spacing: -.02em; }
 .heading p { margin: 6px 0 0; color: #63758f; font-size: 15px; }
@@ -269,7 +268,7 @@
   .sidebar nav section { display: flex; flex: 0 0 auto; }
   .sidebar nav section h2 { width: 105px; }
   .sidebar nav a { min-width: 210px; }
-  .main { max-height: none; padding: 18px 16px 26px; overflow-x: auto; }
+  .main { padding: 18px 16px 26px; }
   .heading, .inventoryToolbar, .recordList > header { align-items: stretch; flex-direction: column; }
   .heading { display: flex; }
   .tabs { flex-wrap: nowrap; gap: 12px; overflow-x: auto; overscroll-behavior-inline: contain; }

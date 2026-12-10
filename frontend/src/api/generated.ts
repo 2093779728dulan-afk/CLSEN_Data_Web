@@ -2,7 +2,7 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: 899b05d9bf2b2d306454be1b7800c5d4aa6366791d501d7f7c38a69896b065b3
+// OpenAPI SHA-256: 153e879669364af04dec93fc1babbe2aee6fa7370c5a7016b8ac44357ec05bc8
 
 export interface components {
   schemas: {
@@ -2643,7 +2643,7 @@ export interface operations {
   };
   "command_api_production_fba_commands__command__post": {
     security: "SessionCookie";
-    path: { "command": "scopes" | "extend-identities" | "tracking" | "references" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
+    path: { "command": "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
     query: Record<string, never>;
     headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
@@ -2732,7 +2732,7 @@ export interface operations {
   "state_api_production_fba_state_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; };
+    query: { "warehouse_id": number; "stock_projection"?: "full" | "balances"; "projection"?: "full" | "overview" | "movements"; "scope_id"?: number | null; "sku_id"?: number | null; "page"?: number; };
     headers: Record<string, never>;
     requestBody: never;
     responses: {

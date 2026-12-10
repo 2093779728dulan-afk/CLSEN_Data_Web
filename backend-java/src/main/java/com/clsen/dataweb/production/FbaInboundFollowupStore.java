@@ -12,11 +12,12 @@ final class FbaInboundFollowupStore {
         if(db.queryForObject("SELECT COUNT(*) FROM production_warehouse WHERE site_id=? AND id=? AND type='FBA'",Long.class,c.site(),warehouse)!=1)throw new ProductionError(404,"warehouse_not_found","请选择FBA仓库。");
         int page=page(q.getOrDefault("page","1")),size=20;
         String group=q.getOrDefault("group","shipment");
-        if(!Set.of("shipment","order").contains(group))throw new ProductionError(422,"invalid_group","查看方式无效。");
+        if(!Set.of("shipment","order","reference").contains(group))throw new ProductionError(422,"invalid_group","查看方式无效。");
+        if(group.equals("reference"))return new FbaDispatchPlanStore(db).followup(c,q);
         boolean orders=group.equals("order");
         String filter=q.getOrDefault("state","active"),search=q.getOrDefault("q","").trim();
         String node=q.getOrDefault("node","");
-        if(!Set.of("","EXCEPTION","UNREGISTERED","IN_TRANSIT","ARRIVED","SIGNED").contains(node))throw new ProductionError(422,"invalid_node","物流筛选无效。");
+        if(!Set.of("","EXCEPTION","UNREGISTERED","REGISTERED","IN_TRANSIT","ARRIVED","SIGNED").contains(node))throw new ProductionError(422,"invalid_node","物流筛选无效。");
         if(!Set.of("active","pending","partial","complete","all").contains(filter))throw new ProductionError(422,"invalid_state","筛选无效。");
         String base="""
             WITH b AS (
@@ -33,7 +34,7 @@ final class FbaInboundFollowupStore {
              WHERE r.site_id=? AND f.warehouse_id=? AND f.owner_id=? GROUP BY r.shipment_id
             ), shipments AS (
              SELECT s.*,w.name source_name,t.estimated_arrival,
-              COALESCE((SELECT e.event_kind FROM shipment_transport_event e WHERE e.site_id=t.site_id AND e.transport_id=t.id ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1),'UNREGISTERED') transport_status
+              COALESCE((SELECT e.event_kind FROM shipment_transport_event e WHERE e.site_id=t.site_id AND e.transport_id=t.id ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1),CASE WHEN t.id IS NULL THEN 'UNREGISTERED' ELSE 'REGISTERED' END) transport_status
              FROM production_shipment s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id
              LEFT JOIN shipment_transport t ON t.site_id=s.site_id AND t.shipment_id=s.id
              WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED'

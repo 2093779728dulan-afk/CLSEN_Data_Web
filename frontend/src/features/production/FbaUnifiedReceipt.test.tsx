@@ -393,3 +393,27 @@ it("keeps receipt records accessible to a read-only account",async()=>{
  expect(screen.queryByRole("menuitem",{name:"添加收货明细"})).not.toBeInTheDocument();
  expect(api.write).not.toHaveBeenCalled();
 });
+
+it("prefills only this reference's remaining units and still permits manual quantity changes",async()=>{
+ const dispatch={references:[{id:"31",revision:"1"}],quantities:[{reference_id:"31",sku_id:"11",shipped_units:"60",received_units:"20",settled_units:"0",pending_units:"40"}],bindings:[{reference_id:"31",binding_id:"8",units:"60",received_units:"20"}]};
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("destination-state")?{bindings:[{...binding,received_units:"30"}],reference_dispatch:dispatch}:shipment));
+ renderEditor();await userEvent.click(await screen.findByRole("button",{name:"填入待入库数"}));
+ const input=screen.getByRole("textbox",{name:"1112-Black-L第1行本次收货"});expect(input).toHaveValue("40");
+ await userEvent.clear(input);await userEvent.type(input,"45");expect(input).toHaveValue("45");expect(screen.getByText("超本票 5 件")).toBeVisible();expect(screen.getByRole("button",{name:"核对收货 45 件"})).toBeEnabled();
+ expect(screen.getByText("已发 60 · 已接收 20 · 待收 40")).toBeVisible();expect(api.write).not.toHaveBeenCalled();
+});
+it("keeps reference quantities unknown until its outbound allocation is confirmed",async()=>{
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("destination-state")?{bindings:[binding],reference_dispatch:{references:[{id:"31",revision:"0"}],quantities:[],bindings:[]}}:shipment));
+ renderEditor();const input=await screen.findByRole("textbox",{name:"1112-Black-L第1行本次收货"});
+ expect(screen.getByRole("button",{name:"填入待入库数"})).toBeDisabled();
+ await userEvent.type(input,"8");expect(input).toHaveValue("8");expect(api.write).not.toHaveBeenCalled();
+});
+
+it("uses only the confirmed reference's source binding when prefilling a shared SKU",async()=>{
+ const sources=[{...binding,received_units:"20"},{...binding,id:"9",source_line_id:"2",allocation_id:"22"}];
+ const dispatch={references:[{id:"31",revision:"1"}],quantities:[{reference_id:"31",sku_id:"11",shipped_units:"60",received_units:"20",settled_units:"0",pending_units:"40"}],bindings:[{reference_id:"31",binding_id:"8",units:"60",received_units:"20"}]};
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("destination-state")?{bindings:sources,reference_dispatch:dispatch}:shipment));
+ renderEditor();await userEvent.click(await screen.findByRole("button",{name:"填入待入库数"}));await userEvent.click(screen.getByRole("button",{name:"保存草稿"}));
+ await waitFor(()=>expect(api.write).toHaveBeenCalledTimes(1));
+ expect(api.write.mock.calls[0]![1]).toMatchObject({body:{draft_payload:{lines:[{sku_id:"11",quantity:"40",allocations:[{binding_id:"8",units:"40"}]}]}}});
+});

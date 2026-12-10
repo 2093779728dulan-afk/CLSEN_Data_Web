@@ -14,7 +14,7 @@ from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import APIRouter, Body, Header, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from openpyxl.utils.exceptions import (  # type: ignore[import-untyped]
     InvalidFileException,
 )
@@ -940,11 +940,13 @@ def overview_sheet(
         dict(request.query_params),
         include_details=request.query_params.get("summary") != "1",
     )
-    return (
-        sheet_summary(sheet, compact=request.query_params.get("compact") == "1")
-        if request.query_params.get("summary") == "1"
-        else sheet
-    )
+    if request.query_params.get("summary") == "1":
+        # The summary contract already contains JSON scalars, lists and mappings.
+        # Avoid FastAPI recursively copying every SKU/metric before encoding it.
+        return JSONResponse(
+            sheet_summary(sheet, compact=request.query_params.get("compact") == "1")
+        )
+    return sheet
 
 
 @router.get("/inventory/overview-sheet/details")

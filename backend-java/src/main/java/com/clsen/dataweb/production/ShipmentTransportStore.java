@@ -70,6 +70,7 @@ final class ShipmentTransportStore {
         long fba=db.queryForObject("SELECT COALESCE(SUM(a.units),0) FROM fba_event_allocation a JOIN destination_shipment_binding b ON b.site_id=a.site_id AND b.id=a.binding_id WHERE b.site_id=? AND b.shipment_id=?",Long.class,c.site(),shipmentId);
         result.put("destination_received_units",Long.toString(Math.addExact(n(result.get("destination_received_units")),fba)));
         for(String field:List.of("warehouse_id","owner_id","destination_id"))result.put(field,header.get(field));
+        result.put("destination_type",header.get("destination_id")==null?null:db.queryForObject("SELECT type FROM production_warehouse WHERE site_id=? AND id=?",String.class,c.site(),header.get("destination_id")));
         var found=rows("SELECT id FROM shipment_transport WHERE site_id=? AND shipment_id=?",c.site(),shipmentId);
         result.put("registered",!found.isEmpty());result.put("record",null);result.put("events",List.of());result.put("history",List.of());result.put("latest_event",null);result.put("status","UNREGISTERED");
         if(found.isEmpty())return result;

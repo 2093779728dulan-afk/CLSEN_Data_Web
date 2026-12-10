@@ -18,12 +18,23 @@ let receiptDraft:unknown;
 const simulatedUnknownKeys=new Set<string>();
 let draftLines: {sku_id:string;units:string;quality:string}[] = [];
 
+export const demoDispatchPlan={shipment_id:"201",shipment_revision:"1",scope_id:"7",references:[{id:"301",reference_number:"DEMO-FBA-001",revision:"1"},{id:"302",reference_number:"DEMO-FBA-002",revision:"0"}],bindings:[{id:"401",sku_id:"1001",sku_label:"1101 Black / S",carton_id:"DEMO-CARTON-1",order_number:"DEMO-ORDER-101",units:"80",assigned_units:"50"},{id:"402",sku_id:"1002",sku_label:"1101 Navy / M",carton_id:"DEMO-CARTON-2",order_number:"DEMO-ORDER-102",units:"20",assigned_units:"10"}],lines:[{reference_id:"301",binding_id:"401",units:"50"},{reference_id:"301",binding_id:"402",units:"10"}],transport:{carrier:"示例承运商",tracking_number:"DEMO-FBA-EXISTING"}};
+let dispatchPlanDemo=structuredClone(demoDispatchPlan);
+export function resetDispatchPlanDemo(long=false){dispatchPlanDemo=structuredClone(demoDispatchPlan);if(long)dispatchPlanDemo.bindings=Array.from({length:24},(_,index)=>({...demoDispatchPlan.bindings[index%2]!,id:String(401+index),sku_label:`示例款${index+1} Black / S`,carton_id:`DEMO-CARTON-${index+1}`}));}
 export async function fictionalOperationsFetch(input: RequestInfo | URL, init?: RequestInit, receiptCase=""): Promise<Response> {
  await Promise.resolve();
  const url=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url,window.location.href);
  const path=url.pathname; const method=init?.method || (input instanceof Request?input.method:"GET");
  const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
  const page=(items:unknown[])=>({items,total:items.length,page:1,page_size:50});
+ if(path==="/api/production/inventory/warehouse-transit"&&url.searchParams.get("projection")==="dispatch-plan")return json(dispatchPlanDemo);
+ if(path==="/api/production/fba/commands/references"&&method==="POST"){
+  const body=JSON.parse(typeof init?.body==="string"?init.body:"{}") as {reference_id:string};dispatchPlanDemo.references.push({id:String(301+dispatchPlanDemo.references.length),reference_number:body.reference_id,revision:"0"});return json(dispatchPlanDemo);
+ }
+ if(path==="/api/production/fba/commands/dispatch-plan"&&method==="POST"){
+  const body=JSON.parse(typeof init?.body==="string"?init.body:"{}") as {reference_link_id:string;lines:{binding_id:string;units:string}[]};dispatchPlanDemo.lines=[...dispatchPlanDemo.lines.filter(line=>line.reference_id!==body.reference_link_id),...body.lines.map(line=>({...line,reference_id:body.reference_link_id}))];const ref=dispatchPlanDemo.references.find(ref=>ref.id===body.reference_link_id);if(ref)ref.revision=String(Number(ref.revision)+1);for(const binding of dispatchPlanDemo.bindings)binding.assigned_units=dispatchPlanDemo.lines.filter(line=>line.binding_id===binding.id).reduce((sum,line)=>sum+BigInt(line.units),0n).toString();return json(dispatchPlanDemo);
+ }
+
  if(path==="/api/production/workbench")return json({version:1});
  if(path==="/api/production/skus")return json({items:demoSkus});
  if(path==="/api/production/factories")return json(page([{id:"11",name:"示例制衣厂",order_count:"2"}]));
@@ -33,7 +44,7 @@ export async function fictionalOperationsFetch(input: RequestInfo | URL, init?: 
  if(path==="/api/production/orders")return json(page([demoOrder]));
  if(path==="/api/production/production-status-presets")return json({revision:"1",items:[{id:"1",label:"待生产",active:true},{id:"2",label:"车缝",active:true},{id:"3",label:"待入库",active:true}]});
  if(path==="/api/production/shipments/201")return json({id:"201",revision:"1",status:"CONFIRMED",business_number:"示例出货-201",destination_id:"2",owner_id:"1"});
- if(path==="/api/production/inventory/destination-state")return json({bindings:[demoReceiptBinding]});
+ if(path==="/api/production/inventory/destination-state")return json({bindings:[demoReceiptBinding],...(receiptCase==="fba-import-reference"?{reference_dispatch:{references:[{id:"301",revision:"1"}],quantities:[{reference_id:"301",sku_id:"1001",shipped_units:"50",received_units:"30",settled_units:"0",pending_units:"20"}],bindings:[{reference_id:"301",binding_id:"801",units:"50",received_units:"30"}]}}:{})});
  if(path==="/api/production/fba/catalog-products")return json({identities:[],issues:[],store:"DEMO",catalog_version:"STORYBOOK_ONLY"});
  if(path==="/api/production/fba/state")return json(demoReceiptState);
  if(path==="/api/production/fba/uploads"){

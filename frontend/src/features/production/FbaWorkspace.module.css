@@ -98,7 +98,7 @@
 .qualityModes { display:flex; gap:4px; }
 .qualityModes button[aria-pressed="true"] { color:var(--color-primary); background:var(--color-info-bg); }
 .qualityHelp { margin:0; font-size:14px; line-height:1.5; }
-.qualityTableScroll { max-height:min(48dvh,420px); overflow:auto; }
+.qualityTableScroll { min-width:0; overflow-x:auto; }
 .qualityTable { table-layout:fixed; font-variant-numeric:tabular-nums; }
 .qualityTable th,.qualityTable td { padding:6px 8px; vertical-align:middle; }
 .qualityTable th:first-child { width:34%; white-space:normal; overflow-wrap:anywhere; }
@@ -298,7 +298,6 @@
 
 .historicalReview { display:grid; gap:16px; padding:0 16px 16px; font-size:16px; }
 .historicalDialog p { margin:0; font-size:16px; }
-.historicalReview .scroll { max-height:min(30vh,320px); }
 .historicalReview th,.historicalReview td,.historicalReview input,.historicalReview label,.historicalReview button { font-size:16px; }
 .historicalReview input[type="checkbox"] { width:18px; height:18px; }
 .historicalConfirm { display:flex; gap:12px; align-items:flex-start; }

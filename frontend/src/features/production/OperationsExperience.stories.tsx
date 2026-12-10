@@ -10,19 +10,21 @@ import { FactoryOrderOverview } from "./FactoryOrderOverview";
 import { OrderProgressDialog } from "./OrderProgressDialog";
 import { ReceiptPanel } from "./WorkbenchOperations";
 import { WarehouseCenter } from "./WarehouseCenter";
-import { demoOrder, demoSkus, demoStock, demoReceiptScope, demoReceiptState, fictionalOperationsFetch } from "./OperationsExperience.fixtures";
+import { resetDispatchPlanDemo, demoOrder, demoSkus, demoStock, demoReceiptScope, demoReceiptState, fictionalOperationsFetch } from "./OperationsExperience.fixtures";
 import { StockDetailWindow } from "./StockDetailWindow";
 import { FbaReceiptDetail } from "./FbaReceiptDetail";
+import { FbaShipmentPlan } from "./FbaShipmentPlan";
 import { FbaUnifiedReceipt } from "./FbaUnifiedReceipt";
 import receiptStyles from "./BatchReceiptPage.module.css";
 import flowStyles from "./ProductionProgressFlow.module.css";
 import styles from "./OperationsExperience.module.css";
 
-type Scenario="new-order-dialog"|"new-order"|"correct-order"|"demand-change"|"order-cards"|"production-progress"|"receipt"|"warehouse"|"fba"|"fba-import"|"fba-detail"|"fba-detail-complete"|"fba-detail-edge"|"fba-detail-empty"|"fba-detail-dialog"|"fba-detail-overreceived"|"fba-import-business"|"fba-import-quantity"|"fba-import-dates"|"fba-import-unknown";
+type Scenario="fba-import-reference"|"fba-plan"|"fba-plan-long"|"new-order-dialog"|"new-order"|"correct-order"|"demand-change"|"order-cards"|"production-progress"|"receipt"|"warehouse"|"fba"|"fba-import"|"fba-detail"|"fba-detail-complete"|"fba-detail-edge"|"fba-detail-empty"|"fba-detail-dialog"|"fba-detail-overreceived"|"fba-import-business"|"fba-import-quantity"|"fba-import-dates"|"fba-import-unknown";
 let mounts=0;let realFetch:typeof fetch;
 function FictionalBoundary({children,scenario}:{children:ReactNode;scenario:Scenario}){
  const [ready,setReady]=useState(false);
  useLayoutEffect(()=>{
+  if(scenario.startsWith("fba-plan"))resetDispatchPlanDemo(scenario==="fba-plan-long");
   if(mounts++===0){realFetch=globalThis.fetch;globalThis.fetch=(input,init)=>{const url=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url,window.location.href);return url.pathname.startsWith("/api/")?fictionalOperationsFetch(input,init,scenario):realFetch(input,init);};setSessionCsrfToken("storybook-fictional-only");}
   setReady(true);return()=>{if(--mounts===0){globalThis.fetch=realFetch;setSessionCsrfToken(undefined);}};
  },[scenario]);
@@ -40,6 +42,7 @@ function OperationsPage({scenario}:{scenario:Scenario}){
   {scenario==="receipt"&&<Dialog open onOpenChange={open=>{if(!open)setClosed(true);}} title="成品入库" presentation="drawer" size="large" contentClassName={`${flowStyles.traceDrawer} ${flowStyles.receiptDrawer}`}><div className={flowStyles.details}><div className={receiptStyles.editor}><ReceiptPanel guided receiptBatch selectBatchOrders order={{...demoOrder,revision:"101:1",lines:demoOrder.lines?.map(line=>({...line,order_id:"101",order_label:demoOrder.business_number,receipt_product_name:line.sku_label,receipt_order_reference:demoOrder.business_number}))}} stock={demoStock} canWrite saved={done} onGuidedClose={()=>setClosed(true)}/></div></div></Dialog>}
   {(scenario==="warehouse"||scenario==="fba")&&<WarehouseCenter canWrite refresh={0} reload={()=>undefined} edit={done} createRef={createRef}/>}
   {scenario.startsWith("fba-detail")&&(scenario==="fba-detail-dialog"?<StockDetailWindow open title="验收详情" closeLabel="关闭验收详情" dismissDisabled={false} returnFocus={null} viewKey="fba-receipt-demo" onClose={()=>setClosed(true)}><FbaReceiptDetail warehouse="2" owner="1" shipmentId="201" label="DEMO-FBA-001" refresh={0} references={[{id:"301",reference_number:"DEMO-FBA-001"},{id:"302",reference_number:"DEMO-FBA-002"}]}/></StockDetailWindow>:<FbaReceiptDetail warehouse="2" owner="1" shipmentId="201" label="DEMO-FBA-001" refresh={0} references={[{id:"301",reference_number:"DEMO-FBA-001"},{id:"302",reference_number:"DEMO-FBA-002"}]}/>)}
+  {scenario.startsWith("fba-plan")&&<FbaShipmentPlan shipmentId="201" canWrite onGuardChange={()=>undefined}/>}
   {scenario.startsWith("fba-import")&&<FbaUnifiedReceipt data={demoReceiptState} scope={demoReceiptScope} catalog={demoSkus} shipmentId="201" referenceId="301" refresh={0} canWrite saved={done} onReport={()=>undefined} onGuardChange={()=>undefined}/>}
  </main>;
 }
@@ -127,3 +130,8 @@ export const FbaImportSelectedRows:Story={args:{scenario:"fba-import-dates"},pla
 export const FbaReceiptNativeDialogSelect:Story={args:{scenario:"fba-detail-dialog"},play:async({canvasElement})=>{const body=within(canvasElement.ownerDocument.body);await userEvent.click(await body.findByRole("combobox",{name:"FBA货件"}));await userEvent.click(await body.findByRole("option",{name:"DEMO-FBA-002"}));await expect(await body.findByText("各货件发运数量尚未分配，已收按明确接收记录显示。")).toBeVisible();}};
 
 export const FbaReceiptPendingAndOverreceived:Story={args:{scenario:"fba-detail-overreceived"},play:async({canvasElement})=>{const canvas=within(canvasElement);const table=await canvas.findByRole("table",{name:"款色尺码验收进度"});await expect(within(table).getAllByText(/超收 2/)[0]!).toBeVisible();}};
+
+export const FbaShipmentOutboundPlan:Story={args:{scenario:"fba-plan"}};
+export const FbaShipmentOutboundLong:Story={args:{scenario:"fba-plan-long"}};
+
+export const FbaReceiptPerReference:Story={args:{scenario:"fba-import-reference"},play:async({canvasElement})=>{const body=within(canvasElement.ownerDocument.body);await userEvent.click(await body.findByRole("button",{name:"填入待入库数"}));const input=body.getByRole("textbox",{name:"DEMO-0第1行本次收货"});await expect(input).toHaveValue("20");await userEvent.clear(input);await userEvent.type(input,"25");await expect(body.getByText("超本票 5 件")).toBeVisible();await expect(body.getByRole("button",{name:"核对收货 25 件"})).toBeEnabled();}};

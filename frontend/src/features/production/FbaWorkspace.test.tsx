@@ -21,6 +21,21 @@ const record={id:"2",name:"SIM FBA",type:"FBA",status:"ACTIVE",revision:"1",sell
 const state: FbaState={enabled:true,initialized:true,scopes:[{id:"7",warehouse_id:"2",owner_id:"1",seller_account:"SIM",marketplace:"US",report_source_scope_id:"3",store_evidence:"SIM",cutoff_on:"2026-09-30",opening_basis:"Explicit simulated zero",revision:"2",catalog_version:"1:1",simulated:true}],identities:[{scope_id:"7",sku_id:"11",style_id:"4",seller_sku:"SIM-S",asin:"AS",fnsku:"FN",tracked:true,sellable:"15",unsellable:"1",pending_units:"0",unassessed_units:"0",catalog_version:"1:1",evidence:"SIM"},{scope_id:"7",sku_id:"12",style_id:"4",seller_sku:"SIM-M",asin:"AS2",fnsku:"FN2",tracked:false,sellable:"5",unsellable:"0",pending_units:"0",unassessed_units:"0",catalog_version:"1:1",evidence:"SIM"}],references:[],batches:[],events:[{id:"1",scope_id:"7",sku_id:"11",event_key:"receipt",units:"18",occurred_local:"2026-10-25T10:00:00-07:00",fulfillment_center:"TEST",correction_of:null,evidence:"SIM"},{id:"2",scope_id:"7",sku_id:"12",event_key:"receipt-other",units:"5",occurred_local:"2026-10-25T10:00:00-07:00",fulfillment_center:"TEST",correction_of:null,evidence:"SIM"}],actions:[{id:"4",scope_id:"7",kind:"FULFILLMENT",event_key:"physical",occurred_at:"2026-10-27T17:00:00Z",status:"POSTED",revision:"1",related_action_id:null,payload:{reason:"SIMULATED actual fulfillment",lines:[{sku_id:"11",units:"3"}]}},{id:"5",scope_id:"7",kind:"RETURN",event_key:"physical-return",occurred_at:"2026-10-28T17:00:00Z",status:"POSTED",revision:"1",related_action_id:"4",payload:{reason:"SIMULATED damaged physical return",lines:[{sku_id:"11",units:"1",quality:"DEFECTIVE"}]}}],history:[],stock:{items:[{sku_id:"11",owner_id:"1",on_hand_units:"16",free_available_units:"15",reserved_units:"0",held_units:"0",state:"ready"},{sku_id:"12",owner_id:"1",on_hand_units:"5",free_available_units:"5",reserved_units:"0",held_units:"0",state:"ready"}]},platform_observation_state:"UNKNOWN"};
 state.inventory_view={"7":{on_hand:"21",available:"20",latest_movement_at:"2026-10-28T17:00:00Z",stock_effect:false,groups:[{style_id:"4",on_hand:"21",items:[{sku_id:"11",style_id:"4",seller_sku:"SIM-S",on_hand:"16",available:"15",received:"18",fulfilled:"3",returned:"1"},{sku_id:"12",style_id:"4",seller_sku:"SIM-M",on_hand:"5",available:"5",received:"5",fulfilled:"0",returned:"0"}]}],issues:[],movements:[{id:"return:5",sku_id:"11",kind:"RETURN",units:"1",occurred_at:"2026-10-28T17:00:00Z",reference:"physical-return",reason:"Damaged return",quality:"DEFECTIVE",batch_id:null,report_version_ids:[]},{id:"action:4",sku_id:"11",kind:"FULFILLMENT",units:"-3",occurred_at:"2026-10-27T17:00:00Z",reference:"physical",reason:"Physical fulfillment",quality:null,batch_id:null,report_version_ids:[]}]}};
 async function openView(name:string){await userEvent.click(await screen.findByRole("button",{name:"更多办理"}));await userEvent.click(screen.getByRole("menuitem",{name}));}
+it("loads movement history only for the selected SKU and preserves failure and retry", async()=>{
+ const view={...state.inventory_view!["7"]!,movements:[],movements_deferred:true};
+ let fail=true;
+ const history=vi.fn(()=>fail?Promise.reject(new Error("SIM unavailable")):Promise.resolve({items:state.inventory_view!["7"]!.movements,total:2,page:1,page_size:50}));
+ api.read.mockImplementation(()=>history());
+ mount(<FbaInventoryOverview view={view} scope={state.scopes[0]!} catalog={[{sku_id:"11",style_id:"4",style_code:"1112",label:"SIM S",code:"SIM-S",status:"active",catalog_version:"1:1"}]}/>);
+ expect(history).not.toHaveBeenCalled();
+ await userEvent.click(screen.getByRole("button",{name:"查看SIM-S库存变动"}));
+ expect(await screen.findByText("SIM unavailable")).toBeVisible();
+ expect(screen.queryByText("暂无已确认变动")).not.toBeInTheDocument();
+ expect(api.read.mock.calls[0]?.[0]).toContain("projection=movements&scope_id=7&sku_id=11&page=1");
+ fail=false;await userEvent.click(screen.getByRole("button",{name:"重试"}));
+ await waitFor(()=>expect(history).toHaveBeenCalledTimes(2));
+ expect(await screen.findByText("变动记录",{selector:"span"})).toBeVisible();
+});
 it("shows imported evidence with unknown opening and preserves negative receipt corrections", async () => {
  const read = api.read.getMockImplementation()!;
  api.read.mockImplementation((path, options) => path.includes("fba/state") ? Promise.resolve({enabled:true,initialized:false,scopes:[]}) : read(path, options));
@@ -87,7 +102,7 @@ it("shows product setting history with readable operations and expandable reason
  api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?historyState:{items:[]}));
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await openView("操作记录");
- const table=screen.getByRole("table",{name:"FBA操作记录"});
+ const table=await screen.findByRole("table",{name:"FBA操作记录"});
  expect(within(table).getByText("更新商品设置")).toBeVisible();
  expect(within(table).getByText("模拟管理员")).toBeVisible();
  expect(within(table).getByText("恢复本批商品")).not.toBeVisible();

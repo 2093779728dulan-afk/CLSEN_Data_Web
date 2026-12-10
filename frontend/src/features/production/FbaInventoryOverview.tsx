@@ -1,8 +1,9 @@
 import { Disclosure } from "../../design-system";
 import { Fragment, useState, type ReactNode } from "react";
 
-import { Button, Input, LinkButton, StatusMessage, Table } from "../../design-system";
+import { Button, Input, LinkButton, Pagination, StatusMessage, Table } from "../../design-system";
 import type { FbaInventoryView, FbaScope } from "./fbaTypes";
+import { useLoad } from "./useProductionApi";
 import type { Sku } from "./types";
 import styles from "./FbaWorkspace.module.css";
 import warehouseStyles from "./WarehouseCenter.module.css";
@@ -25,6 +26,8 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const [closed, setClosed] = useState<string[]>([]);
+  const deferred=!!view?.movements_deferred;
+
   const stockUrl = (kind: string, batch?: string) => `/production/warehouses/${scope.warehouse_id}?${new URLSearchParams({
     owner: scope.owner_id, tab: "stock", fba_view: kind, ...(batch ? { fba_batch: batch } : {}),
   })}`;
@@ -60,14 +63,15 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
       || left.localeCompare(right, "zh-CN", { numeric: true });
   });
   const renderMovements = (item: InventoryItem) => {
-    const movements = view.movements.filter(movement => movement.sku_id === item.sku_id);
-    return <section key={item.sku_id} className={styles.inventoryMovements} aria-label={`${item.seller_sku}库存变动`}>
+    const renderHistory = (movements: FbaInventoryView["movements"], loading = false, error?: string, retry?: () => void, pagination?: ReactNode, loaded = true) => <section key={item.sku_id} className={styles.inventoryMovements} aria-label={`${item.seller_sku}库存变动`}>
     <div className={styles.movementHeading}>
       <strong>{catalog.find(sku => sku.sku_id === item.sku_id)?.code || item.seller_sku}</strong>
       <dl>{([
       ["已入库", item.received], ["已出库", item.fulfilled], ["实物退回", item.returned], ["账面可发", item.available],
       ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{amount(value)}</dd></div>)}</dl>
     </div>
+    {loading&&<p role="status">正在读取变动记录…</p>}
+    {error&&<StatusMessage kind="danger" title="变动记录读取未完成" action={<Button onClick={retry}>重试</Button>}>{error}</StatusMessage>}
     {!!movements.length && <Disclosure className={styles.movementHistory}>
       <summary><span>变动记录</span><span className={styles.movementCount}>{movements.length}</span></summary>
       <div className={styles.movementList}>{movements.map(movement => <Disclosure className={styles.movementRecord} key={movement.id}>
@@ -84,8 +88,10 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
         </div>
       </Disclosure>)}</div>
     </Disclosure>}
-    {!movements.length && <p>暂无已确认变动</p>}
+    {pagination}
+    {!movements.length && loaded && !loading && !error && <p>暂无已确认变动</p>}
   </section>;
+    return deferred ? <DeferredMovements key={`${scope.id}:${item.sku_id}`} scope={scope} skuId={item.sku_id} render={renderHistory}/> : renderHistory(view.movements.filter(movement => movement.sku_id === item.sku_id));
   };
 
   return <section className={styles.inventoryOverview} aria-label="FBA库存简览">
@@ -162,4 +168,11 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
       </div>
     </Disclosure>
   </section>;
+}
+
+function DeferredMovements({scope,skuId,render}:{scope:FbaScope;skuId:string;render:(items:FbaInventoryView["movements"],loading:boolean,error?:string,retry?:()=>void,pagination?:ReactNode,loaded?:boolean)=>ReactNode}) {
+  const [page,setPage]=useState(1),[refresh,setRefresh]=useState(0);
+  const read=useLoad<{items:FbaInventoryView["movements"];total:number;page:number;page_size:number}>(`/api/production/fba/state?warehouse_id=${scope.warehouse_id}&stock_projection=balances&projection=movements&scope_id=${scope.id}&sku_id=${skuId}&page=${page}`,refresh);
+  const pagination=read.value&&read.value.total>read.value.page_size?<Pagination itemLabel="变动记录" loading={read.loading} page={read.value.page} totalItems={read.value.total} totalPages={Math.ceil(read.value.total/read.value.page_size)} onPageChange={setPage}/>:undefined;
+  return render(read.value?.items||[],read.loading,read.error,()=>setRefresh(v=>v+1),pagination,!!read.value);
 }

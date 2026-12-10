@@ -113,7 +113,9 @@ def certificates(directory: Path) -> None:
     )
 
 
-def run(output: Path, *, offline: bool) -> dict[str, object]:
+def run(
+    output: Path, *, offline: bool, java_tests: str | None = None
+) -> dict[str, object]:
     output.mkdir(parents=True, exist_ok=False)
     private = output / "private"
     private.mkdir(mode=0o700)
@@ -166,7 +168,7 @@ def run(output: Path, *, offline: bool) -> dict[str, object]:
     network_id = ""
     result: dict[str, object] = {
         "task": task,
-        "tests": "all production Java tests",
+        "tests": java_tests or "all production Java tests",
         "status": "incomplete",
     }
 
@@ -387,6 +389,7 @@ def run(output: Path, *, offline: bool) -> dict[str, object]:
             [
                 maven,
                 *(["-o"] if offline else []),
+                *(["-Dtest=" + java_tests] if java_tests else []),
                 "--batch-mode",
                 "-f",
                 str(ROOT / "backend-java/pom.xml"),
@@ -516,7 +519,7 @@ def run(output: Path, *, offline: bool) -> dict[str, object]:
         result.update(
             status="passed",
             tls="VERIFY_IDENTITY",
-            java_migration=21,
+            java_migration=23,
             image_id=json.loads(command(["docker", "image", "inspect", image]))[0][
                 "Id"
             ],
@@ -537,10 +540,22 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument(
+        "--java-tests",
+        help="Existing Maven test class/method selection for development",
+    )
     parser.add_argument("--cleanup-only", action="store_true")
     options = parser.parse_args()
     if options.cleanup_only:
         cleanup(options.output.resolve())
         print("Owned Java CI containers and network are clean")
     else:
-        print(json.dumps(run(options.output.resolve(), offline=options.offline)))
+        print(
+            json.dumps(
+                run(
+                    options.output.resolve(),
+                    offline=options.offline,
+                    java_tests=options.java_tests,
+                )
+            )
+        )
