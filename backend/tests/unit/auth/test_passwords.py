@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from app.auth.passwords import hash_password, password_needs_rehash, verify_password
 
 
@@ -23,7 +24,9 @@ def test_current_password_hash_does_not_need_rehash() -> None:
     assert not password_needs_rehash(password_hash)
 
 
-def test_password_calculations_are_bounded_across_login_bursts(monkeypatch):
+def test_password_calculations_are_bounded_across_login_bursts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Lock
     from time import sleep
@@ -34,7 +37,7 @@ def test_password_calculations_are_bounded_across_login_bursts(monkeypatch):
     peak = 0
     lock = Lock()
 
-    def verify(_encoded, _plain):
+    def verify(_encoded: str, _plain: str) -> bool:
         nonlocal active, peak
         with lock:
             active += 1

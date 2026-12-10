@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "30f55c2e0d2161a8296799dc110c86988bfeab3a",
-  "source_tree": "58ed0bf2912a249f1034096e1952db9b2c1dea8a",
+  "source_sha": "c91d4651550f9640439b1c8a2301f79e674108b1",
+  "source_tree": "42540a84d04d5a745aa1181a4d1704dd94881c98",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -273,6 +273,11 @@
       "sha256": "3d543278b9f6fdf05db799af4f139d30e559ad28ac2cd40b1c42d39fe8bca745"
     },
     {
+      "path": "backend-java/src/main/resources/db/migration/V22__production_status_presets.sql",
+      "git_blob": "76b730c8054c6ad51161c44521cd3371697813bb",
+      "sha256": "61cfec3a3c5bf32770e09706d2a988f1f20d713b270d7b43e2505391a4e340e4"
+    },
+    {
       "path": "backend-java/src/main/resources/db/migration/V2__production_file_sources.sql",
       "git_blob": "06cf51b20ecddb4e0e7c11e6fc29c98f8022d8f8",
       "sha256": "c7886f0854f889151a45ccb4e8570df0c53fd122c01155878a70601009f4e938"
@@ -339,8 +344,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaInventoryDatabaseTest.java",
-      "git_blob": "222db7daa2f2d8facbc280d099ca0286645be405",
-      "sha256": "003cdd675bad4ddb10ccf0b73a769120e7d82fb730b1c305fb5c8a1507b6565d"
+      "git_blob": "96e97e59880a02ce289a53f3be5c753e6bb5fca3",
+      "sha256": "110b94b4024671db516105c1314bf8ad2b015265596cdda5b7591ffc98d5878a"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaUnifiedReceiptsDatabaseTest.java",
@@ -2539,8 +2544,8 @@
     },
     {
       "path": "backend/tests/unit/auth/test_passwords.py",
-      "git_blob": "57cd7eb04b297320a7597ba3d78e984dc08d2855",
-      "sha256": "e5790a0d593750d2a184b9efdb19d05825941577341caf16944293fface7e8aa"
+      "git_blob": "36c63a6c0f663a107d0d15f7cda3f534f16bd5ca",
+      "sha256": "c752608a9cf8d008bca9fb5d8a93d0deafff181e3a6bc5e9d9f4adff5bbd62c7"
     },
     {
       "path": "backend/tests/unit/auth/test_product_catalog_live_harness.py",
@@ -7286,6 +7291,11 @@
       "path": "frontend/src/styles.css",
       "git_blob": "c22762acfc7298fdef09ad0e074e5b3c68368fe0",
       "sha256": "111e379c5defffcf7c06f5b63725983a54a268b37f5472b931f0c5095fad3503"
+    },
+    {
+      "path": "frontend/src/test/selectChoice.ts",
+      "git_blob": "aa319f5f3b926c379fc4f33b4e5835f31620471e",
+      "sha256": "7ae7b5d0b5ce3e2587953d736e3cedd0e7acb010d0f393244aebe7ad237433c4"
     },
     {
       "path": "frontend/src/test/setup.ts",
