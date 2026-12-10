@@ -48,16 +48,35 @@ export default function GlideSelect({
   glideDuration = 220,
   rememberPosition = true,
   disabled = false,
+  searchable = false,
+  allowCustomValue = false,
+  maxLength,
+  required = false,
   ariaLabel = 'Select',
   className = '',
   id: controlId,
   'aria-describedby': describedBy,
   'aria-invalid': invalid
 }) {
-  const items = options.map(norm);
+  const [query, setQuery] = useState('');
   const [inner, setInner] = useState(defaultValue ?? '');
   const current = value ?? inner;
+  const optionItems = options.map(norm);
+  const allItems = allowCustomValue && current && !optionItems.some(it => it.value === current)
+    ? [...optionItems, { value: current, label: current }]
+    : optionItems;
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const matches = searchable ? allItems.filter(it => terms.every(term => textOf(it).toLocaleLowerCase().includes(term))) : allItems;
+  const customValue = query.trim();
+  const items = searchable && allowCustomValue && customValue && (maxLength === undefined || customValue.length <= maxLength) && !allItems.some(it => it.value === customValue)
+    ? [...matches, { value: customValue, label: `使用「${customValue}」` }]
+    : matches;
   const selected = items.findIndex(it => it.value === current);
+  const currentOption = allItems.find(it => it.value === current);
+  const searchRef = useRef(null);
+  const nativeRef = useRef(null);
+  const notifyNative = useRef(false);
+  const [nativeInvalid, setNativeInvalid] = useState(false);
   const [phase, setPhase] = useState('closed');
   const [active, setActive] = useState(null);
   const [side, setSide] = useState(placement);
@@ -70,6 +89,7 @@ export default function GlideSelect({
   const closeTimer = useRef(undefined);
   const scrub = useRef(null);
   const id = useId();
+  const portalRoot = searchable ? triggerRef.current?.closest('[role=dialog]') ?? document.body : document.body;
   const S = SIZES[size] ?? SIZES.md;
   const step = S.row + GAP;
   const popOut = Math.round((popDuration * 2) / 3);
@@ -83,21 +103,28 @@ export default function GlideSelect({
     const placeMenu = () => {
       const r = triggerRef.current.getBoundingClientRect();
       const inset = 8;
-      const height = el.scrollHeight;
-      const below = Math.max(0, window.innerHeight - r.bottom - MENU_GAP - inset);
-      const above = Math.max(0, r.top - MENU_GAP - inset);
+      const height = Math.min(el.scrollHeight, searchable ? 360 : Infinity);
+      const modal = searchable ? triggerRef.current.closest('[role=dialog]') : null;
+      const bounds = modal?.getBoundingClientRect();
+      const leftBound = bounds ? Math.max(inset, bounds.left + inset) : inset;
+      const rightBound = bounds ? Math.min(window.innerWidth - inset, bounds.right - inset) : window.innerWidth - inset;
+      const topBound = bounds ? Math.max(inset, bounds.top + inset) : inset;
+      const bottomBound = bounds ? Math.min(window.innerHeight - inset, bounds.bottom - inset) : window.innerHeight - inset;
+      const offset = modal && getComputedStyle(modal).transform !== 'none' ? bounds : { left: 0, top: 0 };
+      const below = Math.max(0, bottomBound - r.bottom - MENU_GAP);
+      const above = Math.max(0, r.top - MENU_GAP - topBound);
       const preferred = placement === 'bottom' ? below : above;
       const opposite = placement === 'bottom' ? above : below;
       const nextSide = preferred < height && opposite > preferred
         ? placement === 'bottom' ? 'top' : 'bottom'
         : placement;
       const available = nextSide === 'bottom' ? below : above;
-      const width = Math.min(Math.max(menuWidth, r.width), window.innerWidth - inset * 2);
+      const width = Math.min(Math.max(menuWidth, r.width), rightBound - leftBound);
       const left = align === 'left' ? r.left : r.right - width;
       setSide(nextSide);
       setPosition({
-        left: Math.max(inset, Math.min(left, window.innerWidth - width - inset)),
-        top: nextSide === 'bottom' ? r.bottom + MENU_GAP : r.top - MENU_GAP - Math.min(height, available),
+        left: Math.max(leftBound, Math.min(left, rightBound - width)) - offset.left,
+        top: (nextSide === 'bottom' ? r.bottom + MENU_GAP : r.top - MENU_GAP - Math.min(height, available)) - offset.top,
         width,
         maxHeight: available
       });
@@ -105,6 +132,16 @@ export default function GlideSelect({
     placeMenu();
     window.addEventListener('resize', placeMenu);
     window.addEventListener('scroll', placeMenu, true);
+    return () => {
+      window.removeEventListener('resize', placeMenu);
+      window.removeEventListener('scroll', placeMenu, true);
+    };
+  }, [phase, items.length, query, searchable, placement, align, menuWidth]);
+
+  useLayoutEffect(() => {
+    if (phase !== 'open') return;
+    const el = menuRef.current;
+    if (!el) return;
     // Upstream shares `instant` with the pill; it must not suppress every menu pop.
     el.style.transitionDuration = '';
     el.dataset.state = 'closed';
@@ -118,10 +155,6 @@ export default function GlideSelect({
       void p.offsetHeight;
       p.style.transition = '';
     }
-    return () => {
-      window.removeEventListener('resize', placeMenu);
-      window.removeEventListener('scroll', placeMenu, true);
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -143,7 +176,9 @@ export default function GlideSelect({
     if (disabled) return;
     clearTimeout(closeTimer.current);
     instant.current = true;
-    setActive(selected >= 0 ? selected : viaKey ? 0 : null);
+    setQuery('');
+    const index = allItems.findIndex(it => it.value === current);
+    setActive(index >= 0 ? index : viaKey ? 0 : null);
     setPhase('open');
   };
   const close = mode => {
@@ -167,6 +202,8 @@ export default function GlideSelect({
     }
     if (it.value !== current) {
       if (value === undefined) setInner(it.value);
+      if (searchable) notifyNative.current = true;
+      setNativeInvalid(false);
       onChange?.(it.value, it);
       if (!viaKey && rootRef.current) rootRef.current.dataset.swap = '';
     }
@@ -175,6 +212,7 @@ export default function GlideSelect({
   };
 
   const onTriggerKey = e => {
+    if (e.nativeEvent?.isComposing) return;
     const k = e.key;
     const n = items.length;
     const cur = active ?? Math.max(0, selected);
@@ -185,6 +223,7 @@ export default function GlideSelect({
       }
       return;
     }
+    if (!items.length && !['Escape', 'Tab'].includes(k)) { if (['Enter','ArrowDown','ArrowUp'].includes(k)) e.preventDefault(); return; }
     const go = i => {
       e.preventDefault();
       instant.current = true;
@@ -222,6 +261,21 @@ export default function GlideSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled]);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  useEffect(() => {
+    if (searchable && phase === 'open') searchRef.current?.focus({ preventScroll: true });
+  }, [searchable, phase]);
+  useEffect(() => {
+    if (notifyNative.current) {
+      notifyNative.current = false;
+      nativeRef.current?.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, [current]);
+  useEffect(() => {
+    if (searchable && phase === 'open' && active !== null) {
+      menuRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [searchable, active, phase, query]);
 
   const rowAt = y => {
     const s = scrub.current;
@@ -282,6 +336,7 @@ export default function GlideSelect({
       ref={rootRef}
       className={`glide-select${className ? ` ${className}` : ''}`}
       data-size={size}
+      data-searchable={searchable || undefined}
       data-disabled={disabled ? '' : undefined}
       style={variables}
       onAnimationEnd={e => {
@@ -292,18 +347,21 @@ export default function GlideSelect({
         ref={triggerRef}
         id={controlId}
         type="button"
+        value={current}
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={phase === 'open'}
         aria-controls={phase === 'open' ? `${id}-list` : undefined}
         aria-activedescendant={phase === 'open' && active !== null ? `${id}-${active}` : undefined}
-        aria-label={ariaLabel}
+        aria-label={ariaLabel || undefined}
         aria-describedby={describedBy}
-        aria-invalid={invalid}
+        aria-invalid={invalid || nativeInvalid || undefined}
+        aria-required={required || undefined}
         disabled={disabled}
         className="glide-select__trigger"
         onPointerDown={e => {
           if (e.button !== 0 || disabled) return;
+          if (searchable) e.preventDefault();
           e.currentTarget.focus({ preventScroll: true });
           if (phase === 'open') close('pop');
           else open(false);
@@ -316,31 +374,33 @@ export default function GlideSelect({
           else open(true);
         }}
       >
-        <span className="glide-select__label" key={current} data-empty={selected < 0 ? '' : undefined}>
-          {selected >= 0 ? items[selected].label : placeholder}
+        <span className="glide-select__label" key={current} data-empty={!currentOption ? '' : undefined}>
+          {currentOption ? currentOption.label : placeholder}
         </span>
         <span className="glide-select__chevron" aria-hidden="true">
           <HugeiconsIcon icon={ArrowDown01Icon} size={12} strokeWidth={2.5} />
         </span>
       </button>
+      {searchable && <select ref={nativeRef} data-glide-native className="glide-select__native" aria-hidden="true" tabIndex={-1} required={required} disabled={disabled} value={current} onChange={() => undefined} onInvalid={e => { e.preventDefault(); setNativeInvalid(true); triggerRef.current?.focus(); }}><option value="" />{current && <option value={current}>{currentOption ? textOf(currentOption) : current}</option>}</select>}
       {phase !== 'closed' ? createPortal(
-        <div className={`glide-select glide-select--portal${className ? ` ${className}` : ''}`} style={{ ...variables, left: position.left, top: position.top, width: position.width }}>
+        <div data-searchable={searchable || undefined} className={`glide-select glide-select--portal${className ? ` ${className}` : ''}`} style={{ ...variables, left: position.left, top: position.top, width: position.width }}>
         <div ref={menuRef} className="glide-select__menu" style={{ maxHeight: position.maxHeight }} data-state="open" data-side={side} data-align={align} aria-hidden={phase !== 'open'}>
+          {searchable && <div className="glide-select__search"><input ref={searchRef} type="search" data-select-search aria-label={`搜索${ariaLabel || "选项"}`} aria-controls={`${id}-list`} aria-activedescendant={active !== null && items[active] ? `${id}-${active}` : undefined} placeholder={allowCustomValue ? "搜索或输入" : "输入关键词搜索"} maxLength={maxLength} value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (['ArrowDown','ArrowUp','Enter','Escape','Tab'].includes(e.key)) { if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.stopPropagation(); triggerRef.current?.focus(); } onTriggerKey(e); } }} /></div>}
           <div
             id={`${id}-list`}
             role="listbox"
-            aria-label={ariaLabel}
+            aria-label={ariaLabel || undefined}
             className="glide-select__list"
             data-live={active !== null ? '' : undefined}
             onPointerOver={onListOver}
             onPointerLeave={() => {
               if (!scrub.current && !rememberPosition) setActive(null);
             }}
-            onPointerDown={onListDown}
-            onPointerMove={onListMove}
-            onPointerUp={onListUp}
-            onPointerCancel={onListUp}
-            onLostPointerCapture={onListUp}
+            onPointerDown={searchable ? undefined : onListDown}
+            onPointerMove={searchable ? undefined : onListMove}
+            onPointerUp={searchable ? undefined : onListUp}
+            onPointerCancel={searchable ? undefined : onListUp}
+            onLostPointerCapture={searchable ? undefined : onListUp}
           >
             <span ref={pillRef} className="glide-select__pill" aria-hidden="true" />
             {items.map((it, i) => (
@@ -350,8 +410,13 @@ export default function GlideSelect({
                 role="option"
                 aria-selected={i === selected}
                 data-index={i}
+                data-value={it.value}
+                data-active={searchable && active === i || undefined}
+                title={textOf(it)}
                 className="glide-select__option"
-                onClick={e => { if (e.detail === 0) pick(i, false); }}
+                onPointerDown={searchable ? e => { if (e.pointerType !== 'touch') e.preventDefault(); } : undefined}
+                onPointerUp={searchable ? e => { if (e.pointerType === 'touch') { e.preventDefault(); pick(i, false); } } : undefined}
+                onClick={e => { if (searchable || e.detail === 0) pick(i, false); }}
               >
                 <span className="glide-select__name">{it.label}</span>
                 {showTags && it.tag ? <span className="glide-select__tag">{it.tag}</span> : null}
@@ -361,8 +426,9 @@ export default function GlideSelect({
               </div>
             ))}
           </div>
+          {searchable && !items.length && <p className="glide-select__empty" role="status">无匹配结果</p>}
         </div>
-        </div>, document.body
+        </div>, portalRoot
       ) : null}
     </div>
   );

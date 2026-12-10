@@ -1,3 +1,4 @@
+import { selectChoice } from "../../test/selectChoice";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -64,11 +65,11 @@ it("fills unmatched imports into the shared editable grid and reviews edits with
  expect(screen.getByRole("table",{name:"本批商品出货表"})).toBeVisible();
  const preview = {kind:"packing",warehouse_id:"900",owner_id:"1",source_id:"upload-shipments-"+"a".repeat(64),source_digest:"a".repeat(64),filename:"original.xlsx",source_layout:"packing_totals",source_row_count:2,source_total_units:"14",rows:[],cartons:[],issues:[{row:2,message:"未建账",stage:"business"}],source_rows:[{row:2,sku_code:"RAW-A",sku_id:"",units:"8"},{row:3,sku_code:"RAW-B",sku_id:"",units:"6"}]};
  api.write.mockResolvedValueOnce(preview);
- await userEvent.selectOptions(screen.getByLabelText("表格格式"),"packing_totals");
+ await selectChoice(screen.getByLabelText("表格格式"),"packing_totals");
  await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/),new File(["fixture"],"original.xlsx"));
  const first = await screen.findByRole("textbox",{name:"本次实际数量 1"});
  await waitFor(()=>expect(first).toHaveValue("8"));
- expect(screen.getByRole("option",{name:"RAW-A（待匹配）"})).toBeInTheDocument();
+ expect(screen.getByLabelText("出货SKU 1")).toHaveTextContent("RAW-A（待匹配）");
  expect(screen.getAllByText("待核",{exact:true})).toHaveLength(2);
  await userEvent.click(screen.getByRole("button",{name:"查看商品1详情"}));
  expect(screen.getByLabelText("来源 1 的预计出库安排（可选）")).toHaveValue("");
@@ -107,7 +108,7 @@ it("refreshes an entirely unmatched packing import after inbound without replaci
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  api.write.mockResolvedValueOnce({kind:"packing",warehouse_id:"900",owner_id:"1",source_id:"upload-shipments-"+"a".repeat(64),source_digest:"a".repeat(64),filename:"inbound.xlsx",source_layout:"packing_totals",source_total_units:"8",rows:[],cartons:[],issues:[{row:2,message:"未建账",stage:"business"}],source_rows:[{row:2,sku_code:"QA-NEW",sku_id:"",units:"8"}]});
- await userEvent.selectOptions(screen.getByLabelText("表格格式"),"packing_totals");
+ await selectChoice(screen.getByLabelText("表格格式"),"packing_totals");
  await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/),new File(["fixture"],"inbound.xlsx"));
  const quantity=await screen.findByLabelText("本次实际数量 1");
  await waitFor(()=>expect(quantity).toHaveValue("8"));
@@ -143,10 +144,10 @@ it("retains edited mappings and deleted rows while a failed refresh retries only
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  api.write.mockResolvedValueOnce({kind:"packing",warehouse_id:"900",owner_id:"1",source_id:"upload-shipments-"+"a".repeat(64),source_digest:"a".repeat(64),filename:"inbound.xlsx",source_layout:"packing_totals",source_total_units:"33",rows:[],cartons:[],issues:[{row:2,message:"未建账",stage:"business"}],source_rows:["MANUAL","REMOVED","QA-NEW","AMB","FOREIGN","OFF"].map((sku_code,index)=>({row:index+2,sku_code,sku_id:"",units:String(8-index)}))});
- await userEvent.selectOptions(screen.getByLabelText("表格格式"),"packing_totals");
+ await selectChoice(screen.getByLabelText("表格格式"),"packing_totals");
  await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/),new File(["fixture"],"inbound.xlsx"));
  await waitFor(()=>expect(screen.getByLabelText("本次实际数量 1")).toHaveValue("8"));
- await userEvent.selectOptions(screen.getByLabelText("出货SKU 1"),"1001");
+ await selectChoice(screen.getByLabelText("出货SKU 1"),"1001");
  await userEvent.click(screen.getByRole("button",{name:"移除商品2"}));
  const quantity=screen.getByLabelText("本次实际数量 2");
  await userEvent.clear(quantity); await userEvent.type(quantity,"5");
@@ -190,7 +191,7 @@ it("opens the same shipment wizard from the shipment list entry and cancels with
   await screen.findByRole("option", { name: /虚构生产单A/ });
   expect(screen.getByRole("link", { name: "多订单或混合来源出货" })).toHaveAttribute("href", "/production/shipments/new?flow=guided&purpose=OUTWARD_ORDER");
   expect(screen.getByRole("link", { name: "其他表格与原资料" })).toHaveAttribute("href", "/production/shipments/intake?method=table");
-  await userEvent.selectOptions(screen.getByLabelText("关联生产单"), "10");
+  await selectChoice(screen.getByLabelText("关联生产单"), "10");
   const dialog = await screen.findByRole("dialog", { name: "新建出货单" });
   expect(within(dialog).getByLabelText(/^本批实际发货目的地/)).toHaveValue("虚构海外仓");
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
@@ -268,7 +269,7 @@ it("selects a product and its order inside the modal before advancing to packing
   await waitFor(() => expect(within(dialog).getByRole("button", { name: "下一步" })).toBeEnabled());
   await userEvent.type(within(dialog).getByLabelText(/^本批实际发货目的地/), "虚构验证点");
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
-  await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: "出货SKU 1" }), "1001");
+  await selectChoice(within(dialog).getByRole("combobox", { name: "出货SKU 1" }), "1001");
   expect(within(dialog).getByRole("combobox", { name: "出货SKU 1" })).toHaveValue("1001");
   await userEvent.type(within(dialog).getByLabelText(/^本次实际数量 1/), "1");
   await userEvent.click(within(dialog).getByRole("button", { name: "添加订单分配" }));
@@ -316,7 +317,7 @@ it("waits for compact source balances before allowing warehouse selection or adv
  await screen.findByRole("option",{name:"广州成品仓"});
  expect(within(dialog).queryByText("正在读取来源仓库…")).not.toBeInTheDocument();
  expect(within(dialog).getByRole("button",{name:"下一步"})).toBeDisabled();
- await userEvent.selectOptions(within(dialog).getByLabelText(/^来源仓库/),"900:1");
+ await selectChoice(within(dialog).getByLabelText(/^来源仓库/),"900:1");
  expect(within(dialog).getByRole("button",{name:"下一步"})).toBeEnabled();
  await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
  expect(await within(dialog).findByRole("table",{name:"本批商品出货表"})).toBeVisible();
@@ -330,10 +331,10 @@ it("starts ordinary shipment from warehouse inventory without loading or selecti
   expect(within(dialog).queryByRole("combobox",{name:"关联生产单"})).not.toBeInTheDocument();
   expect(within(within(dialog).getByLabelText(/^来源仓库/)).queryByRole("option",{name:"美国FBA"})).not.toBeInTheDocument();
   expect(api.read.mock.calls.some(([path])=>path.startsWith("/api/production/orders"))).toBe(false);
-  await userEvent.selectOptions(within(dialog).getByLabelText(/^来源仓库/),"900:1");
+  await selectChoice(within(dialog).getByLabelText(/^来源仓库/),"900:1");
   await waitFor(()=>expect(within(dialog).getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
   await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
-  await userEvent.selectOptions(within(dialog).getByLabelText("出货SKU 1"),"1001");
+  await selectChoice(within(dialog).getByLabelText("出货SKU 1"),"1001");
   await userEvent.type(within(dialog).getByLabelText(/^本次实际数量 1/),"4");
   expect(within(dialog).queryByRole("button",{name:"添加订单分配"})).not.toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
@@ -393,11 +394,11 @@ it("defaults only a new warehouse dispatch to the unique active FBA and does not
 });
 it("lets the user replace or clear the default FBA destination",async()=>{
  destinationDirectory();mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");const field=await screen.findByLabelText("选择收货仓或地点");await waitFor(()=>expect(field).toHaveValue("901"));
- await userEvent.selectOptions(field,"902");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("海外仓A");await userEvent.selectOptions(field,"");await userEvent.type(screen.getByLabelText(/^本批实际发货目的地/),"本次其他地点");expect(field).toHaveValue("");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("本次其他地点");expect(api.write).not.toHaveBeenCalled();
+ await selectChoice(field,"902");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("海外仓A");await selectChoice(field,"");await userEvent.type(screen.getByLabelText(/^本批实际发货目的地/),"本次其他地点");expect(field).toHaveValue("");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("本次其他地点");expect(api.write).not.toHaveBeenCalled();
 });
 it("does not overwrite a manual destination when the FBA directory arrives late",async()=>{
  destinationDirectory();const original=api.read.getMockImplementation()!;let resolve:(value:unknown)=>void=()=>undefined;const pending=new Promise(ready=>{resolve=ready;});api.read.mockImplementation((path,options)=>path.includes("type=FBA")?pending:original(path,options));
- mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");const field=await screen.findByLabelText("选择收货仓或地点");await screen.findByRole("option",{name:"海外仓A"});await userEvent.selectOptions(field,"902");
+ mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");const field=await screen.findByLabelText("选择收货仓或地点");await screen.findByRole("option",{name:"海外仓A"});await selectChoice(field,"902");
  await act(async()=>{resolve({items:[destinationFba],total:1,page:1,page_size:50});await pending;});expect(field).toHaveValue("902");expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("海外仓A");
 });
 it.each([{candidates:[]},{candidates:[destinationFba,{...destinationFba,id:"903",name:"美国FBA二号"}]},{candidates:[{...destinationFba,status:"INACTIVE"}]}])("does not guess a destination for an absent, ambiguous or inactive FBA directory: %j",async ({candidates})=>{
@@ -405,7 +406,7 @@ it.each([{candidates:[]},{candidates:[destinationFba,{...destinationFba,id:"903"
 });
 it("retries a failed FBA directory without dropping a manually selected destination",async()=>{
  destinationDirectory();const original=api.read.getMockImplementation()!;let fail=true;api.read.mockImplementation((path,options)=>path.includes("type=FBA")&&fail?Promise.reject(new Error("FBA目录读取失败")):original(path,options));mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH");
- await screen.findByText("FBA目录读取失败");const field=screen.getByLabelText("选择收货仓或地点");await userEvent.selectOptions(field,"902");fail=false;await userEvent.click(screen.getByRole("button",{name:"重新读取FBA仓库"}));await screen.findByRole("option",{name:"美国FBA"});expect(field).toHaveValue("902");
+ await screen.findByText("FBA目录读取失败");const field=screen.getByLabelText("选择收货仓或地点");await selectChoice(field,"902");fail=false;await userEvent.click(screen.getByRole("button",{name:"重新读取FBA仓库"}));await screen.findByRole("option",{name:"美国FBA"});expect(field).toHaveValue("902");
 });
 it("keeps the saved warehouse-dispatch destination instead of applying the new default",async()=>{
  destinationDirectory();const original=api.read.getMockImplementation()!;api.read.mockImplementation((path,options)=>path==="/api/production/shipments/20"?Promise.resolve({...draft,dispatch_purpose:"WAREHOUSE_DISPATCH",destination:"海外仓A",destination_id:"902",destination_type:"WAREHOUSE"}):original(path,options));mount("/production/shipments/20/edit?flow=guided");
@@ -490,17 +491,17 @@ async function openEditableDispatch(allowed:string|null) {
  return screen.findByRole("table",{name:"本批商品出货表"});
 }
 it("editable dispatch grid marks shortages and keeps quantities editable before review",async()=>{
- const table=await openEditableDispatch("2");await userEvent.selectOptions(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await within(table).findByText("2",{exact:true});const field=within(table).getByRole("textbox",{name:"本次实际数量 1"});await userEvent.type(field,"3");await waitFor(()=>expect(field).toHaveAttribute("aria-invalid","true"));expect(within(table).getByText("不足1件")).toBeVisible();await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("heading",{name:"本批出货明细"})).toBeVisible();await waitFor(()=>expect(field).toHaveFocus());await userEvent.clear(field);await userEvent.type(field,"2");await waitFor(()=>expect(field).not.toHaveAttribute("aria-invalid","true"));expect(screen.queryByText(/^商品本批合计超过当前可发量/)).not.toBeInTheDocument();await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("heading",{name:"本批出货核对"})).toBeVisible();expect(screen.getByText("来源仓库",{selector:"dt"})).toBeVisible();expect(screen.getByText("已选1个规格 · 合计2件")).toBeVisible();expect(api.write).not.toHaveBeenCalled();
+ const table=await openEditableDispatch("2");await selectChoice(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await within(table).findByText("2",{exact:true});const field=within(table).getByRole("textbox",{name:"本次实际数量 1"});await userEvent.type(field,"3");await waitFor(()=>expect(field).toHaveAttribute("aria-invalid","true"));expect(within(table).getByText("不足1件")).toBeVisible();await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("heading",{name:"本批出货明细"})).toBeVisible();await waitFor(()=>expect(field).toHaveFocus());await userEvent.clear(field);await userEvent.type(field,"2");await waitFor(()=>expect(field).not.toHaveAttribute("aria-invalid","true"));expect(screen.queryByText(/^商品本批合计超过当前可发量/)).not.toBeInTheDocument();await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("heading",{name:"本批出货核对"})).toBeVisible();expect(screen.getByText("来源仓库",{selector:"dt"})).toBeVisible();expect(screen.getByText("已选1个规格 · 合计2件")).toBeVisible();expect(api.write).not.toHaveBeenCalled();
 });
 it("editable dispatch grid checks the combined quantity for repeated SKUs",async()=>{
- const table=await openEditableDispatch("2");await userEvent.selectOptions(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");await userEvent.click(screen.getByRole("button",{name:"添加商品"}));await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 2"}),"2");await waitFor(()=>expect(within(table).getByRole("textbox",{name:"本次实际数量 1"})).toHaveAttribute("aria-invalid","true"));expect(within(table).getByRole("textbox",{name:"本次实际数量 2"})).toHaveAttribute("aria-invalid","true");expect(within(table).getAllByText("不足1件")).toHaveLength(2);expect(api.write).not.toHaveBeenCalled();
+ const table=await openEditableDispatch("2");await selectChoice(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");await userEvent.click(screen.getByRole("button",{name:"添加商品"}));await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 2"}),"2");await waitFor(()=>expect(within(table).getByRole("textbox",{name:"本次实际数量 1"})).toHaveAttribute("aria-invalid","true"));expect(within(table).getByRole("textbox",{name:"本次实际数量 2"})).toHaveAttribute("aria-invalid","true");expect(within(table).getAllByText("不足1件")).toHaveLength(2);expect(api.write).not.toHaveBeenCalled();
 });
 it("editable dispatch grid keeps unknown availability distinct from zero",async()=>{
- const table=await openEditableDispatch(null);await userEvent.selectOptions(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");expect(await within(table).findByText("待核",{exact:true})).toBeVisible();await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("heading",{name:"本批出货明细"})).toBeVisible();expect(api.write).not.toHaveBeenCalled();
+ const table=await openEditableDispatch(null);await selectChoice(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");expect(await within(table).findByText("待核",{exact:true})).toBeVisible();await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("heading",{name:"本批出货明细"})).toBeVisible();expect(api.write).not.toHaveBeenCalled();
 });
 
 it("dispatch grid locates missing quantities and marks invalid integer formats immediately",async()=>{
- const table=await openEditableDispatch("2");await userEvent.selectOptions(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");
+ const table=await openEditableDispatch("2");await selectChoice(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");
  await userEvent.click(screen.getByRole("button",{name:"添加商品"}));
  const first=within(table).getByRole("textbox",{name:"本次实际数量 1"});const second=within(table).getByRole("textbox",{name:"本次实际数量 2"});
  await userEvent.type(first,"1");await userEvent.click(screen.getByRole("button",{name:"下一步"}));
@@ -519,7 +520,7 @@ it("keeps imports in goods step and shows the actual warehouse before optional e
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  expect(screen.getByRole("link",{name:"下载出货模板"})).toBeVisible();
 
- await userEvent.selectOptions(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"2");
+ await selectChoice(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"2");
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  const review=screen.getByRole("region",{name:"本批出货核对"});const table=within(review).getByRole("table",{name:"出货商品核对"});
  expect(within(table).getByRole("columnheader",{name:"来源仓库"})).toBeVisible();expect(table).not.toHaveTextContent("仓库库存出货");
@@ -530,21 +531,21 @@ it("keeps imports in goods step and shows the actual warehouse before optional e
 });
 
 it("uses an explicit details action and keeps optional plan selection through collapse and draft save",async()=>{
- const table=await openEditableDispatch("2");await userEvent.selectOptions(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");
+ const table=await openEditableDispatch("2");await selectChoice(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");
  const toggle=within(table).getByRole("button",{name:"查看商品1详情"});expect(toggle).toHaveTextContent("详情");expect(toggle).toHaveAttribute("aria-expanded","false");
  toggle.focus();await userEvent.keyboard("{Enter}");expect(toggle).toHaveAttribute("aria-expanded","true");
  const plan=within(table).getByLabelText("来源 1 的预计出库安排（可选）");expect(plan).not.toBeVisible();
- await userEvent.click(within(table).getByText("出库安排（可选）"));expect(plan).toBeVisible();await userEvent.selectOptions(plan,"91");
+ await userEvent.click(within(table).getByText("出库安排（可选）"));expect(plan).toBeVisible();await selectChoice(plan,"91");
  await userEvent.click(toggle);expect(toggle).toHaveAttribute("aria-expanded","false");await userEvent.click(toggle);
  expect(within(table).getByLabelText("来源 1 的预计出库安排（可选）")).toHaveValue("91");expect(within(table).getByText("出库安排（已关联）")).toBeVisible();
  await userEvent.click(screen.getByRole("button",{name:"保存草稿"}));await waitFor(()=>expect(api.write).toHaveBeenCalledTimes(1));expect(api.write.mock.calls[0]![1].body).toMatchObject({save_mode:"draft",sources:[{sku_id:"1001",actual_units:"1",plan_id:"91"}]});
 });
 
 it("removes collapsed rows directly and preserves the remaining quantities and expanded plan",async()=>{
- const table=await openEditableDispatch("40");await userEvent.selectOptions(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");
+ const table=await openEditableDispatch("40");await selectChoice(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");
  for(const n of [2,3]){await userEvent.click(screen.getByRole("button",{name:"添加商品"}));await userEvent.type(within(table).getByRole("textbox",{name:`本次实际数量 ${n}`}),String(n));}
  expect(within(table).getByRole("button",{name:"查看商品2详情"})).toHaveAttribute("aria-expanded","false");expect(within(table).getByRole("button",{name:"移除商品2"})).toBeVisible();
- await userEvent.click(within(table).getByRole("button",{name:"查看商品3详情"}));await userEvent.click(within(table).getByText("出库安排（可选）"));await userEvent.selectOptions(within(table).getByLabelText("来源 3 的预计出库安排（可选）"),"91");
+ await userEvent.click(within(table).getByRole("button",{name:"查看商品3详情"}));await userEvent.click(within(table).getByText("出库安排（可选）"));await selectChoice(within(table).getByLabelText("来源 3 的预计出库安排（可选）"),"91");
  await userEvent.click(within(table).getByRole("button",{name:"移除商品2"}));
  expect(within(table).getByRole("textbox",{name:"本次实际数量 1"})).toHaveValue("1");expect(within(table).getByRole("textbox",{name:"本次实际数量 2"})).toHaveValue("3");expect(within(table).getByRole("button",{name:"查看商品2详情"})).toHaveAttribute("aria-expanded","true");expect(within(table).getByLabelText("来源 2 的预计出库安排（可选）")).toHaveValue("91");
  await userEvent.click(within(table).getByRole("button",{name:"移除商品1"}));expect(within(table).getByRole("textbox",{name:"本次实际数量 1"})).toHaveValue("3");expect(within(table).getByRole("button",{name:"查看商品1详情"})).toHaveAttribute("aria-expanded","true");expect(within(table).queryByRole("button",{name:/移除商品/})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
@@ -605,11 +606,11 @@ it("prefers outstanding warehouse order attribution and provides the genuine ove
  api.read.mockImplementation((path,options)=>path==="/api/production/orders/5"?Promise.resolve(fresh):path==="/api/production/orders/1"?Promise.resolve(spent):original(path,options));
  mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1&source_orders=5,1");
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
- await userEvent.click(screen.getByRole("button",{name:"下一步"}));await userEvent.selectOptions(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"12");
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));await selectChoice(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"12");
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));
  await waitFor(()=>expect(screen.getByLabelText("商品1来源订单1")).toHaveValue("501"));
  expect(screen.queryByLabelText(/超发说明/)).not.toBeInTheDocument();expect(screen.queryByRole("option",{name:/SIM-OLD-1/})).not.toBeInTheDocument();
- await userEvent.click(screen.getByRole("button",{name:"显示已发完订单"}));await userEvent.selectOptions(screen.getByLabelText("商品1来源订单1"),"201");
+ await userEvent.click(screen.getByRole("button",{name:"显示已发完订单"}));await selectChoice(screen.getByLabelText("商品1来源订单1"),"201");
  const reason=await screen.findByLabelText(/超发说明/);await userEvent.type(reason,"SIM-真实额外补发12件");
  api.write.mockImplementation(path=>Promise.resolve(path.includes("/sources/shipments/check")?{candidates:[],duplicate_document:null}:{...draft,status:"CONFIRMED"}));
  await userEvent.click(screen.getByRole("button",{name:"确认已实际发货"}));

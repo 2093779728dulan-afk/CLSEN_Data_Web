@@ -1055,13 +1055,68 @@ def stock_read(
         if shipment_id is None:
             raise ApiError(422, "shipment_required", "请选择来源出货。")
         return _destination_state(request, context, engine, shipment_id)
+    receipt_catalog: dict[str, Any] | None = None
+    receipt_read_query = list(request.query_params.multi_items())
+    if (
+        resource == "warehouse-transit"
+        and request.query_params.get("projection") == "receipt-detail"
+        and request.query_params.get("view", "matrix") == "matrix"
+    ):
+        receipt_catalog = production_skus(request.app.state.settings, context, engine)
+        search = request.query_params.get("q", "").strip().casefold()
+        if search:
+            matches = [
+                identifier
+                for identifier, item in receipt_catalog.items()
+                if search
+                in " ".join(
+                    str(item.get(field, ""))
+                    for field in (
+                        "style_code",
+                        "standard_color",
+                        "standard_size",
+                        "code",
+                        "label",
+                    )
+                ).casefold()
+            ]
+            if len(matches) > 1000:
+                raise ApiError(
+                    422, "receipt_search_too_broad", "请缩小查找范围后重试。"
+                )
+            receipt_read_query = [
+                (key, value)
+                for key, value in receipt_read_query
+                if key not in {"q", "search_sku_ids", "search_empty"}
+            ]
+            receipt_read_query.append(("search_sku_ids", ",".join(matches)))
+            receipt_read_query.append(("search_empty", "0" if matches else "1"))
     result = production_request(
         request.app.state.settings,
         context,
         "GET",
         f"inventory/{resource}",
-        query=list(request.query_params.multi_items()),
+        query=receipt_read_query,
     )
+    if (
+        resource == "warehouse-transit"
+        and request.query_params.get("projection") == "receipt-detail"
+    ):
+        if request.query_params.get("view", "matrix") == "matrix":
+            for receipt_item in cast(
+                list[dict[str, Any]], cast(dict[str, Any], result).get("items", [])
+            ):
+                sku = (receipt_catalog or {}).get(str(receipt_item["sku_id"]))
+                if sku:
+                    for field in (
+                        "style_code",
+                        "standard_color",
+                        "standard_size",
+                        "code",
+                        "label",
+                    ):
+                        receipt_item[field] = sku.get(field, "")
+        return result
     if (
         resource in {"transport-summary", "transit-batches", "warehouse-transit"}
         and shipment_id is None
@@ -1941,6 +1996,35 @@ def confirm_preview(
 @router.get("/workbench")
 def workbench(request: Request, context: CatalogReadContext) -> object:
     return production_request(request.app.state.settings, context, "GET", "workbench")
+
+
+@router.get("/production-status-presets")
+def production_status_presets(request: Request, context: CatalogReadContext) -> object:
+    return production_request(
+        request.app.state.settings, context, "GET", "production-status-presets"
+    )
+
+
+@router.post("/production-status-presets")
+def save_production_status_presets(
+    request: Request,
+    context: CatalogWriteContext,
+    body: Annotated[dict[str, object], Body()],
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> object:
+    require_catalog_manager(context)
+    if str(body.get("operation_token", "")) != str(key):
+        raise ApiError(
+            422, "idempotency_key_mismatch", "操作ID必须与Idempotency-Key一致。"
+        )
+    return production_request(
+        request.app.state.settings,
+        context,
+        "POST",
+        "production-status-presets",
+        body=body,
+        operation_key=str(key),
+    )
 
 
 @router.get("/factories")

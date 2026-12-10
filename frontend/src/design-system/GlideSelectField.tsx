@@ -2,7 +2,7 @@ import GlideSelect, { type GlideSelectProps } from "./react-bits/GlideSelect";
 import styles from "./GlideSelectField.module.css";
 
 export type GlideSelectFieldProps = Pick<GlideSelectProps,
-  "menuWidth" | "options" | "value" | "onChange" | "disabled" | "ariaLabel" | "id" | "placeholder" | "aria-describedby" | "aria-invalid"
+  "searchable" | "allowCustomValue" | "maxLength" | "required" | "menuWidth" | "options" | "value" | "onChange" | "disabled" | "ariaLabel" | "id" | "placeholder" | "aria-describedby" | "aria-invalid"
 >;
 
 /** Official JS-CSS interaction using the shared catalog theme. */

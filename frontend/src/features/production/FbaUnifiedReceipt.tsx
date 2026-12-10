@@ -1,4 +1,4 @@
-import { Disclosure } from "../../design-system";
+import { SearchSelect, Disclosure } from "../../design-system";
 import { useBusinessToday } from "./workbenchDate";
 import { ShipmentDateNotice } from "./ShipmentDateNotice";
 import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -20,6 +20,8 @@ type Binding = {
   received_units: string;
   source_line_id: string;
   allocation_id: string | null;
+  order_id?:string|null;
+  order_number?:string|null;
 };
 type DestinationState = {
   bindings: Binding[];
@@ -31,9 +33,11 @@ function linkedUnits(line: FbaReceiptLine) { return line.decision === "SAME" ? a
 function allocate(line: FbaReceiptLine, bindings: Binding[]): FbaReceiptLine {
   const available = bindings.filter(binding => binding.sku_id === line.sku_id);
   const units = amount(line.quantity) - linkedUnits(line);
+  const pending=available.map(binding=>({binding_id:binding.id,units:(amount(binding.units)-amount(binding.received_units)).toString()})).filter(binding=>amount(binding.units)>0n);
+  if(available.length>1&&units>0n&&pending.reduce((sum,binding)=>sum+amount(binding.units),0n)===units)return {...line,allocations:pending};
   return available.length === 1 ? { ...line, allocations: units > 0n ? [{ binding_id: available[0]!.id, units: units.toString() }] : [] } : line;
 }
-export function FbaUnifiedReceipt({ data, scope, catalog, shipmentId, refresh, canWrite, saved, onGuardChange, onReport, draftId, onDraft, onSources }: {
+export function FbaUnifiedReceipt({ data, scope, catalog, shipmentId, refresh, canWrite, saved, onGuardChange, onReport, draftId, onDraft, onSources, referenceId }: {
   data: FbaState;
   scope: FbaScope;
   catalog: Sku[];
@@ -44,6 +48,7 @@ export function FbaUnifiedReceipt({ data, scope, catalog, shipmentId, refresh, c
   onGuardChange: (guard: OverviewGuard) => void;
   onReport: (batch: FbaBatch) => void;
   draftId?: string;
+  referenceId?: string;
   onDraft?: (batch: FbaBatch) => void;
   onSources?:()=>void;
 }) {
@@ -59,16 +64,17 @@ export function FbaUnifiedReceipt({ data, scope, catalog, shipmentId, refresh, c
     return <StatusMessage kind="warning" title="本批出货范围需要核对">请选择当前仓库与货主的已确认出货。</StatusMessage>;
   if (draft.value && (draft.value.scope_id !== scope.id || draft.value.shipment_id !== shipmentId || draft.value.source_kind !== "MANUAL")) return <StatusMessage kind="danger" title="接收草稿范围不一致">请重新选择本批草稿。</StatusMessage>;
   return <>{(shipment.error || sources.error || draft.error) && <StatusMessage kind="danger" title="最新接收资料读取未完成">{shipment.error || sources.error || draft.error}。已保留当前输入，请重新载入核对。</StatusMessage>}<fieldset className={styles.frame} disabled={!shipment.current || !sources.current || !!existingId && !draft.current}>
-    <ReceiptEditor key={`${scope.id}:${shipmentId}:${existingId || "new"}`} data={data} scope={scope} catalog={catalog} shipment={shipment.value} bindings={sources.value.bindings} initial={draft.value?.status === "DRAFT" ? draft.value : undefined} canWrite={canWrite} saved={saved} onGuardChange={onGuardChange} onReport={onReport} onDraft={onDraft} onSources={onSources} refreshSources={() => setSourceRevision(previous => previous + 1)} />
+    <ReceiptEditor key={`${scope.id}:${shipmentId}:${existingId || "new"}`} data={data} scope={scope} catalog={catalog} shipment={shipment.value} bindings={sources.value.bindings} referenceId={referenceId} initial={draft.value?.status === "DRAFT" ? draft.value : undefined} canWrite={canWrite} saved={saved} onGuardChange={onGuardChange} onReport={onReport} onDraft={onDraft} onSources={onSources} refreshSources={() => setSourceRevision(previous => previous + 1)} />
   </fieldset></>;
 }
-function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canWrite, saved, onGuardChange, onReport, refreshSources, onDraft, onSources }: {
+function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canWrite, saved, onGuardChange, onReport, refreshSources, onDraft, onSources, referenceId }: {
   data: FbaState;
   scope: FbaScope;
   catalog: Sku[];
   shipment: Document;
   bindings: Binding[];
   initial?: FbaBatch;
+  referenceId?: string;
   canWrite: boolean;
   saved: () => void;
   onGuardChange: (guard: OverviewGuard) => void;
@@ -82,7 +88,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
   const [tool,setTool]=useState<""|"history"|"reports"|"files"|"time"|"add"|"upload">("");
   const [referenceOverride,setReferenceOverride]=useState<{base:FbaState;value:FbaState["references"]}>();
   const references=(referenceOverride?.base===data?referenceOverride.value:data.references).filter(item=>item.scope_id===scope.id&&item.shipment_id===shipment.id&&item.shipment_revision===shipment.revision);
-  const soleReference=references.length===1?references[0]:undefined;
+  const soleReference=references.find(item=>item.id===referenceId)||(references.length===1?references[0]:undefined);
   const empty = (): FbaReceiptDraft => ({ reference_link_id:soleReference?.id||"",reference_number:soleReference?.reference_id||"",business_date: today(), reason: "", lines: [...new Set(bindings.map(binding => binding.sku_id))].map((sku, index) => ({ line_id: String(index + 1), sku_id: sku, quantity: "", selected: bindings.some(binding => binding.sku_id === sku && amount(binding.units) > amount(binding.received_units)), allocations: [] })) });
   const [value, setValue] = useState<FbaReceiptDraft>(initial?.draft_payload ? {...initial.draft_payload,reference_link_id:initial.draft_payload.reference_link_id||soleReference?.id||"",reference_number:initial.draft_payload.reference_number||soleReference?.reference_id||""} : empty);
   const [record, setRecord] = useState(initial);
@@ -177,16 +183,21 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
     setError("");
     setReview(false);
     setSuccess("");
-    setValue(previous => ({ ...previous, lines: previous.lines.map(line => line.line_id === id ? allocate({ ...line, ...patch }, bindings) : line) }));
+    setValue(previous => ({ ...previous, lines: previous.lines.map(line => line.line_id === id ? allocate({ ...line, ...(patch.quantity!==undefined&&patch.quantity!==line.quantity&&sourceRow(line)?.business_candidates?.length?{overlap_checked:false,independent_occurrence:false,existing_event_id:undefined,receipt_links:[]}:{}), ...patch }, bindings) : line) }));
   }
-  function fillPending() {
+  const sameEventLines=value.lines.filter(line=>{const row=sourceRow(line);return line.selected&&row&&!row.same_file_candidates.length&&row.existing_candidates.length===1&&row.existing_candidates[0]!.units===line.quantity&&row.quantity===line.quantity&&line.decision!=="SAME";});
+  function fillExisting(){
+    setError("");setSuccess("");setReview(false);
+    setValue(previous=>({...previous,lines:previous.lines.map(line=>{if(!sameEventLines.some(item=>item.line_id===line.line_id))return line;const event=sourceRow(line)!.existing_candidates[0]!;return allocate({...line,decision:"SAME",receipt_mode:"SAME",existing_event_id:event.id,overlap_checked:true,independent_occurrence:false,receipt_links:[]},bindings);})}));
+  }
+  function fillPending(overwrite = false) {
     const selectedManual = value.lines.filter(line => line.selected && !line.batch_id);
     if (new Set(selectedManual.map(line => line.sku_id)).size !== selectedManual.length) {
       setError("同一规格有多条手工记录，请逐条填写本次数量。");
       setFillPrompt(false);
       return;
     }
-    setValue(previous => ({ ...previous, lines: previous.lines.map(line => line.selected && !line.batch_id ? allocate({ ...line, quantity: (remaining(line.sku_id) > 0n ? remaining(line.sku_id) : 0n).toString() }, bindings) : line) }));
+    setValue(previous => ({ ...previous, lines: previous.lines.map(line => line.selected && !line.batch_id && (overwrite || !line.quantity) ? allocate({ ...line, quantity: (remaining(line.sku_id) > 0n ? remaining(line.sku_id) : 0n).toString() }, bindings) : line) }));
     setFillPrompt(false);
     setReview(false);
     setSuccess("");
@@ -194,16 +205,23 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
   function incomingRows(report: FbaBatch) {
     return report.rows.filter(row => !row.posting_block && (!row.ledger_kind || row.ledger_kind==="RECEIPT") && row.raw["Event Type"]==="Receipts" && !!chosenReference && row.raw["Reference ID"]===chosenReference.reference_id && row.bindings.some(binding => binding.shipment_id === shipment.id) && !report.resolved.some(item => String(item.source_row) === String(row.source_row)) && integer(row.quantity) && row.identity && !report.issues.some(issue => issue.row === row.source_row));
   }
+  function needsOverlapReview(row: FbaRow) {
+    return !!row.receipt_candidates?.some(event => event.shipment_id === shipment.id && amount(event.uncovered_units) > 0n) || !!row.existing_candidates.length || !!row.same_file_candidates.length || !!row.business_candidates?.length;
+  }
   function receiveReport(report: FbaBatch) {
-    setError("");
+    setError("");setSuccess("");
     onReport(report);
-    if(reports.some(existing => existing.id === report.id)) {
-      setError("此报告已在当前接收表中，原核对输入已保留。");
-      return;
-    }
     const incoming = incomingRows(report);
     if(!incoming.length) {
+      const scopedRows=report.rows.filter(row=>row.raw["Reference ID"]===chosenReference?.reference_id&&row.bindings.some(binding=>binding.shipment_id===shipment.id));
+      if(scopedRows.length&&scopedRows.every(row=>report.resolved.some(item=>String(item.source_row)===String(row.source_row)))) {
+        setSuccess("本货件的这些收货明细已处理，无需重复入库。");return;
+      }
       setError("原报告已保留，当前没有可填入本批的正数接收行。请在“收货表记录”中选择该报告，核对身份、来源或更正。");
+      return;
+    }
+    if(reports.some(existing => existing.id === report.id)) {
+      setSuccess("此报告已在当前接收表中，原核对输入已保留。");
       return;
     }
     setPendingImport(report);
@@ -221,7 +239,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
       const conflict = value.lines.some(line => !line.batch_id && line.sku_id === row.identity!.sku_id && amount(line.quantity) > 0n) && !replace.includes(row.identity!.sku_id);
       if(conflict)
         continue;
-      lines.push(allocate({ line_id: String(++nextId), sku_id: row.identity!.sku_id, selected: true, quantity: row.quantity, allocations: [], batch_id: report.id, source_row: String(row.source_row), decision: "NEW", overlap_checked: !row.receipt_candidates?.some(event => event.shipment_id === shipment.id && amount(event.uncovered_units) > 0n) && !row.existing_candidates.length && !row.same_file_candidates.length }, bindings));
+      lines.push(allocate({ line_id: String(++nextId), sku_id: row.identity!.sku_id, selected: true, quantity: row.quantity, allocations: [], batch_id: report.id, source_row: String(row.source_row), decision: "NEW", overlap_checked: !needsOverlapReview(row) }, bindings));
     }
     setReports(previous => [...previous, report]);
     setValue(previous => ({ ...previous, lines }));
@@ -250,6 +268,10 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
       return "关联量超过本次确认量";
     if(line.decision === "SAME" && !line.existing_event_id)
       return "请选择对应原接收记录";
+    if(line.decision === "SAME"&&row?.existing_candidates.find(event=>event.id===line.existing_event_id)?.units!==line.quantity)
+      return "关联数量与原记录不同，请核对更正或另一次接收";
+    if(row?.business_candidates?.length&&line.decision!=="SAME"&&!line.independent_reason?.trim())
+      return "请填写另一次实际收货的依据";
     if(line.decision !== "SAME" && line.allocations.reduce((sum, allocation) => sum + amount(allocation.units), 0n) !== amount(line.quantity) - linkedUnits(line))
       return "请明确各来源分配";
     if(line.allocations.some(allocation => !integer(allocation.units)))
@@ -265,14 +287,14 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
       setError("请勾选实际到货规格并填写本次收货数量。");
       return false;
     }
-    if(!value.business_date || !value.reason.trim()) {
-      setError("请填写收货日期与收货依据。");
+    if(!value.business_date) {
+      setError("请选择收货日期。");
       document.getElementById(!value.business_date ? "fba-receipt-date" : "fba-receipt-reason")?.focus();
       return false;
     }
     const first = selected.find(line => invalid(line));
     if(first || overages.length) {
-      setError(first ? invalid(first) : "本次新增接收超过当前待收，请核对红色商品行。");
+      setError(first ? invalid(first) : "超出待收，请核对来源。");
       const target = document.getElementById(`fba-quantity-${first?.line_id || value.lines.find(line => line.sku_id === overages[0]?.sku_id)?.line_id}`);
       target?.scrollIntoView({ block: "center" });
       target?.focus();
@@ -295,7 +317,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
       setReview(true);
       return;
     }
-    command.submit(`${api}/commands/unified-save`, { scope_id: scope.id, shipment_id: shipment.id, expected_shipment_revision: shipment.revision, ...(record ? { batch_id: record.id, expected_revision: record.revision } : {}), draft_payload: value });
+    command.submit(`${api}/commands/unified-save`, { scope_id: scope.id, shipment_id: shipment.id, expected_shipment_revision: shipment.revision, ...(record ? { batch_id: record.id, expected_revision: record.revision } : {}), draft_payload: { ...value, reason: value.reason.trim() || "手工接收" } });
   }
   const visible = value.lines.filter(line => showComplete || remaining(line.sku_id) > 0n || line.batch_id || line.quantity);
   const groups = [...new Set(visible.map(line => catalog.find(sku => sku.sku_id === line.sku_id)?.style_code || "本批商品"))];
@@ -364,10 +386,11 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
       }} /></section>
     <div hidden={complete} className={styles.formBody}>
     <div className={styles.toolbar}>
-      <Button variant="secondary" disabled={locked || !value.lines.some(line => line.selected && !line.batch_id)} onClick={() => value.lines.some(line => line.selected && !line.batch_id && amount(line.quantity) > 0n) ? setFillPrompt(true) : fillPending()}>填入待入库数</Button>
+      {!!sameEventLines.length&&<Button variant="secondary" disabled={locked} onClick={fillExisting}>按已有记录填入 {sameEventLines.length} 行</Button>}
+      <Button variant="secondary" disabled={locked || !value.lines.some(line => line.selected && !line.batch_id)} onClick={() => fillPending()}>填入待入库数</Button><Button variant="quiet" disabled={locked} onClick={()=>setFillPrompt(true)}>覆盖已选</Button>
       {value.lines.some(line => remaining(line.sku_id) <= 0n) && <Button variant="quiet" onClick={() => setShowComplete(previous => !previous)}>{showComplete ? "收起已收齐商品" : "查看已收齐商品"}</Button>}
     </div>
-    {!!overages.length && <StatusMessage kind="danger" title={overages.every(binding => remaining(binding.sku_id) <= 0n) ? "本批已收齐，请核对是否重复申报" : "本次接收超出待收，请核对数量"}>
+    {!!overages.length && <StatusMessage kind="danger" title="超出待收">
       <div className={styles.toolbar}><Button variant="quiet" onClick={() => { setTool("history"); }}>查看已入库记录</Button><Button variant="secondary" disabled={locked} onClick={() => { importSection.current?.scrollIntoView({ block: "center" }); importSection.current?.querySelector<HTMLInputElement>("input[type=file]")?.focus(); }}>更换文件</Button></div>
     </StatusMessage>}
     <div className={styles.grid} tabIndex={0}>
@@ -401,8 +424,8 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
       <FormField label="收货日期" required>
         <Input id="fba-receipt-date" type="date" value={value.business_date} onChange={event => { setValue(previous => ({ ...previous, business_date: event.target.value })); setReview(false); }} />
       </FormField>
-      <FormField label="收货依据" required>
-        <Input id="fba-receipt-reason" value={value.reason} placeholder="填写收货凭证或核对说明" onChange={event => { setValue(previous => ({ ...previous, reason: event.target.value })); setReview(false); }} />
+      <FormField label="收货依据">
+        <Input id="fba-receipt-reason" value={value.reason} placeholder="备注（可选）" onChange={event => { setValue(previous => ({ ...previous, reason: event.target.value })); setReview(false); }} />
       </FormField>
     </fieldset>
     {changes.length > 0 && <section className={styles.adjustments}>
@@ -416,7 +439,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
       <p>本次确认 {total.toString()} 件，新增入库 {(total - linked).toString()} 件，关联已有接收 {linked.toString()} 件。</p>
       {selected.some(line => !line.batch_id) && <p>手工接收日期 {value.business_date}</p>}
       {selected.filter(line => line.batch_id).map(line => <p key={line.line_id}>{catalog.find(sku => sku.sku_id === line.sku_id)?.code || line.sku_id} · 报告接收日期 {sourceRow(line)?.business_date} · {sourceRow(line)?.raw.Disposition || "可售"}</p>)}
-      <p>{value.reason}</p>{changes.map(line => <p key={line.line_id}>{catalog.find(sku => sku.sku_id === line.sku_id)?.code || line.sku_id} 原表 {sourceRow(line)?.quantity} → {line.selected ? line.quantity : "本次不接收"} {line.adjustment_reason}</p>)}<Button variant="primary" disabled={locked || dirty || !record} onClick={() => record && command.submit(`${api}/commands/unified-confirm`, { batch_id: record.id, expected_revision: record.revision })}>确认收货 {total.toString()} 件</Button>
+      <p>{value.reason}</p>{changes.map(line => <p key={line.line_id}>{catalog.find(sku => sku.sku_id === line.sku_id)?.code || line.sku_id} 原表 {sourceRow(line)?.quantity} → {line.selected ? line.quantity : "本次不接收"} {line.adjustment_reason}</p>)}<Button variant="primary" disabled={locked || dirty || !record} onClick={() => record && command.submit(`${api}/commands/unified-confirm`, { batch_id: record.id, expected_revision: record.revision })}>{total===linked?`确认关联 ${linked} 件`:`确认新增 ${total-linked} 件`}</Button>
       <Button variant="quiet" disabled={locked} onClick={() => setReview(false)}>返回修改</Button>
     </section>}
     {!review && !complete && <div className={styles.footer}>
@@ -429,7 +452,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
         <section hidden={tool!=="time"} className={styles.toolPanel}>
       <FormField label="收货时间（选填，含洛杉矶UTC偏移）"><Input disabled={locked} value={value.occurred_at || ""} placeholder="2026-11-05T10:00:00-08:00" onChange={event => { setValue(previous => ({ ...previous, occurred_at: event.target.value })); setReview(false);setError("");setSuccess(""); }} /></FormField>
     </section>
-    <section hidden={tool!=="add"} className={styles.toolPanel}><div className={styles.toolbar}><select aria-label="选择收货商品" disabled={locked} value={extraSku} onChange={event => setExtraSku(event.target.value)}><option value="">选择本批商品</option>{[...new Set(bindings.map(binding => binding.sku_id))].map(id => <option key={id} value={id}>{catalog.find(sku => sku.sku_id === id)?.code || catalog.find(sku => sku.sku_id === id)?.label || id}</option>)}</select><Button variant="secondary" disabled={locked || !extraSku} onClick={() => { setValue(previous => ({ ...previous, lines: [...previous.lines, { line_id: String(Math.max(0, ...previous.lines.map(line => Number(line.line_id))) + 1), sku_id: extraSku, selected: true, quantity: "", allocations: [] }] })); setExtraSku("");setTool(""); setReview(false); }}>添加一行</Button></div></section>
+    <section hidden={tool!=="add"} className={styles.toolPanel}><div className={styles.toolbar}><SearchSelect aria-label="选择收货商品" disabled={locked} value={extraSku} onValueChange={selectedValue=> setExtraSku(selectedValue)}><option value="">选择本批商品</option>{[...new Set(bindings.map(binding => binding.sku_id))].map(id => <option key={id} value={id}>{catalog.find(sku => sku.sku_id === id)?.code || catalog.find(sku => sku.sku_id === id)?.label || id}</option>)}</SearchSelect><Button variant="secondary" disabled={locked || !extraSku} onClick={() => { setValue(previous => ({ ...previous, lines: [...previous.lines, { line_id: String(Math.max(0, ...previous.lines.map(line => Number(line.line_id))) + 1), sku_id: extraSku, selected: true, quantity: "", allocations: [] }] })); setExtraSku("");setTool(""); setReview(false); }}>添加一行</Button></div></section>
 
     <section hidden={tool!=="files"} className={styles.toolPanel} aria-label="文件与记录">
     {record && <div>
@@ -453,18 +476,19 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
     <StockDetailWindow compact open={!!pendingImport} onClose={() => setPendingImport(undefined)} title="导入收货表" closeLabel="关闭导入核对" dismissDisabled={false} returnFocus={null} viewKey="receipt-import">
       {pendingImport && <>
         <p className={styles.importFilename}>{pendingImport.filename}</p>
+        <div className={styles.dateSummary} aria-label="按业务日期核对">{[...new Set(previewRows.map(row=>row.business_date))].sort().map(day=>{const rows=previewRows.filter(row=>row.business_date===day);const review=rows.filter(needsOverlapReview);return <p key={day}><time>{day}</time><span>待核对 {review.length} 行</span><span>待新增确认 {rows.length-review.length} 行</span></p>;})}</div>
         {previewRows.length < pendingImport.rows.length && <StatusMessage kind="warning" title={`${previewRows.length} 行可填入本批，${pendingImport.rows.length - previewRows.length} 行留待核对`}>
           其余明细保留在收货表记录。
         </StatusMessage>}
         <div className={`${styles.historyGrid} ${styles.importPreview}`}>
           <table aria-label="导入接收预览">
-            <thead><tr><th>商品规格</th><th>报告数量</th><th>已填数量</th><th>替换已填</th></tr></thead>
+            <thead><tr><th>商品规格</th><th>报告数量</th><th>已填数量</th><th>接收关系</th><th>替换已填</th></tr></thead>
             <tbody>{[...new Set(previewRows.map(row => row.identity!.sku_id))].map(sku => {
               const code = catalog.find(item => item.sku_id === sku)?.code || sku;
               const manual = value.lines.filter(line => !line.batch_id && line.sku_id === sku && amount(line.quantity) > 0n).reduce((sum, line) => sum + amount(line.quantity), 0n);
               const quantity = previewRows.filter(row => row.identity!.sku_id === sku).reduce((sum, row) => sum + amount(row.quantity), 0n);
               return <tr key={sku}>
-                <th scope="row">{code}</th><td>{quantity.toString()}</td><td>{manual.toString()}</td>
+                <th scope="row">{code}</th><td>{quantity.toString()}</td><td>{manual.toString()}</td><td className={styles.importRelation}>{previewRows.some(row=>row.identity!.sku_id===sku&&needsOverlapReview(row))?"需核对重复或手工接收":"可填入"}</td>
                 <td>{manual > 0n ? <input type="checkbox"
                   aria-label={`${code} 已填 ${manual} 件，报告 ${quantity} 件，采用报告替换`}
                   checked={replace.includes(sku)}
@@ -483,7 +507,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
     <StockDetailWindow compact open={fillPrompt} onClose={() => setFillPrompt(false)} title="覆盖已选商品数量？" closeLabel="关闭覆盖提醒" dismissDisabled={false} returnFocus={null} viewKey="receipt-fill">
       <p>将已选手工商品的本次收货数量填为当前待收。</p>
       <Button variant="secondary" onClick={() => setFillPrompt(false)}>保留原输入</Button>
-      <Button onClick={fillPending}>填入待入库数</Button>
+      <Button onClick={()=>fillPending(true)}>覆盖填入</Button>
     </StockDetailWindow>
   </section>;
 }
@@ -544,18 +568,20 @@ function GroupRows({ group, lines, catalog, bindings, locked, remaining, invalid
       </tr>{isExpanded && <tr className={styles.detailRow}><td colSpan={6}><div className={styles.detail}>
               {row && <>
                 <p>{reports.find(report => report.id === line.batch_id)?.filename} · 第{line.source_row}行</p>
-                <p>{row.raw["Date and Time"]} · {row.raw.Disposition || "可售"} · 原表 {row.quantity} 件</p>{(candidates.length > 0 || row.existing_candidates.length > 0 || row.same_file_candidates.length > 0) && <FormField label={`第${line.source_row}行接收关系`}>
+                <p>{row.raw["Date and Time"]} · {row.raw.Disposition || "可售"} · 原表 {row.quantity} 件</p>{(candidates.length > 0 || row.existing_candidates.length > 0 || row.same_file_candidates.length > 0 || !!row.business_candidates?.length) && <FormField label={`第${line.source_row}行接收关系`}>
                   <select disabled={locked} value={!line.overlap_checked ? "" : line.decision === "SAME" ? "SAME" : line.receipt_mode || (line.receipt_links?.length ? "LINK" : "NEW")} onChange={event => { setExpanded(previous => ({ ...previous, [line.line_id]: true })); update(line.line_id, { overlap_checked: !!event.target.value, receipt_mode: event.target.value as "NEW" | "LINK" | "SAME", decision: event.target.value === "SAME" ? "SAME" : "NEW", independent_occurrence: event.target.value === "NEW", receipt_links: event.target.value === "LINK" && candidates.length === 1 ? [{ event_id: candidates[0]!.id, units: (amount(line.quantity) < amount(candidates[0]!.uncovered_units) ? amount(line.quantity) : amount(candidates[0]!.uncovered_units)).toString() }] : [], existing_event_id: event.target.value === "SAME" && row.existing_candidates.length === 1 ? row.existing_candidates[0]!.id : undefined }); }}>
                     <option value="">请选择本次与已有记录的关系</option>
                     <option value="NEW">本次为另一次新增接收</option>{candidates.length > 0 && <option value="LINK">报告包含已手工接收数量</option>}{row.existing_candidates.length > 0 && <option value="SAME">与已核对报告为同一事件</option>}</select>
                 </FormField>}
                 {line.decision === "SAME" && <select aria-label={`第${line.source_row}行已有报告事件`} disabled={locked} value={line.existing_event_id || ""} onChange={event => update(line.line_id, { existing_event_id: event.target.value })}>
                   <option value="">选择原接收记录</option>{row.existing_candidates.map(event => <option key={event.id} value={event.id}>{event.event_key} · {event.units} 件</option>)}</select>}
+                {!!row.business_candidates?.length&&<div className={styles.businessReview}>{row.business_candidates.slice(0,5).map(event=><p key={`${event.id}:${event.units}`}>{event.business_date} · 已确认 {event.units} 件 · {event.reason}</p>)}</div>}
+                {!!row.business_candidates?.length&&line.overlap_checked&&line.decision!=="SAME"&&<FormField label={`第${line.source_row}行另一次收货依据`}><Input disabled={locked} value={line.independent_reason||""} placeholder="本次实际到货的单据或核对依据" onChange={event=>update(line.line_id,{independent_reason:event.target.value})}/></FormField>}
                 {candidates.length > 0 && line.overlap_checked && !line.independent_occurrence && line.decision !== "SAME" && candidates.map(event => <FormField key={event.id} label={`${event.business_date} · 接收记录${event.id} · 可关联${event.uncovered_units}件`} hint={event.evidence}>
 
                   <Input aria-label={`接收记录${event.id}关联件数`} disabled={locked} inputMode="numeric" value={line.receipt_links?.find(link => link.event_id === event.id)?.units || ""} onChange={input => update(line.line_id, { receipt_links: [...(line.receipt_links || []).filter(link => link.event_id !== event.id), ...(input.target.value && input.target.value !== "0" ? [{ event_id: event.id, units: input.target.value }] : [])] })} />
                 </FormField>)}</>}
-              {sources.length > 1 && line.decision !== "SAME" && sources.map(binding => <FormField key={binding.id} label={`来源${binding.source_line_id}本次新增件数 · 待收${(amount(binding.units) - amount(binding.received_units)).toString()}件`}>
+              {sources.length > 1 && line.decision !== "SAME" && sources.map(binding => <FormField key={binding.id} label={`${binding.order_number||`来源${binding.source_line_id}`} · 本次接收（待收${(amount(binding.units) - amount(binding.received_units)).toString()}）`}>
 
                 <Input disabled={locked} aria-label={`第${line.line_id}行来源${binding.id}件数`} inputMode="numeric" value={line.allocations.find(allocation => allocation.binding_id === binding.id)?.units || ""} onChange={event => update(line.line_id, { allocations: [...line.allocations.filter(allocation => allocation.binding_id !== binding.id), ...(event.target.value && event.target.value !== "0" ? [{ binding_id: binding.id, units: event.target.value }] : [])] })} />
               </FormField>)}

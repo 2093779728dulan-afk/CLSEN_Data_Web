@@ -69,7 +69,7 @@ class InternalIdentityFilter extends OncePerRequestFilter {
         boolean transport=inventoryWritesEnabled && request.getMethod().equals("POST") && path.matches("/internal/production/inventory/transport-(records|events)(/[1-9][0-9]*/correct)?");
         boolean displaySettings=inventoryWritesEnabled && request.getMethod().equals("POST") && path.equals(inventoryPrefix+"display-settings");
         boolean directory=(orderShipmentWritesEnabled||inventoryWritesEnabled)&&(path.matches("/internal/production/(factories|warehouses)(/[1-9][0-9]*)?")&&(request.getMethod().equals("POST")||request.getMethod().equals("PUT")));
-        boolean orderShipment=orderShipmentWritesEnabled && (path.equals("/internal/production/orders")||path.startsWith("/internal/production/orders/")||path.equals("/internal/production/shipments")||path.startsWith("/internal/production/shipments/"));
+        boolean orderShipment=orderShipmentWritesEnabled && (path.equals("/internal/production/production-status-presets")||path.equals("/internal/production/orders")||path.startsWith("/internal/production/orders/")||path.equals("/internal/production/shipments")||path.startsWith("/internal/production/shipments/"));
         boolean sourceCheck=orderShipmentWritesEnabled && request.getMethod().equals("POST") && Set.of("/internal/production/sources/orders/check","/internal/production/sources/shipments/check").contains(path);
         boolean files=orderShipmentWritesEnabled && request.getMethod().equals("POST") && (path.matches("/internal/production/files/(orders|shipments)/preview")||path.matches("/internal/production/files/previews/[0-9a-f-]{36}/confirm"));
         boolean fba=inventoryWritesEnabled && request.getMethod().equals("POST") && path.startsWith(inventoryPrefix+"fba-");

@@ -1,3 +1,4 @@
+import { selectChoice } from "../../test/selectChoice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -123,11 +124,11 @@ describe("independent stock workflows", () => {
     const original = api.read.getMockImplementation()!;
     api.read.mockImplementation((path, options) => path === "/api/production/skus?contract_version=2" ? Promise.resolve({ items: ["1001", "1002"].map(sku_id => ({ sku_id, label: `虚构规格${sku_id}`, status: "active" })) }) : original(path, options));
     const user = userEvent.setup(); mount("/production/stock/movements/new?kind=MOVE&sku_id=1001");
-    await screen.findByRole("option", { name: "虚构规格1002" });
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "QUALIFIED");
-    await user.selectOptions(screen.getByLabelText(/^目标货品状态/), "PENDING");
+    await screen.findByLabelText(/^商品颜色与尺码/);
+    await selectChoice(screen.getByLabelText(/^货品状态/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^目标货品状态/), "PENDING");
     await user.type(screen.getByLabelText(/^本次件数/), "2");
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1002");
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1002");
     expect(screen.getByLabelText(/^本次件数/)).toHaveValue("");
     expect(screen.getByLabelText(/^货品状态/)).toHaveValue("");
     expect(screen.getByLabelText(/^目标货品状态/)).toHaveValue("");
@@ -147,9 +148,9 @@ describe("independent stock workflows", () => {
   });
   it("quality changes use no bins and discard location-only input when changing purpose", async () => {
     const user = userEvent.setup(); mount("/production/stock/movements/new?kind=MOVE&intent=MOVE&sku_id=1001");
-    await screen.findByRole("option", { name: "虚构蓝色 M" });
+    await screen.findByLabelText(/^商品颜色与尺码/);
     expect(screen.queryByLabelText(/^来源库位/)).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "QUALIFIED");
     await user.click(screen.getByRole("button", { name: "移动库位" }));
     expect(screen.getByLabelText(/^来源库位/)).toBeRequired();
     await user.type(screen.getByLabelText(/^来源库位/), "A1");
@@ -159,7 +160,7 @@ describe("independent stock workflows", () => {
     const target = screen.getByLabelText(/^目标货品状态/);
     expect(target).toHaveValue("");
     expect(within(target).queryByRole("option", { name: "合格" })).not.toBeInTheDocument();
-    await user.selectOptions(target, "PENDING");
+    await selectChoice(target, "PENDING");
     await user.type(screen.getByLabelText(/^本次件数/), "2");
     await user.type(screen.getByLabelText(/^来源依据/), "虚构：重新检验2件");
     api.write.mockRejectedValue(new ApiRequestError(409, "test_stop", "保留质量输入"));
@@ -169,9 +170,9 @@ describe("independent stock workflows", () => {
   });
   it("same-warehouse bin moves keep quality and reject identical bins before writing", async () => {
     const user = userEvent.setup(); mount("/production/stock/movements/new?kind=MOVE&sku_id=1001");
-    await screen.findByRole("option", { name: "虚构蓝色 M" });
+    await screen.findByLabelText(/^商品颜色与尺码/);
     await user.click(screen.getByRole("button", { name: "移动库位" }));
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "QUALIFIED");
     await user.type(screen.getByLabelText(/^来源库位/), "A1");
     await user.type(screen.getByLabelText(/^目标库位/), "A1");
     await user.type(screen.getByLabelText(/^本次件数/), "1");
@@ -190,7 +191,7 @@ describe("independent stock workflows", () => {
     api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [{ ...balance, pending_units: "0" }, { ...balance, owner_id: "2", pending_units: "3" }], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }], writes_enabled: true }) : original(path, options));
     const user = userEvent.setup(); mount("/production/stock/movements/new?intent=INSPECT&sku_id=1001&warehouse_id=1&owner_id=2");
     await screen.findByText(/当前待检 3 件/);
-    await user.selectOptions(screen.getByLabelText(/^检验结果/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^检验结果/), "QUALIFIED");
     await user.type(screen.getByLabelText(/^本次件数/), "2");
     await user.type(screen.getByLabelText(/^来源依据/), "核对当前货权，不能串用货主1余额");
     api.write.mockRejectedValue(new ApiRequestError(409, "test_stop", "保留货权输入"));
@@ -211,7 +212,7 @@ describe("independent stock workflows", () => {
     expect(screen.getByText(/当前待检 3 件/)).toBeInTheDocument();
     expect(screen.getByText(/不是本次入库批次的剩余量/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^来源库位/)).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText(/^检验结果/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^检验结果/), "QUALIFIED");
     await user.type(screen.getByLabelText(/^本次件数/), "4");
     expect(screen.getByText("同商品本次处理合计4件，当前待检仅3件，请核对。")).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^来源依据/), "实际已检验，不按原入库量推算");
@@ -228,13 +229,13 @@ describe("independent stock workflows", () => {
     api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [{ ...balance, pending_units: "3" }], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }] }) : original(path, options));
     const user = userEvent.setup(); mount("/production/stock/movements/new?intent=INSPECT&kind=OUT&sku_id=1001&warehouse_id=1");
     await screen.findByRole("heading", { name: "登记待检处理" });
-    await user.selectOptions(screen.getByLabelText(/^检验结果/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^检验结果/), "QUALIFIED");
     await user.type(screen.getByLabelText(/^本次件数/), "2");
     await user.type(screen.getByLabelText(/^来源依据/), "部分合格，部分次品");
     await user.click(screen.getByRole("button", { name: "增加明细" }));
     const second = screen.getByRole("region", { name: "变动明细2" });
-    await user.selectOptions(within(second).getByLabelText(/^商品颜色与尺码/), "1001");
-    await user.selectOptions(within(second).getByLabelText(/^检验结果/), "DEFECTIVE");
+    await selectChoice(within(second).getByLabelText(/^商品颜色与尺码/), "1001");
+    await selectChoice(within(second).getByLabelText(/^检验结果/), "DEFECTIVE");
     await user.type(within(second).getByLabelText(/^本次件数/), "2");
     expect(screen.getAllByText("同商品本次处理合计4件，当前待检仅3件，请核对。")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
@@ -250,7 +251,7 @@ describe("independent stock workflows", () => {
     api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [{ ...balance, pending_units }], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }] }) : original(path, options));
     const user = userEvent.setup(); mount("/production/stock/movements/new?intent=INSPECT&sku_id=1001");
     await screen.findByRole("heading", { name: "登记待检处理" });
-    await user.selectOptions(screen.getByLabelText(/^检验结果/), "DEFECTIVE");
+    await selectChoice(screen.getByLabelText(/^检验结果/), "DEFECTIVE");
     await user.type(screen.getByLabelText(/^本次件数/), "1");
     await user.type(screen.getByLabelText(/^来源依据/), "无确认数量不放行");
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
@@ -282,16 +283,18 @@ describe("independent stock workflows", () => {
     await screen.findByRole("heading", { name: "从订单登记生产实收" });
     expect(screen.getByRole("link", { name: "虚构来源订单91" })).toHaveAttribute("href", "/production/orders/91");
     expect(screen.getByLabelText(/^商品颜色与尺码/)).toHaveValue("");
+    await user.click(screen.getByLabelText(/^商品颜色与尺码/));
     expect(screen.queryByRole("option", { name: "虚构规格1003" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
     expect(screen.queryByLabelText(/^订单分配件数/)).not.toBeInTheDocument();
-    await screen.findByRole("option", { name: "虚构规格1001" });
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1001");
+    await screen.findByLabelText(/^商品颜色与尺码/);
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1001");
     expect(screen.getByLabelText(/^本次件数/)).toHaveValue("");
     expect(screen.getByLabelText(/^货品状态/)).toHaveValue("");
     await user.type(screen.getByLabelText(/^本次件数/), "2");
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1002");
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1002");
     await user.clear(screen.getByLabelText(/^本次件数/)); await user.type(screen.getByLabelText(/^本次件数/), "3");
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "PENDING");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "PENDING");
     await user.type(screen.getByLabelText(/^来源依据/), "虚构订单实收，不按预计自动填量");
     api.write.mockRejectedValue(new ApiRequestError(409, "test_stop", "保留本次输入"));
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
@@ -300,9 +303,9 @@ describe("independent stock workflows", () => {
     expect((api.write.mock.calls[0]?.[1].body.lines as Record<string, unknown>[])[0]).not.toHaveProperty("loan_id");
     await user.click(screen.getByRole("button", { name: "增加明细" }));
     const second = screen.getByRole("region", { name: "变动明细2" });
-    await user.selectOptions(within(second).getByLabelText(/^商品颜色与尺码/), "1001");
+    await selectChoice(within(second).getByLabelText(/^商品颜色与尺码/), "1001");
     await user.type(within(second).getByLabelText(/^本次件数/), "1");
-    await user.selectOptions(within(second).getByLabelText(/^货品状态/), "QUALIFIED");
+    await selectChoice(within(second).getByLabelText(/^货品状态/), "QUALIFIED");
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
     expect(api.write.mock.calls[1]?.[1].body).toMatchObject({ lines: [{ sku_id: "1002", production_allocations: [{ order_line_id: "93", units: "3" }] }, { sku_id: "1001", units: "1", purpose: "PRODUCTION_RECEIPT", production_allocations: [{ order_line_id: "92", units: "1" }] }] });
   });
@@ -345,19 +348,19 @@ describe("independent stock workflows", () => {
     api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [balance], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }], production_receipts_supported: true }) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [{ id: "91", business_number: "虚构生产来源", system_number: "PO-91", revision: "1", lines: [{ id: "92", sku_id: "1001", expected_units: "20" }] }], total: 1, page: 1, page_size: 20 }) : original(path, options));
     const user = userEvent.setup(); mount("/production/stock/movements/new?kind=IN&sku_id=1001");
     await screen.findByRole("option", {name:"生产实收入库（关联订单）"});
-    await user.selectOptions(await screen.findByLabelText(/^用途/), "PRODUCTION_RECEIPT");
-    await user.selectOptions(await screen.findByLabelText(/^来源订单行1/), "92");
+    await selectChoice(await screen.findByLabelText(/^用途/), "PRODUCTION_RECEIPT");
+    await selectChoice(await screen.findByLabelText(/^来源订单行1/), "92");
     await user.type(screen.getByLabelText(/^订单分配件数1/), "2");
     await user.type(screen.getByLabelText(/^本次件数/), "3");
     expect(screen.getByText("订单分配合计必须等于本次件数。")).toBeInTheDocument();
     await user.clear(screen.getByLabelText(/^本次件数/)); await user.type(screen.getByLabelText(/^本次件数/), "2");
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "QUALIFIED");
     await user.type(screen.getByLabelText(/^来源依据/), "虚构工厂实收");
     api.write.mockRejectedValue(new ApiRequestError(409, "test_stop", "保留输入用于核对"));
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
     await screen.findByText("保留输入用于核对");
     expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ lines: [{ purpose: "PRODUCTION_RECEIPT", production_allocations: [{ order_line_id: "92", units: "2" }] }] });
-    await user.selectOptions(screen.getByLabelText(/^用途/), "RECEIPT");
+    await selectChoice(screen.getByLabelText(/^用途/), "RECEIPT");
     expect(screen.queryByLabelText(/^来源订单行1/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
     expect((api.write.mock.calls[1]?.[1].body.lines as Record<string, unknown>[])[0]).not.toHaveProperty("production_allocations");
@@ -529,15 +532,15 @@ describe("independent stock workflows", () => {
     await user.type(screen.getByLabelText("搜索款号或 SKU"), "QA-1101");
     expect(screen.getByLabelText(/^商品颜色与尺码/)).toHaveValue("");
     expect(screen.queryByRole("option", { name: "QA-2202 · Red / M" })).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1001");
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1001");
     expect(screen.queryByRole("option", { name: /其他货主不可选/ })).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("关联收发安排（可选）"), "91");
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1002");
+    await selectChoice(screen.getByLabelText("关联收发安排（可选）"), "91");
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1002");
     expect(screen.getByLabelText("关联收发安排（可选）")).toHaveValue("");
     expect(screen.getByText(/期初未就绪/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1001");
-    await user.selectOptions(screen.getByLabelText("关联收发安排（可选）"), "91");
-    await user.selectOptions(screen.getByLabelText(/^仓库/), "2");
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1001");
+    await selectChoice(screen.getByLabelText("关联收发安排（可选）"), "91");
+    await selectChoice(screen.getByLabelText(/^仓库/), "2");
     expect(screen.getByLabelText("关联收发安排（可选）")).toHaveValue("");
     expect(api.write).not.toHaveBeenCalled();
   });
@@ -549,7 +552,7 @@ describe("independent stock workflows", () => {
     expect(screen.getByLabelText(/^商品颜色与尺码/)).toBeDisabled();
     expect(screen.getByLabelText(/^仓库/)).toBeDisabled();
     expect(screen.getByLabelText(/^本次操作/)).toHaveValue("RETURN");
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "PENDING");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "PENDING");
     await user.type(screen.getByLabelText(/^本次件数/), "4");
     await user.type(screen.getByLabelText(/^来源依据\/更正原因/), "FICTIONAL 归还");
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
@@ -643,9 +646,9 @@ describe("independent stock workflows", () => {
   it("requires real borrower details, preserves unsaved input and uses one operation after an unknown result", async () => {
     const user = userEvent.setup(); const router = mount("/production/stock/movements/new");
     await user.click(await screen.findByRole("button", { name: /离开仓库并继续跟踪归还/ }));
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "QUALIFIED");
-    await screen.findByRole("option", { name: "虚构蓝色 M" });
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1001");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "QUALIFIED");
+    await screen.findByLabelText(/^商品颜色与尺码/);
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1001");
     expect(screen.getByLabelText(/^实际借用人\/对象/)).toBeRequired(); await user.type(screen.getByLabelText(/^实际借用人\/对象/), "借用人甲"); await user.type(screen.getByLabelText(/^本次件数/), "7"); await user.type(screen.getByLabelText(/^来源依据\/更正原因/), "独立虚构借出");
     void router.navigate("/production/stock/loans"); await screen.findByText("还有未保存的内容"); await user.click(screen.getByRole("button", { name: "继续填写" })); expect(screen.getByLabelText(/^本次件数/)).toHaveValue("7");
     api.write.mockRejectedValueOnce(new Error("connection lost")); await user.click(screen.getByRole("button", { name: "保存库存草稿" })); await screen.findByText("保存结果未知，先核实原操作"); expect(screen.getByLabelText(/^本次件数/)).toBeDisabled();
@@ -655,7 +658,7 @@ describe("independent stock workflows", () => {
     const user = userEvent.setup(); mount("/production/stock/movements/81"); await screen.findByRole("button", { name: "预览库存影响" });
     api.write.mockRejectedValueOnce(new ApiRequestError(409, "insufficient_available_stock", "只允许3件")); await user.click(screen.getByRole("button", { name: "预览库存影响" })); await screen.findByText("只允许3件"); expect(screen.getByRole("link", { name: "编辑草稿" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "更多" })); await user.click(screen.getByRole("menuitem", { name: "查看操作历史" })); await screen.findByText(/qa.admin · 虚构管理员.*确认过账/); expect(screen.getByText(/实际借用人 虚构借用人/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("操作人员"), "1"); await user.click(screen.getByRole("button", { name: "查询用户操作" })); await waitFor(() => expect(api.read).toHaveBeenCalledWith("/api/production/inventory/history?actor_id=1", expect.anything()));
+    await selectChoice(screen.getByLabelText("操作人员"), "1"); await user.click(screen.getByRole("button", { name: "查询用户操作" })); await waitFor(() => expect(api.read).toHaveBeenCalledWith("/api/production/inventory/history?actor_id=1", expect.anything()));
   });
   it("does not convert missing quality counts to zero and previews opening before confirmation", async () => {
     const original = api.read.getMockImplementation()!;
@@ -669,7 +672,7 @@ describe("independent stock workflows", () => {
   it("can cancel only part of a plan and retains the original plan identity", async () => {
     const user = userEvent.setup(); const original = api.read.getMockImplementation()!;
     api.read.mockImplementation((path: string) => path === "/api/production/inventory/plans" ? Promise.resolve({ items: [{ id: "91", warehouse_id: "1", owner_id: "1", sku_id: "1001", direction: "IN", units: "4", completed_units: "1", cancelled_units: "0", remaining_units: "3", planned_on: "2026-10-20", source_reference: "虚构收货安排", loan_id: null, revision: "2" }] }) : original(path));
-    mount("/production/stock/plans"); await user.click(await screen.findByRole("button", { name: "修改日期/数量" })); await user.selectOptions(screen.getByLabelText("安排处理方式"), "cancel"); await user.clear(screen.getByLabelText("本次取消件数")); await user.type(screen.getByLabelText("本次取消件数"), "1"); await user.type(screen.getByLabelText("安排说明/处理原因"), "取消其中一件"); api.write.mockResolvedValueOnce({ id: "91" }); await user.click(screen.getByRole("button", { name: "核对取消影响" })); expect(api.write).not.toHaveBeenCalled(); await user.click(screen.getByRole("button", { name: "确认取消" }));
+    mount("/production/stock/plans"); await user.click(await screen.findByRole("button", { name: "修改日期/数量" })); await selectChoice(screen.getByLabelText("安排处理方式"), "cancel"); await user.clear(screen.getByLabelText("本次取消件数")); await user.type(screen.getByLabelText("本次取消件数"), "1"); await user.type(screen.getByLabelText("安排说明/处理原因"), "取消其中一件"); api.write.mockResolvedValueOnce({ id: "91" }); await user.click(screen.getByRole("button", { name: "核对取消影响" })); expect(api.write).not.toHaveBeenCalled(); await user.click(screen.getByRole("button", { name: "确认取消" }));
     await waitFor(() => expect(api.write).toHaveBeenCalled()); expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/inventory/plans/91/cancel"); expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ units: "1", expected_revision: "2", reason: "取消其中一件" });
   });
   it("explains the forecast and carries a plan into an actual movement without assuming the quantity", async () => {
@@ -705,7 +708,7 @@ describe("independent stock workflows", () => {
     const original = api.read.getMockImplementation()!;
     api.read.mockImplementation((path: string) => path.startsWith("/api/production/inventory/history?") ? Promise.resolve({ items: [{ document_kind: "stock", document_id: "81", revision: "3", actor_id: "1", actor_name: "虚构管理员", operation_kind: "CORRECT", reason: "原七件录错", created_at: "2026-10-14T06:04:00Z", before_value: { lines: [{ sku_id: "1001", quality: "QUALIFIED", purpose: "CONSUME", units: "7" }] }, after_value: { lines: [{ sku_id: "1001", quality: "QUALIFIED", purpose: "CONSUME", units: "6" }] } }] }) : original(path));
     const router = mount("/production/stock/plans"); const user = userEvent.setup();
-    await user.selectOptions(await screen.findByLabelText(/^商品颜色与尺码/), "1001");
+    await selectChoice(await screen.findByLabelText(/^商品颜色与尺码/), "1001");
     void router.navigate("/production/stock/history"); await screen.findByText("还有未保存的内容"); await user.click(screen.getByRole("button", { name: "放弃并离开" }));
     await user.click(await screen.findByText(/虚构管理员 · 更正原记录/));
     const lines = screen.getByRole("table", { name: "逐行数量变化" });
@@ -713,8 +716,10 @@ describe("independent stock workflows", () => {
   });
   it("warns after selecting only an inventory product", async () => {
     const router = mount("/production/stock"); await openTools("reserve");
+    await userEvent.click(screen.getByLabelText("库存SKU"));
     await screen.findByRole("option", { name: /虚构蓝色 M（虚构库存仓1）/ });
-    await userEvent.selectOptions(screen.getByLabelText("库存SKU"), "1:1:1001");
+    await userEvent.keyboard("{Escape}");
+    await selectChoice(screen.getByLabelText("库存SKU"), "1:1:1001");
     await act(async () => { await router.navigate("/production/stock/plans"); });
     expect(await screen.findByText("还有未保存的内容")).toBeInTheDocument();
     expect(api.write).not.toHaveBeenCalled();
@@ -756,8 +761,8 @@ describe("independent stock workflows", () => {
     expect(screen.getByLabelText("来源/实际领用对象（可选）")).not.toBeRequired();
 
     await user.click(screen.getByRole("button", { name: /^状态或库位/ }));
-    await user.selectOptions(screen.getByLabelText(/^商品颜色与尺码/), "1001");
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "QUALIFIED");
+    await selectChoice(screen.getByLabelText(/^商品颜色与尺码/), "1001");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "QUALIFIED");
     expect(screen.queryByLabelText(/^来源库位/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^目标库位/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "移动库位" }));
@@ -765,7 +770,7 @@ describe("independent stock workflows", () => {
     expect(screen.getByLabelText(/^来源库位/)).toBeRequired();
     expect(screen.getByLabelText(/^目标库位/)).toBeRequired();
     expect(screen.getByLabelText(/^目标库位/).closest("div")?.querySelector("label")).toHaveTextContent("*");
-    await user.selectOptions(screen.getByLabelText(/^货品状态/), "DEFECTIVE");
+    await selectChoice(screen.getByLabelText(/^货品状态/), "DEFECTIVE");
     expect(screen.getByLabelText(/^货品状态/)).toHaveValue("DEFECTIVE");
 
     await user.click(screen.getByRole("button", { name: /^盘点调整/ }));
@@ -780,9 +785,9 @@ describe("independent stock workflows", () => {
     const original = api.read.getMockImplementation()!;
     api.read.mockImplementation((path, options) => path === "/api/production/inventory/documents/90" ? Promise.resolve({ ...doc, id: "90", kind: "ADJUST", reason: "虚构盘点调整", lines: [{ sku_id: "1001", units: "3", quality: "QUALIFIED", purpose: "COUNT", counted_on: "2026-10-14", evidence: "虚构盘点依据" }] }) : original(path, options));
     mount("/production/stock/movements/new?kind=ADJUST");
-    await screen.findByRole("option", { name: /虚构蓝色 M/ });
-    await user.selectOptions(await screen.findByLabelText("盘点商品1"), "1001");
-    await user.selectOptions(screen.getByLabelText("盘点商品1状态"), "QUALIFIED");
+    await screen.findByLabelText("盘点商品1");
+    await selectChoice(await screen.findByLabelText("盘点商品1"), "1001");
+    await selectChoice(screen.getByLabelText("盘点商品1状态"), "QUALIFIED");
     await user.type(screen.getByLabelText("盘点商品1实盘总数"), "3");
     fireEvent.change(screen.getByLabelText("盘点商品1截止日期"), { target: { value: "2026-10-14" } });
     await user.type(screen.getByLabelText("盘点商品1证据"), "虚构盘点依据");
@@ -807,13 +812,15 @@ it("uses the current catalog label after code assignment while keeping stock unc
   expect(within(table).getByRole("button",{name:"查看QA-1101 Blue M库存明细"})).toBeInTheDocument();
   expect(table).toHaveTextContent("3 / 3");
   await openTools("reserve");
+  await userEvent.click(screen.getByLabelText("库存SKU"));
   expect(screen.getByRole("option",{name:"QA-AMAZON-CONFIRMED · Blue / M（虚构库存仓1） · 货权 1"})).toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
   expect(screen.queryByText("正式SKU待补")).not.toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
 });
 
 it("preserves an unsaved occupancy form across collapsing a style and the action panel",async()=>{
-  mount("/production/stock");await openTools("reserve");await userEvent.selectOptions(screen.getByLabelText("库存SKU"),"1:1:1001");
+  mount("/production/stock");await openTools("reserve");await selectChoice(screen.getByLabelText("库存SKU"),"1:1:1001");
   await userEvent.click(screen.getByRole("button",{name:"展开款号QA-1101"}));await userEvent.click(screen.getByRole("button",{name:"收起款号QA-1101"}));await userEvent.click(screen.getByRole("button",{name:"收起办理"}));await userEvent.click(screen.getByRole("button",{name:"更多"}));await userEvent.click(screen.getByRole("menuitem",{name:"继续当前办理"}));expect(screen.getByLabelText("库存SKU")).toHaveValue("1:1:1001");expect(api.write).not.toHaveBeenCalled();
 });
 it("shares availability and recovers its failed root policy from refresh",async()=>{
@@ -824,7 +831,7 @@ it("uses scoped quantity details and retains all original record evidence withou
   mount("/production/stock?sku_id=1001&sku_detail=1");expect(await screen.findByRole("region",{name:"当前SKU质量与占用"})).toHaveTextContent("借出未还7件");await userEvent.click(screen.getByRole("button",{name:"关闭数量明细"}));await openTools();await userEvent.click(screen.getByRole("button",{name:"查看QA-1101 Blue M库存明细"}));expect(screen.getByRole("region",{name:"库存明细"})).toHaveTextContent("借出未还7 件");expect(screen.queryByRole("table",{name:/颜色尺码/})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
 });
 it("guards replacing an unsaved action and true page navigation while allowing table presentation",async()=>{
-  const router=mount("/production/stock");await openTools("reserve");await userEvent.selectOptions(screen.getByLabelText("库存SKU"),"1:1:1001");await userEvent.click(screen.getByRole("button",{name:"展开款号QA-1101"}));expect(screen.queryByText("还有未保存的内容")).not.toBeInTheDocument();
+  const router=mount("/production/stock");await openTools("reserve");await selectChoice(screen.getByLabelText("库存SKU"),"1:1:1001");await userEvent.click(screen.getByRole("button",{name:"展开款号QA-1101"}));expect(screen.queryByText("还有未保存的内容")).not.toBeInTheDocument();
   await openTools();expect(await screen.findByText("还有未保存的办理内容")).toBeInTheDocument();await userEvent.click(screen.getByRole("button",{name:"继续当前办理"}));expect(screen.getByLabelText("库存SKU")).toHaveValue("1:1:1001");await act(async()=>{await router.navigate("/production/stock/plans");});expect(await screen.findByText("还有未保存的内容")).toBeInTheDocument();expect(screen.getByRole("dialog",{name:"还有未保存的内容"}).closest("dialog")).not.toBeNull();expect(api.write).not.toHaveBeenCalled();await userEvent.click(screen.getByRole("button",{name:"继续填写"}));expect(screen.getByLabelText("库存SKU")).toHaveValue("1:1:1001");
 });
 it("seeds scoped occupancy and submits the selected owner and balance revision through the original command",async()=>{
@@ -833,12 +840,12 @@ it("seeds scoped occupancy and submits the selected owner and balance revision t
   api.write.mockRejectedValue(new ApiRequestError(409,'test_stop','本次不保存'));
   mount('/production/stock?sku_id=1001&sku_detail=1&stock_scope=1&stock_owner=2');
   await userEvent.click(await screen.findByRole('button',{name:'办理'}));await userEvent.click(screen.getByRole('menuitem',{name:'预留或冻结库存'}));
-  expect(await screen.findByLabelText('库存SKU')).toHaveValue('1:2:1001');expect(screen.getByLabelText('货权')).toHaveValue('2');expect(api.write).not.toHaveBeenCalled();
-  await userEvent.selectOptions(screen.getByLabelText('占用类型'),'holds');await userEvent.type(screen.getByLabelText('占用数量'),'1');await userEvent.type(screen.getByLabelText('占用原因'),'虚构范围核对');await userEvent.click(screen.getByRole('button',{name:'确认占用'}));await screen.findByText('本次不保存');
+  expect(await screen.findByLabelText('库存SKU')).toHaveValue('1:2:1001');expect(screen.queryByLabelText('货权')).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+  await selectChoice(screen.getByLabelText('占用类型'),'holds');await userEvent.type(screen.getByLabelText('占用数量'),'1');await userEvent.type(screen.getByLabelText('占用原因'),'虚构范围核对');await userEvent.click(screen.getByRole('button',{name:'确认占用'}));await screen.findByText('本次不保存');
   expect(api.write.mock.calls[0]?.[1].body).toMatchObject({warehouse_id:'1',owner_id:'2',sku_id:'1001',expected_balance_revision:'2'});
 });
 it("keeps an unknown occupancy command mounted while browsing and refuses to discard it for another action",async()=>{
-  api.write.mockRejectedValue(new ApiRequestError(500,'test_unknown','虚构未知结果'));mount('/production/stock');await openTools('reserve');await userEvent.selectOptions(screen.getByLabelText('库存SKU'),'1:1:1001');await userEvent.selectOptions(screen.getByLabelText('占用类型'),'holds');await userEvent.type(screen.getByLabelText('占用数量'),'1');await userEvent.type(screen.getByLabelText('占用原因'),'虚构核对');await userEvent.click(screen.getByRole('button',{name:'确认占用'}));await screen.findByText('保存结果未知，先核实原操作');
+  api.write.mockRejectedValue(new ApiRequestError(500,'test_unknown','虚构未知结果'));mount('/production/stock');await openTools('reserve');await selectChoice(screen.getByLabelText('库存SKU'),'1:1:1001');await selectChoice(screen.getByLabelText('占用类型'),'holds');await userEvent.type(screen.getByLabelText('占用数量'),'1');await userEvent.type(screen.getByLabelText('占用原因'),'虚构核对');await userEvent.click(screen.getByRole('button',{name:'确认占用'}));await screen.findByText('保存结果未知，先核实原操作');
   await userEvent.click(screen.getByRole('button',{name:'展开款号QA-1101'}));await openTools();expect(await screen.findByText('先核实保存结果')).toBeInTheDocument();expect(screen.queryByRole('button',{name:'放弃并更换'})).not.toBeInTheDocument();expect(api.write).toHaveBeenCalledTimes(1);
 });
 it("opens the original borrow form inline and retains it while the style is collapsed",async()=>{
@@ -875,10 +882,10 @@ it('keeps quantity details and handling inside the same persistent window',async
 });
 it('explains a mismatched occupancy scope instead of silently ignoring confirmation',async()=>{
   const original=api.read.getMockImplementation()!;api.read.mockImplementation((path,options)=>path.split('?')[0]!.endsWith('/availability')?Promise.resolve({items:[balance],scopes:[{warehouse_id:'1',owner_id:'1',warehouse_name:'虚构库存仓1'},{warehouse_id:'2',owner_id:'1',warehouse_name:'未建账仓'}],writes_enabled:true}):original(path,options));
-  mount('/production/stock');await openTools('reserve');await userEvent.selectOptions(screen.getByLabelText('库存SKU'),'1:1:1001');await userEvent.selectOptions(screen.getByLabelText('仓库'),'2');await userEvent.selectOptions(screen.getByLabelText('占用类型'),'holds');await userEvent.type(screen.getByLabelText('占用数量'),'1');await userEvent.type(screen.getByLabelText('占用原因'),'虚构范围核对');
+  mount('/production/stock');await openTools('reserve');await selectChoice(screen.getByLabelText('库存SKU'),'1:1:1001');await selectChoice(screen.getByLabelText('仓库'),'2');await selectChoice(screen.getByLabelText('占用类型'),'holds');await userEvent.type(screen.getByLabelText('占用数量'),'1');await userEvent.type(screen.getByLabelText('占用原因'),'虚构范围核对');
   // Native required validation normally blocks this stale selection; also check the submit handler itself.
   fireEvent.submit(screen.getByRole('button',{name:'确认占用'}).closest('form')!);expect(await screen.findByText('请选择有效的库存范围')).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
-  await userEvent.selectOptions(screen.getByLabelText('库存SKU'),'1:1:1001');expect(screen.queryByText('请选择有效的库存范围')).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+  await selectChoice(screen.getByLabelText('库存SKU'),'1:1:1001');expect(screen.queryByText('请选择有效的库存范围')).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
 });
 
 
@@ -891,4 +898,15 @@ it("carries the exact warehouse and owner of an outbound arrangement into the un
   const query=new URLSearchParams(link.getAttribute("href")!.split("?")[1]);
   expect(Object.fromEntries(query)).toMatchObject({plan_id:"91",warehouse_id:"1",owner_id:"7",sku_id:"1001",flow:"guided",purpose:"WAREHOUSE_DISPATCH"});
   expect(api.write).not.toHaveBeenCalled();
+});
+
+it.each([false,true])("only shows the reservation owner selector when multiple owners exist: %s",async multiple=>{
+ const original=api.read.getMockImplementation()!;
+ api.read.mockImplementation((path,options)=>path.split("?")[0]==="/api/production/inventory/availability"?Promise.resolve({items:[balance],scopes:[{warehouse_id:"1",warehouse_name:"虚构库存仓1",owner_id:"1",owner_name:"自有"},...(multiple?[{warehouse_id:"1",warehouse_name:"虚构库存仓1",owner_id:"2",owner_name:"第二货主"}]:[])]}):original(path,options));
+ mount("/production/stock");await openTools("reserve");
+ await screen.findByRole("combobox",{name:"库存SKU"});
+ expect(within(screen.getByRole("combobox",{name:"仓库"})).getAllByRole("option")).toHaveLength(1);
+ if(multiple){const select=screen.getByRole("combobox",{name:"货权"});await selectChoice(select,"2");expect(select).toHaveValue("2");}
+ else expect(screen.queryByRole("combobox",{name:"货权"})).not.toBeInTheDocument();
+ expect(api.write).not.toHaveBeenCalled();
 });

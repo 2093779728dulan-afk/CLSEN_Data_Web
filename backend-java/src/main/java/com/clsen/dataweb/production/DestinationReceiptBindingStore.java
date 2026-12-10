@@ -21,8 +21,18 @@ final class DestinationReceiptBindingStore {
         if(!"WAREHOUSE_DISPATCH".equals(header.get("dispatch_purpose")) || header.get("cartons")!=null)return;
         db.update("UPDATE destination_shipment_binding SET is_active=FALSE WHERE site_id=? AND shipment_id=? AND is_active=TRUE",c.site(),shipment);
         if(!"CONFIRMED".equals(status))return;
-        for(var source:db.queryForList("SELECT id,sku_id,actual_units FROM production_shipment_source_line WHERE site_id=? AND shipment_id=? AND is_active=TRUE ORDER BY id",c.site(),shipment))
-            db.update("INSERT INTO destination_shipment_binding(site_id,shipment_id,source_line_id,allocation_id,carton_id,sku_id,units,shipment_revision,actor_id,actor_name,reason) VALUES(?,?,?,NULL,'',?,?,?,?,?,?)",c.site(),shipment,source.get("id"),source.get("sku_id"),source.get("actual_units"),revision,c.actor(),c.actorName(),"按已确认本批货物明细建立来源关联，无箱明细。");
+        var sources=db.queryForList("SELECT id,sku_id,actual_units FROM production_shipment_source_line WHERE site_id=? AND shipment_id=? AND is_active=TRUE ORDER BY id",c.site(),shipment);
+        var allocations=db.queryForList("SELECT a.id,a.source_line_id,a.units FROM production_shipment_allocation a JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id WHERE a.site_id=? AND x.shipment_id=? AND x.is_active=TRUE AND a.is_active=TRUE ORDER BY a.id",c.site(),shipment);
+        for(var source:sources) {
+            long assigned=0;
+            for(var allocation:allocations)if(number(allocation.get("source_line_id"))==number(source.get("id"))) {
+                assigned=Math.addExact(assigned,number(allocation.get("units")));
+                db.update("INSERT INTO destination_shipment_binding(site_id,shipment_id,source_line_id,allocation_id,carton_id,sku_id,units,shipment_revision,actor_id,actor_name,reason) VALUES(?,?,?,?,'',?,?,?,?,?,?)",c.site(),shipment,source.get("id"),allocation.get("id"),source.get("sku_id"),allocation.get("units"),revision,c.actor(),c.actorName(),"沿已确认订单分配建立来源关联，无箱明细。");
+            }
+            long remainder=Math.subtractExact(number(source.get("actual_units")),assigned);
+            if(remainder<0)throw conflict("订单分配超过本批来源数量，请核对后重试。");
+            if(remainder>0)db.update("INSERT INTO destination_shipment_binding(site_id,shipment_id,source_line_id,allocation_id,carton_id,sku_id,units,shipment_revision,actor_id,actor_name,reason) VALUES(?,?,?,NULL,'',?,?,?,?,?,?)",c.site(),shipment,source.get("id"),source.get("sku_id"),remainder,revision,c.actor(),c.actorName(),"本批未分配订单的货物，无箱明细。");
+        }
     }
 
     Object save(ProductionContext c,JsonNode input) {

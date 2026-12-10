@@ -29,3 +29,5 @@ export { Tooltip, type TooltipProps } from "./Tooltip";
 export { ContentReveal } from "./ContentReveal";
 
 export { Disclosure } from "./Disclosure";
+
+export { SearchSelect } from "./SearchSelect";

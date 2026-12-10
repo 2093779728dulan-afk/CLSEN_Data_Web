@@ -14,6 +14,8 @@ public class ProductionController {
     @GetMapping("/health") public Object health(){return Map.of("status","ok","version","1.1.0-SNAPSHOT");}
     @GetMapping("/workbench") public Object workbench(){return Map.of("version",2,"directory_supported",true);}
     @GetMapping("/inventory/progress-chains") public Object chains(HttpServletRequest r,@RequestParam Map<String,String> q){return service.chains(context(r),q);}
+    @GetMapping("/production-status-presets") public Object statusPresets(HttpServletRequest r){return service.productionStatusPresets(context(r));}
+    @PostMapping("/production-status-presets") public Object statusPresetsSave(HttpServletRequest r,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode body){return service.saveProductionStatusPresets(context(r),key,body);}
     @GetMapping("/factories") public Object factories(HttpServletRequest r,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="ACTIVE") String status,@RequestParam(defaultValue="1") int page){return service.directoryList(context(r),"factories",q,status,page,"","");}
     @PostMapping("/factories") public Object factory(HttpServletRequest r,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode body){return service.createFactory(context(r),key,body);}
     @GetMapping("/factories/{id}") public Object factoryDetail(HttpServletRequest r,@PathVariable long id){return service.directoryDetail(context(r),"factories",id);}

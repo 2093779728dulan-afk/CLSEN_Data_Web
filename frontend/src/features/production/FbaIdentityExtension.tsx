@@ -1,4 +1,4 @@
-import { Disclosure } from "../../design-system";
+import { SearchSelect, Disclosure } from "../../design-system";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, LinkButton, StatusMessage, Table } from "../../design-system";
@@ -57,9 +57,9 @@ export function FbaIdentityExtension({ scope, identities, catalog, canWrite, sav
       <thead><tr><th>Seller SKU</th><th>对应商品规格</th><th>ASIN</th><th>FNSKU</th></tr></thead>
       <tbody>{rows.map((row, index) => <tr key={`${index}:${row.seller_sku}`}>
         <th scope="row">{row.seller_sku}</th>
-        <td><select aria-label={`${row.seller_sku} 对应商品规格`} value={row.sku_id} disabled={locked} onChange={event => { setRows(current => current.map((item, number) => number === index ? { ...item, sku_id: event.target.value } : item)); setConfirmed(false); }}>
+        <td><SearchSelect aria-label={`${row.seller_sku} 对应商品规格`} value={row.sku_id} disabled={locked} onValueChange={selectedValue=> { setRows(current => current.map((item, number) => number === index ? { ...item, sku_id: selectedValue } : item)); setConfirmed(false); }}>
           <option value="">选择已建档规格</option>{options.map(sku => <option key={sku.sku_id} value={sku.sku_id}>{sku.code || sku.label}</option>)}
-        </select>{existing.has(row.sku_id) && <p className={styles.error}>本仓已有此规格</p>}{row.store !== scope.store_evidence && <p className={styles.error}>来源店铺与本仓不一致</p>}</td>
+        </SearchSelect>{existing.has(row.sku_id) && <p className={styles.error}>本仓已有此规格</p>}{row.store !== scope.store_evidence && <p className={styles.error}>来源店铺与本仓不一致</p>}</td>
         <td>{row.asin}</td><td>{row.fnsku}</td>
       </tr>)}</tbody>
     </Table>}

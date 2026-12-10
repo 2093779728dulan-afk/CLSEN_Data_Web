@@ -1,3 +1,4 @@
+import { selectChoice } from "../../test/selectChoice";
 import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -57,7 +58,7 @@ it("saves manual quantities with the selected shipment reference before final co
   expect(api.write).toHaveBeenCalledTimes(1);
   expect(api.write.mock.calls[0]![0]).toBe("/api/production/fba/commands/unified-save");
   expect(api.write.mock.calls[0]![1]).toMatchObject({ body: { shipment_id: "4", draft_payload: { lines: [{ quantity: "60", allocations: [{ binding_id: "8", units: "60" }] }] } } });
-  await userEvent.click(screen.getByRole("button", { name: "确认收货 60 件" }));
+  await userEvent.click(screen.getByRole("button", { name: "确认新增 60 件" }));
   await waitFor(() => expect(saved).toHaveBeenCalledOnce());
   expect(api.write.mock.calls[1]![0]).toBe("/api/production/fba/commands/unified-confirm");
   expect(screen.getByText("已接收 60 件")).toBeVisible();
@@ -95,8 +96,9 @@ it("links sixty manual units and allocates only the forty new units of a hundred
 
   await userEvent.upload(screen.getByLabelText("FBA收货表"), new File(["SIM"], "SIM.csv", { type: "text/csv" }));
   await userEvent.click(screen.getByRole("button", { name: "导入收货表" }));
+  expect(await screen.findByText("需核对重复或手工接收")).toBeVisible();
   await userEvent.click(await screen.findByRole("button", { name: "填入收货表" }));
-  await userEvent.selectOptions(screen.getByLabelText("第2行接收关系"), "LINK");
+  await selectChoice(screen.getByLabelText("第2行接收关系"), "LINK");
   await userEvent.type(screen.getByRole("textbox", { name: /^收货依据/ }), "SIM report covers manual receipt");
   await userEvent.click(screen.getByRole("button", { name: "核对收货 100 件" }));
   expect(await screen.findByRole("region", { name: "确认接收摘要" })).toHaveTextContent("新增入库 40 件，关联已有接收 60 件");
@@ -112,18 +114,57 @@ it("marks quantities exceeding the remaining shipment capacity", async () => {
   expect(api.write).not.toHaveBeenCalled();
 });
 
+it("requires a separate arrival basis for a changed report and clears the review after quantity edits", async () => {
+  const source={...report("40"),business_candidates:[{id:"9",event_key:"SIM-OLD",units:"40",batch_id:"6",source_row:"2",business_date:"2026-11-05",match_kind:"BUSINESS" as const,same_allowed:true,reason:"已有同日接收"}]};
+  source.rows=[{...source.rows[0]!,business_candidates:source.business_candidates,existing_candidates:[{id:"9",event_key:"SIM-OLD",units:"40",batch_id:"6",source_row:"2"}]}];
+  api.write.mockImplementation((path:string,options:{body:Record<string,unknown>})=>Promise.resolve(path.includes("/uploads")?source:{id:"20",revision:"1",status:"DRAFT",draft_payload:options.body.draft_payload,history:[]}));
+  renderEditor();await userEvent.upload(await screen.findByLabelText("FBA收货表"),new File(["SIM changed title"],"changed.csv",{type:"text/csv"}));await userEvent.click(screen.getByRole("button",{name:"导入收货表"}));await userEvent.click(await screen.findByRole("button",{name:"填入收货表"}));
+  await selectChoice(screen.getByLabelText("第2行接收关系"),"NEW");await userEvent.click(screen.getByRole("button",{name:"核对收货 40 件"}));expect(screen.getAllByText("请填写另一次实际收货的依据").length).toBeGreaterThan(0);
+  await userEvent.type(screen.getByLabelText("第2行另一次收货依据"),"SIM new physical receipt document");await userEvent.type(screen.getByRole("textbox",{name:/^收货依据/}),"SIM separate arrival");await userEvent.click(screen.getByRole("button",{name:"核对收货 40 件"}));expect(await screen.findByRole("region",{name:"确认接收摘要"})).toHaveTextContent("新增入库 40 件");
+  await userEvent.click(screen.getByRole("button",{name:"返回修改"}));await userEvent.clear(screen.getByLabelText("1112-Black-L第2行本次收货"));await userEvent.type(screen.getByLabelText("1112-Black-L第2行本次收货"),"45");expect(screen.getByLabelText("第2行接收关系")).toHaveValue("");
+});
+
+it("labels an evidence-only confirmation as an association rather than new stock",async()=>{
+  const source=report("40");source.rows[0]!.existing_candidates=[{id:"9",event_key:"SIM-OLD",units:"40",batch_id:"6",source_row:"2"}];
+  api.write.mockImplementation((path:string,options:{body:Record<string,unknown>})=>Promise.resolve(path.includes("/uploads")?source:path.endsWith("unified-save")?{id:"20",revision:"1",status:"DRAFT",draft_payload:options.body.draft_payload,history:[]}:{id:"20",revision:"2",status:"POSTED",added_units:"0",linked_units:"40",history:[]}));
+  renderEditor();await userEvent.upload(await screen.findByLabelText("FBA收货表"),new File(["SIM old receipt"],"old.csv",{type:"text/csv"}));await userEvent.click(screen.getByRole("button",{name:"导入收货表"}));await userEvent.click(await screen.findByRole("button",{name:"填入收货表"}));await userEvent.click(screen.getByRole("button",{name:"按已有记录填入 1 行"}));await userEvent.type(screen.getByRole("textbox",{name:/^收货依据/}),"SIM same receipt");await userEvent.click(screen.getByRole("button",{name:"核对收货 40 件"}));await userEvent.click(await screen.findByRole("button",{name:"确认关联 40 件"}));expect(await screen.findByText("已关联 40 件，库存未重复增加")).toBeVisible();
+});
+
 it("clears a previous import warning when a usable report is selected next", async () => {
   api.write.mockResolvedValue({ ...report(), resolved: [{ source_row: "2" }] });
   renderEditor();
   await userEvent.upload(await screen.findByLabelText("FBA收货表"), new File(["SIM processed"], "processed.csv", { type: "text/csv" }));
   await userEvent.click(screen.getByRole("button", { name: "导入收货表" }));
-  await screen.findByText(/当前没有可填入本批的正数接收行/);
+  await screen.findByText("本货件的这些收货明细已处理，无需重复入库。");
   api.write.mockResolvedValue(report());
   await userEvent.upload(screen.getByLabelText("FBA收货表"), new File(["SIM pending"], "pending.csv", { type: "text/csv" }));
   await userEvent.click(screen.getByRole("button", { name: "导入收货表" }));
   await userEvent.click(await screen.findByRole("button", { name: "填入收货表" }));
   expect(screen.getByRole("textbox", { name: "1112-Black-L第2行本次收货" })).toHaveValue("10");
-  expect(screen.queryByText(/当前没有可填入本批的正数接收行/)).not.toBeInTheDocument();
+  expect(screen.queryByText("本货件的这些收货明细已处理，无需重复入库。")).not.toBeInTheDocument();
+});
+
+it("distinguishes an edited report from the same report already processed in this editor", async () => {
+  api.write.mockResolvedValue(report());
+  renderEditor();
+  const upload = async (name: string) => {
+    await userEvent.upload(screen.getByLabelText("FBA收货表"), new File(["SIM same report"], name, { type: "text/csv" }));
+    await userEvent.click(screen.getByRole("button", { name: "导入收货表" }));
+  };
+  await screen.findByLabelText("FBA收货表");
+  await upload("original.csv");
+  await userEvent.click(await screen.findByRole("button", { name: "填入收货表" }));
+  const quantity = screen.getByRole("textbox", { name: "1112-Black-L第2行本次收货" });
+  await userEvent.clear(quantity);
+  await userEvent.type(quantity, "8");
+  await upload("renamed.csv");
+  expect(await screen.findByText("此报告已在当前接收表中，原核对输入已保留。")).toBeVisible();
+  expect(quantity).toHaveValue("8");
+  api.write.mockResolvedValue({ ...report(), resolved: [{ source_row: "2" }] });
+  await upload("processed.csv");
+  expect(await screen.findByText("本货件的这些收货明细已处理，无需重复入库。")).toBeVisible();
+  expect(screen.queryByText("此报告已在当前接收表中，原核对输入已保留。")).not.toBeInTheDocument();
+  expect(quantity).toHaveValue("8");
 });
 
 it("keeps read-only users from writing", async () => {
@@ -138,12 +179,10 @@ it("adds a separate manual line and asks for explicit quantities when a SKU has 
   await userEvent.type(await screen.findByRole("textbox", { name: "1112-Black-L第1行本次收货" }), "2");
   await userEvent.click(screen.getByRole("button",{name:"更多"}));
   await userEvent.click(screen.getByRole("menuitem",{name:"添加收货明细"}));
-  await userEvent.selectOptions(screen.getByLabelText("选择收货商品"), "11");
+  await selectChoice(screen.getByLabelText("选择收货商品"), "11");
   await userEvent.click(screen.getByRole("button", { name: "添加一行" }));
   expect(screen.getByRole("textbox", { name: "1112-Black-L第2行本次收货" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: /^填入待入库数$/ }));
-  const dialog = screen.getByRole("dialog", { name: "覆盖已选商品数量？" });
-  await userEvent.click(within(dialog).getByRole("button", { name: /^填入待入库数$/ }));
   expect(screen.getByText("同一规格有多条手工记录，请逐条填写本次数量。")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "1112-Black-L第1行本次收货" })).toHaveValue("2");
 });
@@ -191,7 +230,7 @@ it("receives a reviewed new product without asking for another identity file", a
  expect(screen.queryByLabelText("FBA商品资料CSV")).not.toBeInTheDocument();
  await userEvent.click(screen.getByRole("button",{name:"核对收货 4 件"}));
  expect(await screen.findByRole("region",{name:"确认接收摘要"})).toBeVisible();
- await userEvent.click(screen.getByRole("button",{name:"确认收货 4 件"}));
+ await userEvent.click(screen.getByRole("button",{name:"确认新增 4 件"}));
  await waitFor(()=>expect(saved).toHaveBeenCalledOnce());
  expect(api.write.mock.calls.map((call:unknown[])=>call[0])).toEqual(["/api/production/fba/commands/unified-save","/api/production/fba/commands/unified-confirm"]);
 });
@@ -263,7 +302,7 @@ it("keeps a missing-reference draft but prevents acceptance",async()=>{
 it("requires an explicit choice when a shipment has multiple references",async()=>{
   renderEditor(true,{references:[...data.references,{...data.references[0]!,id:"32",reference_id:"SIM-SECOND"}]});
   const select=await screen.findByLabelText("FBA货件号");expect(select).toHaveValue("");
-  await userEvent.selectOptions(select,"32");
+  await selectChoice(select,"32");
   await userEvent.type(screen.getByRole("textbox",{name:"1112-Black-L第1行本次收货"}),"5");
   await userEvent.type(screen.getByRole("textbox",{name:/^收货依据/}),"SIM selected second");
   await userEvent.click(screen.getByRole("button",{name:"核对收货 5 件"}));
@@ -302,7 +341,7 @@ it("requires reselecting a corrected reference without losing a restored draft",
  renderEditor(true,{references:[{...data.references[0]!,reference_id:"SIM-CORRECTED"}],batches:[{...draft,filename:"SIM.json",digest:"a".repeat(64)}]});
  const select=await screen.findByRole("combobox",{name:"FBA货件号"});expect(select).toHaveValue("");
  expect(screen.getByRole("textbox",{name:"1112-Black-L第1行本次收货"})).toHaveValue("5");
- await userEvent.selectOptions(select,"31");await userEvent.click(screen.getByRole("button",{name:"核对收货 5 件"}));
+ await selectChoice(select,"31");await userEvent.click(screen.getByRole("button",{name:"核对收货 5 件"}));
  expect(await screen.findByRole("region",{name:"确认接收摘要"})).toHaveTextContent("SIM-CORRECTED");
  expect(api.write.mock.calls[0]![1]).toMatchObject({body:{draft_payload:{reference_number:"SIM-CORRECTED",reference_link_id:"31"}}});
 });
@@ -337,14 +376,14 @@ it("keeps late report association accessible after the shipment is fully receive
  await userEvent.upload(screen.getByLabelText("FBA收货表"),new File(["SIM"],"SIM-late.csv",{type:"text/csv"}));
  await userEvent.click(screen.getByRole("button",{name:"导入收货表"}));await userEvent.click(await screen.findByRole("button",{name:"填入收货表"}));
  expect(screen.getByRole("textbox",{name:"1112-Black-L第2行本次收货"})).toHaveValue("100");
- await userEvent.selectOptions(screen.getByLabelText("第2行接收关系"),"LINK");expect(within(screen.getByRole("table",{name:"本批可编辑接收商品"}).querySelector("tfoot")!).getByText("新增 0")).toBeVisible();
+ await selectChoice(screen.getByLabelText("第2行接收关系"),"LINK");expect(within(screen.getByRole("table",{name:"本批可编辑接收商品"}).querySelector("tfoot")!).getByText("新增 0")).toBeVisible();
 });
 it("clears a prior success before showing a new validation error",async()=>{
  renderEditor();const input=await screen.findByRole("textbox",{name:"1112-Black-L第1行本次收货"});await userEvent.type(input,"60");
  await userEvent.type(screen.getByRole("textbox",{name:/^收货依据/}),"SIM receipt");await userEvent.click(screen.getByRole("button",{name:"核对收货 60 件"}));
- await userEvent.click(await screen.findByRole("button",{name:"确认收货 60 件"}));expect(await screen.findByText("已接收 60 件")).toBeVisible();
- await userEvent.type(screen.getByRole("textbox",{name:"1112-Black-L第1行本次收货"}),"5");await userEvent.click(screen.getByRole("button",{name:"核对收货 5 件"}));
- expect(screen.getByRole("alert")).toHaveTextContent("请填写收货日期与收货依据");expect(screen.queryByText("已接收 60 件")).not.toBeInTheDocument();
+ await userEvent.click(await screen.findByRole("button",{name:"确认新增 60 件"}));expect(await screen.findByText("已接收 60 件")).toBeVisible();
+ await userEvent.type(screen.getByRole("textbox",{name:"1112-Black-L第1行本次收货"}),"5");fireEvent.change(screen.getByLabelText(/^收货日期/),{target:{value:""}});await userEvent.click(screen.getByRole("button",{name:"核对收货 5 件"}));
+ expect(screen.getByRole("alert")).toHaveTextContent("请选择收货日期");expect(screen.queryByText("已接收 60 件")).not.toBeInTheDocument();
 });
 
 it("keeps receipt records accessible to a read-only account",async()=>{

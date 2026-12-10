@@ -15,7 +15,7 @@ export function ReceiptBatchSelection({ groups, selected, disabled, onChange }: 
   </tr>)}</tbody></Table>;
   return <Disclosure className={styles.receiptOrderSelection} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>选择订单 · 已选 {selected.length}/{groups.length}</summary>
-    {groups.some(group => !group.complete) && rows(groups.filter(group => !group.complete))}
+    {groups.some(group => !group.complete) ? rows(groups.filter(group => !group.complete)) : <p className={styles.receiptSelectionEmpty}>暂无待入库订单，可展开已收齐订单补录。</p>}
     {!!completed.length && <Disclosure><summary>已收齐 · {completed.length} 单</summary>{rows(completed)}</Disclosure>}
   </Disclosure>;
 }

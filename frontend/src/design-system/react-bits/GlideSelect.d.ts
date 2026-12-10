@@ -21,6 +21,11 @@ export type GlideSelectProps = {
   glideDuration?: number;
   rememberPosition?: boolean;
   disabled?: boolean;
+  searchable?: boolean;
+  /** Free-text fields opt in; stable-ID selectors keep explicit existing options only. */
+  allowCustomValue?: boolean;
+  maxLength?: number;
+  required?: boolean;
   ariaLabel?: string;
   className?: string;
   /** Project additions connect the shared FormField label and descriptions. */

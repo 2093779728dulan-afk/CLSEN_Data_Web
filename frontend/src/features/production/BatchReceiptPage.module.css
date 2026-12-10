@@ -6,7 +6,7 @@
 .selection > div { display: flex; flex-wrap: wrap; flex: 1; gap: var(--space-2); }
 .page th small { display: block; font-weight: 400; color: var(--color-text-muted); }
 .page input[type="checkbox"] { width: 20px; height: 20px; }
-.editor { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-control); overflow: hidden; container:receipt-editor / inline-size; }
+.editor { min-width:0; container:receipt-editor / inline-size; }
 .editor table { min-width: 660px; }
 .editor input { min-width: 76px; }
 .editor textarea { box-sizing: border-box; width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-control); padding: var(--space-3); font: inherit; color: var(--color-text); background: var(--color-surface); }

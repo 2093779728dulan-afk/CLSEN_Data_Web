@@ -1,0 +1,32 @@
+.detail { display:grid; gap:var(--space-4); color:var(--color-text); }
+.header,.skuHeader { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); }
+.header h3,.sku h3 { margin:0; font-size:var(--font-size-lg); }
+.counts { display:flex; flex-wrap:wrap; gap:var(--space-5); margin:var(--space-3) 0 0; }
+.counts div { display:grid; gap:var(--space-1); }
+.counts dt { color:var(--color-text-muted); font-size:var(--font-size-sm); }
+.counts dd { margin:0; font-size:var(--font-size-lg); font-weight:600; font-variant-numeric:tabular-nums; }
+.progress { display:block; width:100%; height:var(--space-2); accent-color:var(--color-primary); }
+.toolbar,.dates { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-3); }
+.toolbar > div:first-child { display:flex; gap:var(--space-1); }
+.toolbar > div:nth-child(2) { flex:1; min-width:180px; }
+.scroll { max-width:100%; overflow:auto; }
+.matrix { min-width:480px; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; }
+.matrix thead th { position:sticky; top:0; background:var(--color-surface); }
+.matrix th:first-child { position:sticky; left:0; background:var(--color-surface); z-index:1; min-width:120px; }
+.matrix td,.matrix th { white-space:nowrap; }
+.matrix td { text-align:center; }
+.matrix button[aria-pressed=true] { background:var(--color-surface-muted); color:var(--color-primary); }
+.total { font-weight:600; }
+.sku { min-width:0; padding-top:var(--space-4); border-top:1px solid var(--color-border); display:grid; gap:var(--space-3); }
+.skuHeader p,.note { margin:0; color:var(--color-text-muted); font-size:var(--font-size-sm); }
+.dates span { padding-block:var(--space-2); color:var(--color-text-muted); font-size:var(--font-size-sm); }
+@media(max-width:500px) { .header { align-items:flex-start; }.header h3 { overflow-wrap:anywhere; }.counts { gap:var(--space-3); }.toolbar > div:nth-child(2) { min-width:100%; }.dates > div { flex:1; min-width:110px; }.matrix th:first-child { min-width:100px; } }
+
+.toolbar [role=group] button[aria-pressed=true] { background:var(--color-surface-muted); color:var(--color-text); font-weight:600; }
+.matrix td.recordCell { text-align:left; white-space:normal; padding:var(--space-4); background:var(--color-surface-muted); }
+.recordCell .sku { border:0; padding:0; position:sticky; left:0; width:min(100%,calc(100vw - 80px)); }
+.skuHeader > div { min-width:0; }
+.skuHeader h3 { overflow-wrap:anywhere; }
+.skuHeader button { flex-shrink:0; }
+.recordCell th { position:static; min-width:0; }
+@media(max-width:360px) { .dates > div { flex-basis:100%; } }

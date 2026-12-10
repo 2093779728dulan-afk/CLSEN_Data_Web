@@ -2,7 +2,7 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: 723ec0c7a11f63a9d11af57e81e0ca20e05998f03f9fa7847a4cc4bc98eb6fa2
+// OpenAPI SHA-256: 899b05d9bf2b2d306454be1b7800c5d4aa6366791d501d7f7c38a69896b065b3
 
 export interface components {
   schemas: {
@@ -792,6 +792,8 @@ export const API_OPERATIONS = {
   "workbench_table_preview_api_production_orders__document_id__tables__operation__preview_post": { method: "POST", path: "/api/production/orders/{document_id}/tables/{operation}/preview" },
   "workbench_template_api_production_orders__document_id__tables__operation__template_get": { method: "GET", path: "/api/production/orders/{document_id}/tables/{operation}/template" },
   "order_table_export_api_production_orders__order_id__table_get": { method: "GET", path: "/api/production/orders/{order_id}/table" },
+  "production_status_presets_api_production_production_status_presets_get": { method: "GET", path: "/api/production/production-status-presets" },
+  "save_production_status_presets_api_production_production_status_presets_post": { method: "POST", path: "/api/production/production-status-presets" },
   "receipt_batch_sources_api_production_receipt_batches_sources_get": { method: "GET", path: "/api/production/receipt-batches/sources" },
   "receipt_batch_preview_api_production_receipt_batches_table_preview_post": { method: "POST", path: "/api/production/receipt-batches/table/preview" },
   "receipt_batch_template_api_production_receipt_batches_table_template_get": { method: "GET", path: "/api/production/receipt-batches/table/template" },
@@ -3206,6 +3208,28 @@ export interface operations {
     query: Record<string, never>;
     headers: Record<string, never>;
     requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "production_status_presets_api_production_production_status_presets_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "save_production_status_presets_api_production_production_status_presets_post": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
       422: components["schemas"]["ApiErrorResponse"];

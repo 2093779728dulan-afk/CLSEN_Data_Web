@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
-import { WarehouseTransit } from "./WarehouseTransit";
+import { WarehouseTransitDetails as WarehouseTransit } from "./WarehouseTransit";
 const api=vi.hoisted(()=>({read:vi.fn<(path:string)=>Promise<unknown>>()}));
 vi.mock("../../api/client",async original=>({...await original<typeof import("../../api/client")>(),requestApi:api.read}));
 beforeEach(()=>{api.read.mockReset();api.read.mockResolvedValue({items:[],page:1,page_size:20,total:0,as_of:"2026-10-29T00:00:00Z"});});

@@ -231,7 +231,18 @@ public class InventoryService {
                 source.put("order_line_id",Long.toString(lineId));source.put("line_number",Integer.toString(index));source.put("units",Long.toString(amount));result.add(source);
             }
             if(validate&&allocated!=positive(line,"units"))throw error(422,"receipt_allocation_mismatch","来源订单分配合计必须等于该行实际收货件数；不要求等于订单预计量。");
-        }return result;
+        }
+        // Preview and confirmation share current production, cross-warehouse
+        // receipts and direct dispatch facts; a changed suggestion invalidates
+        // the preview without changing the operator's entered quantity.
+        var orderIds=new ArrayList<Object>();
+        for(var source:result)if(source.get("order_id")!=null&&!orderIds.contains(source.get("order_id")))orderIds.add(source.get("order_id"));
+        if(!orderIds.isEmpty()){
+            var facts=new HashMap<String,Map<String,Object>>();
+            for(var line:ProductionService.orderLinesFor(db,site,orderIds))facts.put(line.get("id").toString(),line);
+            for(var source:result){var fact=facts.get(source.get("order_line_id").toString());if(fact!=null)for(String field:List.of("produced_units","received_units","production_direct_units","production_unreceived_units"))source.put(field,fact.get(field));}
+        }
+        return result;
     }
     List<Map<String,Object>> productionReceipts(long site,long order){
         return rows("""
@@ -292,6 +303,8 @@ public class InventoryService {
         if(resource.equals("display-settings"))return new InventoryDisplaySettings(db,json,this).read(c);
         if(resource.equals("transport-summary"))return new WarehouseTransitStore(db,json,this).summary(c,java.time.Instant.now());
         if(resource.equals("transit-batches"))return new WarehouseTransitStore(db,json,this).batches(c,q,java.time.Instant.now());
+        if(resource.equals("warehouse-transit")&&"receipt-detail".equals(q.get("projection")))return new FbaReceiptDetailStore(db).read(c,q);
+        if(resource.equals("warehouse-transit")&&"followup".equals(q.get("projection")))return new FbaInboundFollowupStore(db).read(c,q);
         if(resource.equals("warehouse-transit"))return new WarehouseTransitStore(db,json,this).read(c,q,java.time.Instant.now());
         if(resource.equals("sku-locations"))return new WarehouseTransitStore(db,json,this).locations(c,q,java.time.Instant.now());
         if(resource.equals("fba-daily-scopes"))return Map.of("items",fbaEnabled?rows("SELECT s.id,s.report_source_scope_id FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND w.status='ACTIVE'",c.site()):List.of());

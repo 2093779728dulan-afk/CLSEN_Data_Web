@@ -51,6 +51,7 @@ it("opens warehouse profile without inventory or catalog reads, then loads stock
   installWarehouseCenterMocks();
   const router=mount("warehouses","/production/warehouses/1?owner=1&tab=profile");
   expect(await screen.findByRole("heading",{name:"虚构广州仓"})).toBeVisible();
+  expect(screen.queryByRole("combobox",{name:"货主"})).not.toBeInTheDocument();
   expect(api.read.mock.calls.some(([path])=>path.includes("inventory/availability")||path.includes("/skus?"))).toBe(false);
   await userEvent.click(screen.getByRole("button",{name:"库存"}));
   expect(await screen.findByRole("table",{name:"本仓款色尺码库存"})).toBeVisible();
@@ -313,13 +314,13 @@ it("keeps receipt completion while the same source order refreshes in the wareho
   mount("warehouses", "/production/warehouses/1?tab=records&receive=1&mode=receive&source_order=10");
   const dialog = await screen.findByRole("dialog", { name: "入库" });
   const receiptSteps = await within(dialog).findByRole("list", { name: "操作步骤" });
-  for (const label of ["核对入库仓库", "填写实收明细", "日期与依据", "核对并确认"]) expect(within(receiptSteps).getByText(label)).toBeInTheDocument();
-  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+  for (const label of ["填写本次实收", "核对并确认"]) expect(within(receiptSteps).getByText(label)).toBeInTheDocument();
+
   await userEvent.type(await screen.findByLabelText("QA-M本次合格"), "1");
-  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
-  await userEvent.type(screen.getByLabelText(/入库依据 \/ 备注/), "虚构收货");
-  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
-  await userEvent.click(within(dialog).getByRole("button", { name: "保存草稿并预览" }));
+
+  await userEvent.type(screen.getByLabelText(/备注/), "虚构收货");
+
+  await userEvent.click(within(dialog).getByRole("button", { name: "核对并确认" }));
   await userEvent.click(await within(dialog).findByRole("button", { name: "确认本次入库" }));
   expect(await screen.findByText("本批入库已确认")).toBeInTheDocument();
   await act(async () => { resolveSource({ ...source, revision: "3" }); await pending; });
@@ -339,9 +340,9 @@ it("keeps production and receipt facts visible without turning unknown productio
   expect(reference).toHaveTextContent("计划生产4件");
   expect(reference).toHaveTextContent("累计生产未登记");
   expect(reference).toHaveTextContent("累计已入库1件");
-  expect(reference).toHaveTextContent("计划待入库3件");
+  expect(reference).toHaveTextContent("已生产未入库待核");
   expect(reference).not.toHaveTextContent("累计生产0件");
-  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+
   expect(within(dialog).getByRole("button", { name: "导入表格" })).toBeInTheDocument();
   expect(within(dialog).getByRole("region", { name: "入库业务参照" })).toHaveTextContent("累计已入库1件");
   const row = within(dialog).getByRole("row", { name: /QA-M/ });
@@ -363,13 +364,14 @@ it("shows over-receipt against the order before and after the current receipt", 
   api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [source], total: 1, page: 1 }) : original(path));
   mount("warehouses", "/production/warehouses/1?tab=records&receive=1&mode=receive&source_order=10");
   const dialog = await screen.findByRole("dialog", { name: "入库" });
-  expect(await within(dialog).findByRole("region", { name: "入库业务参照" })).toHaveTextContent("计划待入库超额入库 5件");
-  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+  expect(await within(dialog).findByRole("region", { name: "入库业务参照" })).toHaveTextContent("已生产未入库待核 -5件");
+
   await userEvent.type(within(dialog).getByLabelText("QA-M本次合格"), "1");
-  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
-  await userEvent.type(within(dialog).getByLabelText(/入库依据 \/ 备注/), "虚构超收核对");
-  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
-  expect(within(within(dialog).getByRole("table", { name: "本次实收核对" })).getByRole("row", { name: /QA-M/ })).toHaveTextContent("超额入库 6件");
+
+  await userEvent.type(within(dialog).getByLabelText(/备注/), "虚构超收核对");
+
+  await userEvent.click(within(dialog).getByRole("button",{name:"核对并确认"}));
+    expect(within(within(dialog).getByRole("table", { name: "本次实收核对" })).getByRole("row", { name: /QA-M/ })).toHaveTextContent("8");
 });
 it("guides a warehouse shipment through destination, quantity and cartons before saving a draft", async () => {
   installWarehouseCenterMocks();
@@ -1076,5 +1078,19 @@ it("routes warehouse record dispatch to the same order-free warehouse flow",asyn
 it("opens warehouse multi-order receipt with the current warehouse preselected and keeps the return route",async()=>{
  installWarehouseCenterMocks();const original=api.read.getMockImplementation()!;api.read.mockImplementation(path=>path.startsWith("/api/production/receipt-batches/sources?")?Promise.resolve({id:"receipt-batch",revision:"10:2,11:3",status:"CONFIRMED",receipt_warehouse_id:"9",receipt_owner_id:"9",lines:[{id:"101",sku_id:"1001",sku_label:"old label",order_label:"PO10",expected_units:"4",received_units:"0",actual_units:"0",tracking_state:"OPEN"}]}):original(path));
  const back="/production/warehouses/1?tab=records&mode=receive&owner=1";const path=`/production/orders/receipts/new?${new URLSearchParams({orders:"10:2,11:3",warehouse_id:"1",owner_id:"1",return_to:back})}`;
- const router=createMemoryRouter([{path:"/production/*",element:<AuthzGenerationProvider boundary={{principalId:88,roles:["admin"],siteConfigVersionId:1,siteId:1}} onRevoked={()=>undefined}><ProductionWorkspace canWrite/></AuthzGenerationProvider>}],{initialEntries:[path]});render(<RouterProvider router={router}/>);expect(await screen.findByLabelText(/^本次实收入库仓库/)).toHaveValue("1:1");for(const link of screen.getAllByRole("link",{name:"返回仓库"}))expect(link).toHaveAttribute("href",back);await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("button",{name:"导入表格"})).toBeInTheDocument();expect(screen.getByRole("link",{name:"下载入库模板"})).toHaveAttribute("href","/api/production/receipt-batches/table/template?orders=10%3A2%2C11%3A3");expect(api.write).not.toHaveBeenCalled();
+ const router=createMemoryRouter([{path:"/production/*",element:<AuthzGenerationProvider boundary={{principalId:88,roles:["admin"],siteConfigVersionId:1,siteId:1}} onRevoked={()=>undefined}><ProductionWorkspace canWrite/></AuthzGenerationProvider>}],{initialEntries:[path]});render(<RouterProvider router={router}/>);expect(await screen.findByLabelText(/^本次实收入库仓库/)).toHaveValue("1:1");for(const link of screen.getAllByRole("link",{name:"返回仓库"}))expect(link).toHaveAttribute("href",back);expect(screen.getByRole("button",{name:"导入表格"})).toBeInTheDocument();expect(screen.getByRole("link",{name:"下载入库模板"})).toHaveAttribute("href","/api/production/receipt-batches/table/template?orders=10%3A2%2C11%3A3");expect(api.write).not.toHaveBeenCalled();
+});
+
+it("retains a warehouse owner choice when multiple owners are registered",async()=>{
+ const second={...readyWarehouse.scopes![0]!,owner_id:"2",owner_name:"第二货主（虚构）"};
+ installWarehouseCenterMocks({warehouses:[{...readyWarehouse,scopes:[...readyWarehouse.scopes!,second]}]});
+ const router=mount("warehouses","/production/warehouses/1?owner=1&tab=profile");
+ const select=await screen.findByRole("combobox",{name:"货主"});
+ await userEvent.selectOptions(select,"2");
+ expect(router.state.location.search).toContain("owner=2");await waitFor(()=>expect(screen.getByRole("combobox",{name:"货主"})).toHaveValue("2"));expect(api.write).not.toHaveBeenCalled();
+});
+it("does not hide an unresolved warehouse owner from an existing link",async()=>{
+ installWarehouseCenterMocks();mount("warehouses","/production/warehouses/1?owner=9&tab=profile");
+ expect(await screen.findByRole("combobox",{name:"货主"})).toHaveValue("9");
+ expect(screen.getByRole("option",{name:"货权范围待核"})).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
 });

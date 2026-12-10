@@ -36,7 +36,7 @@ export function StockDetailWindow({ open, title, closeLabel, dismissDisabled, on
     return () => { body.style.overflow = previous.overflow; body.style.paddingRight = previous.paddingRight; };
   }, [open]);
   useLayoutEffect(() => { if (open) headingRef.current?.focus({preventScroll:true}); }, [open, viewKey]);
-  return createPortal(<dialog ref={setElement} className={styles.detailWindow} data-compact={compact||undefined} aria-labelledby={titleId}
+  return createPortal(<dialog ref={setElement} role="dialog" className={styles.detailWindow} data-compact={compact||undefined} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!dismissDisabled) onClose(); }}>
     <header className={styles.windowHeader}><h2 ref={headingRef} tabIndex={-1} id={titleId}>{title}</h2>
       <Button variant="quiet" aria-label={closeLabel} disabled={dismissDisabled} icon={<X size={20} />} onClick={onClose} />

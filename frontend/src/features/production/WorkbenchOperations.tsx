@@ -1,14 +1,15 @@
 import { Disclosure } from "../../design-system";
+import { ProductionConfirmDialog } from "./ProductionConfirmDialog";
 import { TableImportReview } from "./TableImportReview";
 import { useTableBaseline } from "./useTableBaseline";
 import { withoutTableBaseline } from "./tableImportDiff";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ReceiptBatchSelection } from "./ReceiptBatchSelection";
-import { receiptOrderGroups, receiptRemaining, type ReceiptSourceLine } from "./orderProgress";
+import { receiptOrderGroups, receiptSuggestion, type ReceiptSourceLine } from "./orderProgress";
 import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
 import { writeApi } from "../../api/client";
-import { Button, FormField, Input, LinkButton, StatusMessage, Table } from "../../design-system";
+import { Button, FormField, Input, LinkButton, Menu, StatusMessage, Table } from "../../design-system";
 import { type Carton, type Document, type OrderLine, units } from "./types";
 import { type WorkbenchStock, Fields, ReadState, WarehouseField } from "./WorkbenchFields";
 import { useBusinessToday } from "./workbenchDate"; import { DestinationField } from "./DirectoryFields"; import { destinationValue } from "./directoryTypes";
@@ -40,11 +41,6 @@ function nonNegativeDifference(left?: string | null, right?: string | null) {
   if (left == null || right == null) return undefined;
   return (BigInt(left) > BigInt(right) ? BigInt(left) - BigInt(right) : 0n).toString();
 }
-function receiptDifference(expected?: string | null, received?: string | null) {
-  if (expected == null || received == null) return "未读取";
-  const value = BigInt(expected) - BigInt(received);
-  return value >= 0n ? `${units(value.toString())}件` : `超额入库 ${units((-value).toString())}件`;
-}
 function shipmentDifference(value?: string | null) {
   if (value == null) return "未读取";
   return BigInt(value) >= 0n ? `${units(value)}件` : `已超发 ${units((-BigInt(value)).toString())}件`;
@@ -66,28 +62,27 @@ function BusinessReference({ kind, order, receiptBatch = false, receiptOrderRefe
   const totals = orderTotals(order);
   const shipmentPending = order.difference_units ?? nonNegativeDifference(totals.expected, totals.shipped);
   const receiptPlan = sumKnown((order.lines || []).map(line => line.planned_production_units ?? line.expected_units));
-  const receiptAccounted = sumKnown((order.lines || []).map(line => line.received_units == null ? null : (BigInt(line.received_units) + BigInt(line.production_direct_units || "0")).toString()));
   const facts = kind === "receipt" ? [
     ["计划生产", unitFact(receiptPlan)],
     ["累计生产", unitFact(orderSelector && !order.lines?.length ? "0" : totals.produced, "未登记")],
     ["累计已入库", unitFact(totals.received)],
-    ["计划待入库", orderSelector ? unitFact(order.lines?.length ? sumKnown(order.lines.map(line => receiptRemaining(line)?.toString())) : "0") : receiptDifference(receiptPlan, receiptAccounted)],
+    ["已生产未入库", ((value)=>value==null?"待核":BigInt(value)<0n?`待核 ${value}件`:unitFact(value))(sumKnown((order.lines || []).map(line => receiptSuggestion(line)?.toString())))],
   ] : [
     ["下单数量", unitFact(totals.expected)],
     ["累计已发", unitFact(totals.shipped)],
     ["订单差额", shipmentDifference(shipmentPending)],
     ["计划目的地", order.destination || "未登记"],
   ];
-  return <section className={styles.businessReference} aria-label={kind === "receipt" ? "入库业务参照" : "出货业务参照"}>
-    <header><div><span>{receiptBatch ? "来源订单" : "生产工厂"}</span><h3>{receiptBatch ? receiptOrderReferences ? `${receiptOrderReferences.length} 笔订单` : "本批来源订单" : order.factory_name || "未登记"}</h3></div>{!orderSelector && <p>订单累计参照 · 未含本次</p>}</header>
+  return <section className={`${styles.businessReference} ${kind === "receipt" ? styles.receiptReference : ""}`} aria-label={kind === "receipt" ? "入库业务参照" : "出货业务参照"}>
+    {!orderSelector && <header><div><span>{receiptBatch ? "来源订单" : "生产工厂"}</span><h3>{receiptBatch ? receiptOrderReferences ? `${receiptOrderReferences.length} 笔订单` : "本批来源订单" : order.factory_name || "未登记"}</h3></div>{!orderSelector && <p>订单累计参照 · 未含本次</p>}</header>}
     {orderSelector || receiptBatch&&<Disclosure className={styles.sourceOrders}><summary>查看完整订单编号</summary><ul>{(receiptOrderReferences||[order.business_number]).map(reference=><li key={reference} title={reference}>{reference}</li>)}</ul></Disclosure>}
-    <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    {kind === "receipt" && !orderSelector && (receiptBatch ? order.lines?.some(line => line.received_units != null && BigInt(line.received_units) >= BigInt(line.expected_units)) : totals.expected != null && totals.received != null && BigInt(totals.received) >= BigInt(totals.expected)) && <StatusMessage kind="warning" title={receiptBatch ? "所选订单含已完成或超额入库的规格，请避免重复入库" : "本单已完成入库，请核对是否为补充或超额入库"}>如确实收到额外货物，可继续填写；请在“日期与依据”说明本次入库原因，避免重复入库。</StatusMessage>}
+    {(!orderSelector || !!order.lines?.length) && <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+
   </section>;
 }
 function ReceiptProduct({line}:{line:OrderLine}) {
  const display=line as OrderLine&{receipt_product_name?:string;receipt_order_reference?:string};
- return display.receipt_product_name?<><span>{display.receipt_product_name}</span><small className={styles.receiptOrderLabel} title={display.receipt_order_reference}>{display.receipt_order_reference}</small></>:<>{line.sku_label}</>;
+ return <span className={styles.receiptProductIdentity}>{display.receipt_product_name?<><span>{display.receipt_product_name}</span><small className={styles.receiptOrderLabel} title={display.receipt_order_reference}>{display.receipt_order_reference}</small></>:line.sku_label}</span>;
 }
 function ShipmentLineReference({ line, current }: { line: OrderLine; current: string }) {
   const difference = line.difference_units ?? nonNegativeDifference(line.expected_units, line.actual_units);
@@ -117,10 +112,11 @@ function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compac
   const [selectedOrders, setSelectedOrders] = useState<string[]>(() => groups.filter(group => initial ? initial.lines.some(line => line.production_allocations?.some(allocation => sourceOrder.lines?.some(source => source.id === allocation.order_line_id && (source as ReceiptSourceLine).order_id === group.id))) : !group.complete).map(group => group.id));
   const selectedLines = selectBatchOrders ? sourceOrder.lines?.filter(line => selectedOrders.includes((line as ReceiptSourceLine).order_id)) : sourceOrder.lines;
   const order = selectBatchOrders ? { ...sourceOrder, lines: selectedLines, revision: sourceOrder.revision.split(",").filter(part => selectedOrders.includes(part.split(":")[0]!)).join(","), expected_units: selectedLines?.length ? sumKnown(selectedLines.map(line => line.expected_units)) : "0", received_units: selectedLines?.length ? sumKnown(selectedLines.map(line => line.received_units)) : "0" } : sourceOrder;
+  const hasReceiptRows = !!order.lines?.length;
   const receiptOrderReferences = selectBatchOrders ? groups.filter(group => selectedOrders.includes(group.id)).map(group => group.label) : sourceReferences;
   const [warehouse, setWarehouse] = useState(initial ? `${initial.warehouse_id}:${initial.owner_id}` : order.receipt_warehouse_id ? `${order.receipt_warehouse_id}:${order.receipt_owner_id || "1"}` : "");
   const today = useBusinessToday();
-  const [date, setDate] = useState(initial?.business_date || today()); const [reason, setReason] = useState(withoutTableBaseline(initial?.reason)); const [amounts, setAmounts] = useState<Record<string, string>>(() => { const values: Record<string, string> = {}; for (const line of initial?.lines || []) for (const allocation of line.production_allocations || []) { const key = `${allocation.order_line_id}:${line.quality}`; values[key] = (BigInt(values[key] || "0") + BigInt(allocation.units)).toString(); } return values; });
+  const [date, setDate] = useState(initial?.business_date || today()); const [reason, setReason] = useState(withoutTableBaseline(initial?.reason) || "手工入库"); const [amounts, setAmounts] = useState<Record<string, string>>(() => { const values: Record<string, string> = {}; for (const line of initial?.lines || []) for (const allocation of line.production_allocations || []) { const key = `${allocation.order_line_id}:${line.quality}`; values[key] = (BigInt(values[key] || "0") + BigInt(allocation.units)).toString(); } return values; });
   const audit = useTableBaseline(initial?.reason, "receipt"); const [importBusy, setImportBusy] = useState(false); const [imported, setImported] = useState<OperationImportPreview>();
   const [draft, setDraft] = useState<StockDocument | undefined>(initial); const [preview, setPreview] = useState<StockDocument>(); const [dirty, setDirty] = useState(false); const [error, setError] = useState("");
   const [step, setStep] = useState(0); const previewAfterSave = useRef(false);
@@ -128,7 +124,7 @@ function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compac
   const [showStockReference, setShowStockReference] = useState(false);
   const [referenceRefresh, setReferenceRefresh] = useState(0);
   const [referenceWarehouse = "", referenceOwner = ""] = warehouse.split(":");
-  const referenceFacts = useDispatchAvailability(showStockReference && (!guided || step === 1) ? (order.lines || []).map(line => ({ sku_id: line.sku_id, actual_units: "", allocations: [] })) : [], referenceWarehouse, referenceOwner, referenceRefresh);
+  const referenceFacts = useDispatchAvailability(showStockReference && (!guided || step === 0) ? (order.lines || []).map(line => ({ sku_id: line.sku_id, actual_units: "", allocations: [] })) : [], referenceWarehouse, referenceOwner, referenceRefresh);
   const command = useCommand<StockDocument>(result => {
     if (result.preview_hash) { setPreview(result); return; }
     if (result.status === "POSTED") { leave.allowLeave(); posted(result.id); return; }
@@ -146,10 +142,10 @@ function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compac
   function applyReceipt(result: OperationImportPreview) {
     const next: Record<string, string> = {};
     for (const row of result.rows) for (const [quality, amount] of [["QUALIFIED", row.qualified_units], ["PENDING", row.pending_units], ["DEFECTIVE", row.defective_units]]) next[`${row.order_line_id}:${quality}`] = amount || "";
-    if (selectBatchOrders && (order.lines || []).some(line => receiptRemaining(line) === 0n && Object.keys(qualities).some(quality => quantity(next[`${line.id}:${quality}`] || "") > 0n))) setShowReceived(true);
+    if (selectBatchOrders && (order.lines || []).some(line => receiptSuggestion(line) === 0n && Object.keys(qualities).some(quality => quantity(next[`${line.id}:${quality}`] || "") > 0n))) setShowReceived(true);
     setAmounts(next); setDirty(true); setPreview(undefined); setError(""); setImported(result); audit.apply(result.table_baseline);
-    setReason(value => value || `表格导入：${result.filename}`);
-    if (guided) setStep(1);
+    setReason(value => !value || value === "手工入库" ? `表格导入：${result.filename}` : value);
+    if (guided) setStep(0);
   }
   const receiptScopes = stock?.scopes.filter(scope => scope.warehouse_status === "ACTIVE" && ["OWN", "FACTORY", "THIRD_PARTY"].includes(scope.warehouse_type || "")) || [];
   const receiptScope = receiptScopes.find(scope => `${scope.warehouse_id}:${scope.owner_id}` === warehouse);
@@ -172,42 +168,46 @@ function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compac
     setSelectedOrders(previous => checked ? [...previous, id] : previous.filter(value => value !== id));
     setDirty(true); setPreview(undefined); setImported(undefined); setError("");
   }} /> : undefined;
-  const [showReceived, setShowReceived] = useState(() => selectBatchOrders && (order.lines || []).some(line => receiptRemaining(line) === 0n && Object.keys(qualities).some(quality => quantity(amounts[`${line.id}:${quality}`] || "") > 0n)));
-  const receivedLines = selectBatchOrders ? (order.lines || []).filter(line => receiptRemaining(line) === 0n) : [];
+  const [showReceived, setShowReceived] = useState(() => selectBatchOrders && (order.lines || []).some(line => receiptSuggestion(line) === 0n && Object.keys(qualities).some(quality => quantity(amounts[`${line.id}:${quality}`] || "") > 0n)));
+  const receivedLines = selectBatchOrders ? (order.lines || []).filter(line => receiptSuggestion(line) === 0n) : [];
+  const [fillSelection,setFillSelection]=useState<string[]>(()=>sourceOrder.lines?.map(line=>line.id)||[]);
+  const [overwriteFill,setOverwriteFill]=useState(false);
+  function fillSuggested(overwrite=false){
+    setAmounts(previous=>{const next={...previous};for(const line of order.lines||[]){if(!fillSelection.includes(line.id))continue;const suggestion=receiptSuggestion(line);if(suggestion===undefined||suggestion<=0n||suggestion>999999999999999999n)continue;if(["PENDING","DEFECTIVE"].some(q=>!!previous[`${line.id}:${q}`]))continue;const key=`${line.id}:QUALIFIED`;if(overwrite||!previous[key])next[key]=suggestion.toString();}return next;});
+    setDirty(true);setPreview(undefined);setOverwriteFill(false);
+  }
   const receiptTableRows = (lines: OrderLine[]) => lines.map(line => {
         const lineTotal = Object.keys(qualities).reduce((sum, quality) => sum + quantity(amounts[`${line.id}:${quality}`] || ""), 0n);
         const valid = Object.keys(qualities).every(quality => !amounts[`${line.id}:${quality}`] || /^(0|[1-9][0-9]{0,17})$/.test(amounts[`${line.id}:${quality}`]!));
-        const overReceipt = selectBatchOrders && lineTotal > 0n && line.received_units != null && BigInt(line.received_units) + BigInt(line.production_direct_units || "0") + lineTotal > BigInt(line.expected_units);
-        return <tr key={line.id} data-over-receipt={overReceipt || undefined} title={overReceipt ? "本次超收，请填写入库依据" : undefined}>
-          <th scope="row"><ReceiptProduct line={line} /></th>
-          <td>{units(line.planned_production_units ?? line.expected_units)}</td><td>{line.produced_units == null ? "未登记" : units(line.produced_units)}</td>
-          <td><ReceiptQuantityPreview before={line.received_units} added={valid ? lineTotal : 0n} label={line.sku_label} /></td>
-          {editableQualities.map(([quality, label]) => <td key={quality}><Input aria-label={`${line.sku_label}本次${label}`} inputMode="numeric" pattern="0|[1-9][0-9]*" value={amounts[`${line.id}:${quality}`] || ""} onChange={event => changeReceiptAmount(line, quality, event.target.value)} /></td>)}
-          {qualityExpanded && <td>{units(lineTotal.toString())}</td>}
+        const suggestion=receiptSuggestion(line);
+        const overReceipt = suggestion !== undefined && lineTotal > 0n && lineTotal > suggestion;
+        return <tr key={line.id} title={overReceipt ? `比生产记录多${lineTotal-suggestion}` : undefined}>
+          <th scope="row"><label><input type="checkbox" aria-label={`填入 ${line.sku_label}`} checked={fillSelection.includes(line.id)} onChange={event=>setFillSelection(ids=>event.target.checked?[...ids,line.id]:ids.filter(id=>id!==line.id))}/><ReceiptProduct line={line} /></label></th>
+          <td data-label="计划生产">{units(line.planned_production_units ?? line.expected_units)}</td><td data-label="已生产">{line.produced_units == null ? "未登记" : units(line.produced_units)}</td>
+          <td data-label="累计入库"><ReceiptQuantityPreview before={line.received_units} added={valid ? lineTotal : 0n} label={line.sku_label} /></td><td data-label="建议本次">{suggestion===undefined?"待核":suggestion<0n?"数量待核":units(suggestion.toString())}{overReceipt&&<small aria-label={`比生产记录多${lineTotal-suggestion}件`} title={`比生产记录多${lineTotal-suggestion}件`}>多 {(lineTotal-suggestion).toString()}</small>}</td>
+          {editableQualities.map(([quality, label]) => <td key={quality} data-label={qualityExpanded ? `本次${label}` : "本次入库"} data-input><Input data-receipt-quantity aria-label={`${line.sku_label}本次${label}`} aria-invalid={!!amounts[`${line.id}:${quality}`] && !/^(0|[1-9][0-9]{0,17})$/.test(amounts[`${line.id}:${quality}`]!)} inputMode="numeric" pattern="0|[1-9][0-9]*" value={amounts[`${line.id}:${quality}`] || ""} onChange={event => changeReceiptAmount(line, quality, event.target.value)} onKeyDown={event=>{if(event.key!=="Enter"||event.nativeEvent.isComposing)return;event.preventDefault();const inputs=Array.from(event.currentTarget.form?.querySelectorAll<HTMLInputElement>("input[data-receipt-quantity]:not(:disabled)")||[]);const next=inputs[inputs.indexOf(event.currentTarget)+1];next?.focus();next?.select();}} /></td>)}
+          {qualityExpanded && <td data-label="本次合计">{units(lineTotal.toString())}</td>}
         </tr>;
   });
-  const overReceiptNotice = selectBatchOrders && (order.lines || []).some(line => {
-    const total = Object.keys(qualities).reduce((sum, quality) => sum + quantity(amounts[`${line.id}:${quality}`] || ""), 0n);
-    return total > 0n && line.received_units != null && BigInt(line.received_units) + BigInt(line.production_direct_units || "0") + total > BigInt(line.expected_units);
-  }) ? <StatusMessage kind="warning" title="本次有超收，请在日期与依据填写原因" /> : null;
+
   const receiptTable = <>
     <div className={styles.receiptProducts}>
-      <div className={styles.receiptHeading}><h3>本次入库产品</h3><span>确认后生效</span></div>
-      <div className={styles.receiptTools}>{(!selectBatchOrders || !!selectedOrders.length) && importToolbar}<label title="展开待检和次品数量"><input type="checkbox" aria-label="填写待检或次品" checked={qualityExpanded} disabled={hasQuality} onChange={event => setShowQuality(event.target.checked)} />待检 / 次品</label></div>
-    {(!selectBatchOrders || (order.lines || []).some(line => receiptRemaining(line) !== 0n)) && <Table aria-label="本次入库产品" className={styles.receiptTable}>
-      <thead><tr><th>商品规格</th><th>计划生产</th><th>已生产</th><th>累计入库</th>{editableQualities.map(([quality, label]) => <th key={quality}>{qualityExpanded ? `本次${label}` : "本次入库"}</th>)}{qualityExpanded && <th>本次合计</th>}</tr></thead>
-      <tbody>{receiptTableRows((order.lines || []).filter(line => !selectBatchOrders || receiptRemaining(line) !== 0n))}</tbody>
+      <ProductionConfirmDialog open={overwriteFill} onOpenChange={setOverwriteFill} title="覆盖已选数量？"><Button onClick={()=>setOverwriteFill(false)}>取消</Button><Button onClick={()=>fillSuggested(true)}>覆盖填入</Button></ProductionConfirmDialog>
+    <div className={styles.receiptTools}><h3>入库数量</h3><Button className={styles.receiptFillAction} variant="secondary" onClick={()=>fillSuggested()}>填入待入库数</Button>{(!selectBatchOrders || !!selectedOrders.length) && importToolbar}<label title="展开待检和次品数量"><input type="checkbox" aria-label="填写待检或次品" checked={qualityExpanded} disabled={hasQuality} onChange={event => setShowQuality(event.target.checked)} />待检 / 次品</label><Menu label="入库更多操作" triggerText="更多" items={[{id:"overwrite",label:"覆盖已选数量",onSelect:()=>setOverwriteFill(true)}]}/></div>
+    {(!selectBatchOrders || (order.lines || []).some(line => receiptSuggestion(line) !== 0n)) && <Table aria-label="本次入库产品" data-receipt-items className={styles.receiptTable}>
+      <thead><tr><th>商品规格</th><th>计划生产</th><th>已生产</th><th>累计入库</th><th>建议本次</th>{editableQualities.map(([quality, label]) => <th key={quality}>{qualityExpanded ? `本次${label}` : "本次入库"}</th>)}{qualityExpanded && <th>本次合计</th>}</tr></thead>
+      <tbody>{receiptTableRows((order.lines || []).filter(line => !selectBatchOrders || receiptSuggestion(line) !== 0n))}</tbody>
     </Table>}
-    {!!receivedLines.length && <Disclosure className={styles.receivedProducts} open={showReceived} onToggle={event => setShowReceived(event.currentTarget.open)}><summary>已收齐 · {receivedLines.length} 项</summary>{showReceived && <Table aria-label="已收齐入库产品" className={styles.receiptTable}><thead><tr><th>商品规格</th><th>计划生产</th><th>已生产</th><th>累计入库</th>{editableQualities.map(([quality, label]) => <th key={quality}>{qualityExpanded ? `本次${label}` : "本次入库"}</th>)}{qualityExpanded && <th>本次合计</th>}</tr></thead><tbody>{receiptTableRows(receivedLines)}</tbody></Table>}</Disclosure>}
-    {overReceiptNotice}
+    {!!receivedLines.length && <Disclosure className={styles.receivedProducts} open={showReceived} onToggle={event => setShowReceived(event.currentTarget.open)}><summary>暂无待入库 · {receivedLines.length} 项</summary>{showReceived && <Table aria-label="已收齐入库产品" data-receipt-items className={styles.receiptTable}><thead><tr><th>商品规格</th><th>计划生产</th><th>已生产</th><th>累计入库</th><th>建议本次</th>{editableQualities.map(([quality, label]) => <th key={quality}>{qualityExpanded ? `本次${label}` : "本次入库"}</th>)}{qualityExpanded && <th>本次合计</th>}</tr></thead><tbody>{receiptTableRows(receivedLines)}</tbody></Table>}</Disclosure>}
+
     </div>
-    <p className={styles.packingTotal}>本次入库 <strong>{units(totals.reduce((sum, value) => sum + value, 0n).toString())}</strong> 件{qualityExpanded && <> · 合格 {units(totals[0]!.toString())} · 待检 {units(totals[1]!.toString())} · 次品 {units(totals[2]!.toString())}</>}</p>
+    {(!guided||qualityExpanded)&&<p className={styles.packingTotal}>{!guided&&<>本次入库 <strong>{units(totals.reduce((sum, value) => sum + value, 0n).toString())}</strong> 件</>}{qualityExpanded && <>{!guided&&" · "}合格 {units(totals[0]!.toString())} · 待检 {units(totals[1]!.toString())} · 次品 {units(totals[2]!.toString())}</>}</p>}
     <Disclosure className={styles.receiptStockReference} onToggle={event => setShowStockReference(event.currentTarget.open)}><summary>库存参照</summary>{showStockReference && <Table title="本仓当前库存"><thead><tr><th>商品规格</th><th>本仓库存</th></tr></thead><tbody>{order.lines?.map(line => <tr key={line.id}><th scope="row"><ReceiptProduct line={line} /></th><td><Availability scope={warehouse} fact={referenceFacts[line.sku_id]} refresh={() => setReferenceRefresh(value => value + 1)} currentOnly /></td></tr>)}</tbody></Table>}</Disclosure>
   </>;
   function saveDraft(andPreview = false) {
     if (audit.blocked) return;
     let auditedReason: string;
-    try {auditedReason=audit.withNote(reason);} catch(e){setError(e instanceof Error ? e.message : "原表核对未完成");return;}
+    try {auditedReason=audit.withNote(reason.trim() || (imported ? "表格入库" : "手工入库"));} catch(e){setError(e instanceof Error ? e.message : "原表核对未完成");return;}
     if (!receiptScope) { setError("请选择已启用并建账的普通仓库；FBA请使用到仓核验中的接收报告流程。"); return; }
     if (invalidAmounts()) { setError("实收数量须为不超过18位的非负整数，请检查后再继续。"); return; }
     if (importBusy) { setError("表格正在读取，请等待完成后保存。"); return; }
@@ -218,33 +218,19 @@ function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compac
     previewAfterSave.current = andPreview;
     command.submit(`/api/production/inventory/documents${draft ? `/${draft.id}/update` : ""}`, { kind: "IN", warehouse_id, owner_id, business_date: date, reason:auditedReason, lines, ...(draft ? { expected_revision: draft.revision } : {}) });
   }
-  function advanceReceipt() {
-    setError("");
-    if (selectBatchOrders && !selectedOrders.length) { setError("请选择本次入库订单。"); return; }
-    if (!receiptScope) { setError("请选择本次实收入库仓库及货权。"); return; }
-    if (step === 1 && invalidAmounts()) { setError("实收数量须为不超过18位的非负整数，请检查后再继续。"); return; }
-    if (step === 1 && !(order.lines || []).some(line => Object.keys(qualities).some(quality => quantity(amounts[`${line.id}:${quality}`] || "") > 0n))) { setError("请至少填写一个规格的本次实收数量；没有收到的规格留空或填0。"); return; }
-    if (step === 2 && (!date || !reason.trim())) { setError(!date ? "请选择实际入库日期。" : "请填写入库依据或备注。"); return; }
-    setStep(value => Math.min(3, value + 1));
-  }
   if (guided && (!canWrite || !stock?.writes_enabled || stockError)) return <StatusMessage kind="info" title={!canWrite ? "当前账号只读" : "当前环境的库存写入未就绪"}>请关闭向导，核对库存资料后再操作。</StatusMessage>;
   if (guided) {
-    const total = totals.reduce((sum, value) => sum + value, 0n);
-    const scope = stock?.scopes.find(item => `${item.warehouse_id}:${item.owner_id}` === warehouse);
-    const steps = ["核对入库仓库", "填写实收明细", "日期与依据", "核对并确认"];
-    const summaries = [receiptScope?.warehouse_name || "仓库待选", `${units(total.toString())}件`, date || "日期待填", preview && !dirty ? "可确认入库" : draft ? "草稿待核对" : "尚未保存"];
-    return <form className={wizardStyles.form} onSubmit={event => event.preventDefault()}>
-      <GuidedOperationLayout step={step} steps={steps} summaries={summaries} contextTitle="本次来源与范围" context={<div><strong title={order.business_number || order.system_number}>{(order.business_number || order.system_number).length > 18 ? `订单 #${order.id}` : order.business_number || order.system_number}</strong><small>{scope ? scope.warehouse_name : "仓库及货权待核"}</small></div>} title={steps[step] || steps[0]!} lead={step === 0 ? "手工填写和表格导入最终共用同一套实收明细；导入不会直接入库。" : step === 1 ? "对照订单计划、生产进度、累计已入库和本仓现有库存，再填写本次实际收到的数量。" : step === 2 ? "记录实际到仓日期和可追溯依据，生产完成通知本身不会增加库存。" : "核对本次前后数量；先保存草稿并查看服务端库存影响，确认后才正式入库。"} reference={<BusinessReference kind="receipt" order={order} receiptBatch={receiptBatch} receiptOrderReferences={receiptOrderReferences} orderSelector={orderSelector} />} busy={command.busy || importBusy} unknown={command.unknown} go={setStep} footerNote="草稿和导入都不改变库存，最终确认后才生效。" actions={<>
-        <Button type="button" variant="secondary" disabled={command.busy || command.unknown || importBusy} onClick={step === 0 ? onGuidedClose : () => setStep(step === 3 ? 1 : step - 1)}>{step === 0 ? "取消" : step === 3 ? "返回修改" : "上一步"}</Button>
-        {step < 3 ? <Button type="button" variant="primary" disabled={command.busy || command.unknown || importBusy || selectBatchOrders && !selectedOrders.length} onClick={advanceReceipt}>下一步</Button> : preview && !dirty ? <Button type="button" variant="primary" disabled={!receiptScope || command.busy || command.unknown} onClick={() => command.submit(`/api/production/inventory/documents/${draft!.id}/confirm`, { expected_revision: draft!.revision, preview_hash: preview.preview_hash })}>确认本次入库</Button> : <Button type="button" variant="primary" loading={command.busy} disabled={!receiptScope || command.unknown || selectBatchOrders && !selectedOrders.length} onClick={() => draft && !dirty ? command.submit(`/api/production/inventory/documents/${draft.id}/preview`, { expected_revision: draft.revision }) : saveDraft(true)}>{draft && !dirty ? "生成库存预览" : "保存草稿并预览"}</Button>}
+    const total=totals.reduce((sum,value)=>sum+value,0n);
+    const scope=stock?.scopes.find(item=>`${item.warehouse_id}:${item.owner_id}`===warehouse);
+    return <form data-receipt-form className={`${wizardStyles.form} ${styles.receiptForm}`} onSubmit={event=>event.preventDefault()}>
+      <GuidedOperationLayout wide step={step} steps={["填写本次实收","核对并确认"]} summaries={[`${units(total.toString())}件`,preview&&!dirty?"可确认":"待核对"]} contextTitle="来源与范围" context={<div><strong>{receiptBatch&&receiptOrderReferences?.length?`${receiptOrderReferences.length}笔订单`:order.business_number||order.system_number}</strong><small>{scope?.warehouse_name||"仓库待选"}</small></div>} title={step===0?"填写本次实收":"核对并确认"} lead="" reference={step===0?<BusinessReference kind="receipt" order={order} receiptBatch={receiptBatch} receiptOrderReferences={receiptOrderReferences} orderSelector={orderSelector}/>:<Disclosure className={styles.receiptReviewReference}><summary>来源订单与累计参照</summary><BusinessReference kind="receipt" order={order} receiptBatch={receiptBatch} receiptOrderReferences={receiptOrderReferences}/></Disclosure>} busy={command.busy||importBusy} unknown={command.unknown} go={setStep} footerNote="" actions={<>
+        <span className={styles.receiptFooterSummary}><span>本次 <strong>{units(total.toString())} 件</strong></span><small role="status">{command.busy?"正在处理…":importBusy?"正在读取表格…":command.unknown?"结果待核实":draft&&!dirty?preview?"库存已核对":"草稿已保存":dirty?"未保存":""}</small></span>
+        <Button variant="quiet" onClick={step===0?onGuidedClose:()=>setStep(0)} disabled={command.busy||command.unknown||importBusy}>{step===0?"取消":"返回修改"}</Button>
+        {step===0?<><Button variant="secondary" onClick={()=>saveDraft()} disabled={!hasReceiptRows||command.busy||command.unknown||importBusy}>保存草稿</Button><Button variant="primary" onClick={()=>{if(!date){setError("请选择入库日期。");return;}if(invalidAmounts()){setError("请检查数量。");return;}if(!receiptScope){setError("请选择入库仓库。");return;}if(total===0n){setError("请填写本次实收数量。");return;}setStep(1);if(draft&&!dirty)command.submit(`/api/production/inventory/documents/${draft.id}/preview`,{expected_revision:draft.revision});else saveDraft(true);}} disabled={!hasReceiptRows||command.busy||command.unknown||importBusy}>核对并确认</Button></>:preview&&!dirty?<Button variant="primary" disabled={!receiptScope||command.busy||command.unknown} onClick={()=>command.submit(`/api/production/inventory/documents/${draft!.id}/confirm`,{expected_revision:draft!.revision,preview_hash:preview.preview_hash})}>确认本次入库</Button>:<Button variant="primary" disabled={!receiptScope||command.busy||command.unknown||importBusy} onClick={()=>draft&&!dirty?command.submit(`/api/production/inventory/documents/${draft.id}/preview`,{expected_revision:draft.revision}):saveDraft(true)}>核对库存影响</Button>}
       </>}>
-        <fieldset disabled={command.busy || command.unknown || importBusy} className={wizardStyles.fields}>
-          {step === 0 && <>{!compact && <WarehouseField disabled={!!draft} label="本次实收入库仓库" scopes={receiptScopes} value={warehouse} onChange={value => { setWarehouse(value); setDirty(true); setPreview(undefined); }} />}{imported && <p role="status">已读取 {imported.filename}；再次导入会替换当前明细，尚未保存或入库。</p>}</>}
-          {step === 1 && receiptTable}
-          {step === 2 && <div className={wizardStyles.evidence}><FormField label="实际入库日期" required><Input required type="date" value={date} onChange={event => { setDate(event.target.value); setDirty(true); setPreview(undefined); }} /></FormField><FormField label="入库依据 / 备注" required><textarea required rows={3} maxLength={2000} value={reason} placeholder="例如：工厂送货单号、本次到仓说明" onChange={event => { setReason(event.target.value); setDirty(true); setPreview(undefined); }} /></FormField></div>}
-          {step === 3 && <>{overReceiptNotice}{importReview}<dl className={wizardStyles.summary}><div><dt>来源订单</dt><dd>{receiptBatch&&receiptOrderReferences?.length?`${receiptOrderReferences.length} 笔订单`:order.business_number || order.system_number}</dd></div><div><dt>入库范围</dt><dd>{scope ? scope.warehouse_name : "待核"}</dd></div><div><dt>入库日期</dt><dd>{date}</dd></div><div><dt>入库依据</dt><dd>{reason}</dd></div></dl><Table title="本次实收核对"><thead><tr><th>产品规格</th><th>操作前已入库</th><th>本次实收</th><th>预计累计</th><th>计划剩余未入库</th></tr></thead><tbody>{order.lines?.filter(line => Object.keys(qualities).some(quality => quantity(amounts[`${line.id}:${quality}`] || "") > 0n)).map(line => { const lineTotal = Object.keys(qualities).reduce((sum, quality) => sum + quantity(amounts[`${line.id}:${quality}`] || ""), 0n); const before = line.received_units; const after = before == null ? undefined : (BigInt(before) + lineTotal).toString(); return <tr key={line.id}><th scope="row"><ReceiptProduct line={line}/><small className={styles.qualityBreakdown}>合格 {units(amounts[`${line.id}:QUALIFIED`] || "0")} · 待检 {units(amounts[`${line.id}:PENDING`] || "0")} · 次品 {units(amounts[`${line.id}:DEFECTIVE`] || "0")}</small></th><td>{unitFact(before)}</td><td>{units(lineTotal.toString())}件</td><td>{unitFact(after)}</td><td>{selectBatchOrders ? unitFact(receiptRemaining({ ...line, received_units: after })?.toString()) : receiptDifference(line.planned_production_units ?? line.expected_units, after == null ? undefined : (BigInt(after) + BigInt(line.production_direct_units || "0")).toString())}</td></tr>; })}</tbody></Table>{draft && <p role="status">入库草稿 {draft.id} 已保存，尚未增加库存。{dirty ? "输入已修改，请重新保存并预览。" : "可继续核对库存影响。"}</p>}{preview && !dirty && <><StockImpact compact impacts={preview.impacts} skuName={id => order.lines?.find(line => line.sku_id === id)?.sku_label || id} warehouseName={id => stock?.scopes.find(item => item.warehouse_id === id)?.warehouse_name || id} /><StatusMessage kind="info" title="服务端预览完成，尚未入库">确认后才增加实物库存，待检和次品不增加当前可发。</StatusMessage></>}</>}
-        </fieldset>
-        {scopeWarning}{stockError && <ReadState error={stockError} />}{error && <StatusMessage kind="danger" title={error} />}{audit.feedback}{command.feedback}{leave.prompt}
+      <fieldset disabled={command.busy||command.unknown||importBusy} className={wizardStyles.fields}>
+        {step===0?hasReceiptRows?<><div className={styles.receiptMeta}>{!compact&&<WarehouseField disabled={!!draft} label="本次实收入库仓库" scopes={receiptScopes} value={warehouse} onChange={value=>{setWarehouse(value);setDirty(true);setPreview(undefined);}}/>}<FormField label="入库日期"><Input type="date" value={date} onChange={event=>{setDate(event.target.value);setDirty(true);setPreview(undefined);}}/></FormField><FormField label="备注"><Input maxLength={2000} value={reason} onChange={event=>{setReason(event.target.value);setDirty(true);setPreview(undefined);}}/></FormField></div>{receiptTable}{importReview}</>:<p className={styles.receiptEmpty}>请选择本次入库的来源订单。</p>:<><div className={styles.receiptReviewContext}><strong>本次入库 {units(total.toString())} 件</strong><span>{scope?.warehouse_name||"仓库待核"} · {date}</span></div>{importReview}<Table title="本次实收核对" data-receipt-items className={styles.receiptReviewTable}><thead><tr><th>商品</th><th>已入库</th><th>本次</th><th>确认后</th></tr></thead><tbody>{order.lines?.filter(line=>Object.keys(qualities).some(q=>quantity(amounts[`${line.id}:${q}`]||"")>0n)).map(line=>{const added=Object.keys(qualities).reduce((n,q)=>n+quantity(amounts[`${line.id}:${q}`]||""),0n);return <tr key={line.id}><th><ReceiptProduct line={line}/></th><td data-label="已入库">{unitFact(line.received_units)}</td><td data-label="本次">{added.toString()}</td><td data-label="确认后">{line.received_units==null?"待核":(BigInt(line.received_units)+added).toString()}</td></tr>;})}</tbody></Table>{preview&&!dirty&&<StockImpact compact impacts={preview.impacts} skuName={id=>order.lines?.find(line=>line.sku_id===id)?.sku_label||id} warehouseName={id=>stock?.scopes.find(item=>item.warehouse_id===id)?.warehouse_name||id}/>}</>}
+      </fieldset>{scopeWarning}{stockError&&<ReadState error={stockError}/>} {error&&<StatusMessage kind="danger" title={error}/>} {audit.feedback}{command.feedback}{leave.prompt}
       </GuidedOperationLayout>
     </form>;
   }
@@ -365,7 +351,7 @@ function ShipmentEditor({ order, stock, stockError, canWrite, saved, scopeLocked
   return <><p className={styles.muted}>{initial ? `出货单 ${initial.business_number || initial.system_number} · 修订 ${initial.revision}` : "每次实际发运为独立一批。"} 保存装箱草稿不扣库存，确认实际发货才计入订单已出货。</p>
     {advanced && <StatusMessage kind="info" title="此记录包含跨订单、混合来源或关联安排">为保留原关系，请从<Link to={`/production/shipments/${initial.id}`}>完整出货详情</Link>核对及更正。</StatusMessage>}
     <form onChangeCapture={() => { setDirty(true); setReview(false); setSourceReview(undefined); }} onSubmit={e => { e.preventDefault(); void save(initial?.status === "DRAFT" ? "draft" : "confirm"); }}><fieldset disabled={readOnly || checking || importBusy || command.busy || command.unknown || confirmOperation.busy || confirmOperation.unknown}>
-      
+
       <Fields><FormField label="货物来源" required><select disabled={scopeLocked} value={mode} onChange={e => setMode(e.target.value as typeof mode)}><option value="WAREHOUSE_STOCK">仓库库存出货</option>{!scopeLocked && <option value="PRODUCTION_DIRECT">生产完成后直接出货（不经仓库）</option>}</select></FormField>{mode === "WAREHOUSE_STOCK" && <WarehouseField disabled={scopeLocked} label="发货仓库" scopes={stock?.scopes || []} value={warehouse} onChange={setWarehouse} />}<FormField label="实际发运日期" required><Input required type="date" value={date} onChange={e => setDate(e.target.value)} /></FormField></Fields>
       <div className={styles.shipmentDestination}><DestinationField required value={place} onChange={v => { setPlace(v); setDirty(true); setReview(false); setSourceReview(undefined); }} /></div>
       <OperationTableImport inline kind="packing" order={order} context={JSON.stringify({ order: order.id, revision: order.revision, warehouse, mode, shipment: initial?.id, shipmentRevision: initial?.revision, eligible: activeLines.map(line => line.sku_id) })} eligible={activeLines.map(line => line.sku_id)} locked={readOnly || command.busy || command.unknown || confirmOperation.busy || confirmOperation.unknown} onBusy={setImportBusy} onApply={applyPacking} /><><Table title="本次出货产品"><thead><tr><th>产品规格</th><th>本次当前可发</th><th>本次出货</th><th>已装箱</th><th>未装箱</th></tr></thead><tbody>{activeLines.map(l => <tr key={l.id}><th scope="row">{l.sku_label}</th><td>{mode === "WAREHOUSE_STOCK" ? <Availability scope={warehouse} fact={stockFacts[l.sku_id]} refresh={() => setStockRefresh(value => value + 1)} /> : "生产直发，不计仓库库存"}</td><td><Input aria-label={`${l.sku_label}本次出货`} inputMode="numeric" pattern="0|[1-9][0-9]*" value={amounts[l.sku_id] || ""} onChange={e => setAmounts(v => ({ ...v, [l.sku_id]: e.target.value }))} /></td><td>{units(packed(l.sku_id).toString())}</td><td className={packed(l.sku_id) > quantity(amounts[l.sku_id] || "") ? styles.danger : undefined}>{units((quantity(amounts[l.sku_id] || "") - packed(l.sku_id)).toString())}</td></tr>)}</tbody></Table>

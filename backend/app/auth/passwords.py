@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from threading import BoundedSemaphore
+
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from argon2.low_level import Type
 
 _PASSWORD_HASHER = PasswordHasher(type=Type.ID)
+# Argon2 defaults allocate 64 MiB per calculation. Keep simultaneous login
+# bursts within the existing 512 MiB worker budget without weakening hashing.
+_PASSWORD_CALCULATIONS = BoundedSemaphore(2)
 
 
 def hash_password(password: str) -> str:
@@ -14,14 +19,16 @@ def hash_password(password: str) -> str:
 
     if not password:
         raise ValueError("password must not be empty")
-    return _PASSWORD_HASHER.hash(password)
+    with _PASSWORD_CALCULATIONS:
+        return _PASSWORD_HASHER.hash(password)
 
 
 def verify_password(password_hash: str, password: str) -> bool:
     """Verify a password while treating malformed hashes as authentication failure."""
 
     try:
-        return _PASSWORD_HASHER.verify(password_hash, password)
+        with _PASSWORD_CALCULATIONS:
+            return _PASSWORD_HASHER.verify(password_hash, password)
     except InvalidHashError, VerificationError, VerifyMismatchError:
         return False
 

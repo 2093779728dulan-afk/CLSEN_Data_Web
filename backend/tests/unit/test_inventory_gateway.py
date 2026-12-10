@@ -631,6 +631,60 @@ def test_transit_batch_read_preserves_explicit_batch_and_sku_filter(
     assert calls == []
 
 
+def test_receipt_detail_search_uses_catalog_identity_and_preserves_context(
+    gateway: tuple[TestClient, list[dict[str, Any]], FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, calls, _ = gateway
+    monkeypatch.setattr(
+        production,
+        "production_skus",
+        lambda *args: {
+            "1001": {
+                "style_code": "SIM-1",
+                "standard_color": "黑色",
+                "standard_size": "M",
+                "code": "SIM-BLACK-M",
+            },
+            "1002": {"standard_color": "白色"},
+        },
+    )
+    response = client.get(
+        "/api/production/inventory/warehouse-transit?projection=receipt-detail&warehouse_id=2&owner_id=1&shipment_id=77&q=黑色"
+    )
+    assert response.status_code == 200
+    query = dict(calls[-1]["query"])
+    assert query["search_sku_ids"] == "1001"
+    assert query["warehouse_id"] == "2" and query["shipment_id"] == "77"
+    assert "q" not in query
+    assert (
+        client.get(
+            "/api/production/inventory/warehouse-transit?projection=receipt-detail&warehouse_id=2&owner_id=1&shipment_id=77&q=missing"
+        ).status_code
+        == 200
+    )
+    assert dict(calls[-1]["query"])["search_empty"] == "1"
+
+
+def test_receipt_event_read_does_not_request_catalog_or_replace_business_dates(
+    gateway: tuple[TestClient, list[dict[str, Any]], FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, calls, _ = gateway
+
+    def no_catalog(*args: Any) -> None:
+        raise AssertionError("Receipt events must not load the SKU directory")
+
+    monkeypatch.setattr(production, "production_skus", no_catalog)
+    assert (
+        client.get(
+            "/api/production/inventory/warehouse-transit?projection=receipt-detail&view=sku-events&warehouse_id=2&owner_id=1&shipment_id=77&sku_id=1001&from_on=2026-12-09&to_on=2026-12-10"
+        ).status_code
+        == 200
+    )
+    assert dict(calls[-1]["query"])["from_on"] == "2026-12-09"
+
+
 def test_mismatched_operation_cannot_reach_stock_service(
     gateway: tuple[TestClient, list[dict[str, Any]], FastAPI],
 ) -> None:

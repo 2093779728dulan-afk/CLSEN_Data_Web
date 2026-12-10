@@ -1,4 +1,4 @@
-import { Disclosure } from "../../design-system";
+import { SearchSelect, Disclosure } from "../../design-system";
 import { useEffect, useState } from "react";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
 import { Button, Dialog, FormField, Input, LinkButton, StatusMessage } from "../../design-system";
@@ -44,7 +44,7 @@ export function FbaClassification({ data, scope, catalog, canWrite, saved, onGua
     {expanded && summary.ready && <div className={styles.workspace}>
       <div className={styles.classificationFilters}>
         <div className={styles.classificationViews} role="group" aria-label="分类视图">{[["current", "当前未恢复"], ["history", "处理记录"]].map(([value, text]) => <Button key={value} variant="quiet" aria-pressed={view === value} onClick={() => {setView(value!);setPage(1);}}>{text}</Button>)}</div>
-        <label className={styles.classificationProduct}>商品<select aria-label="筛选分类商品" value={sku} onChange={event => {setSku(event.target.value);setPage(1);}}><option value="">全部商品</option>{data.identities.filter(item => item.scope_id === scope.id).map(item => <option key={item.sku_id} value={item.sku_id}>{label(item.sku_id)}</option>)}</select></label>
+        <label className={styles.classificationProduct}>商品<SearchSelect aria-label="筛选分类商品" value={sku} onValueChange={value=> {setSku(value);setPage(1);}}><option value="">全部商品</option>{data.identities.filter(item => item.scope_id === scope.id).map(item => <option key={item.sku_id} value={item.sku_id}>{label(item.sku_id)}</option>)}</SearchSelect></label>
         {view === "history" && <div className={styles.classificationDates}><Input aria-label="分类开始日期" type="date" value={from} onChange={event => {setFrom(event.target.value);setPage(1);}} /><Input aria-label="分类结束日期" type="date" value={to} onChange={event => {setTo(event.target.value);setPage(1);}} /></div>}
       </div>
       {details.error && <StatusMessage kind="danger" title={details.error} />}

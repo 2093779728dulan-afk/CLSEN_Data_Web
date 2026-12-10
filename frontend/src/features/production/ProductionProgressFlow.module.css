@@ -176,3 +176,15 @@
 
 .details .fulfillmentTable { min-width:0; }
 .fulfillmentTable .orderIdentityColumn { width:40%; }
+
+/* Only an active receipt editor needs room for quantity entry. */
+.traceDrawer.receiptDrawer[role="dialog"] { width:min(1040px,100vw); }
+.receiptDrawer .details { padding:0; gap:0; }
+
+.traceDrawer.receiptDrawer[role="dialog"] > header { padding:var(--space-3) var(--space-6); }
+.traceDrawer.receiptDrawer[role="dialog"] > header h2 { font-size:20px; line-height:1.4; }
+.traceDrawer.receiptDrawer[role="dialog"] > header > div { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--space-2) var(--space-4); }
+.traceDrawer.receiptDrawer[role="dialog"] > header > button { width:40px; height:40px; min-height:40px; }
+.receiptDrawer .details > div { min-width:0; }
+@media(max-width:700px) { .traceDrawer.receiptDrawer[role="dialog"] > header { padding:var(--space-3) var(--space-4); } }
+@media(pointer:coarse) { .traceDrawer.receiptDrawer[role="dialog"] > header > button { width:44px; height:44px; min-height:44px; } }

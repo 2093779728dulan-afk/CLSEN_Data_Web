@@ -1,3 +1,4 @@
+import { selectChoice } from "../../test/selectChoice";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -429,7 +430,7 @@ it("keeps empty cause details compact and preserves history and product filters"
  expect(screen.queryByRole("button",{name:"上一页"})).not.toBeInTheDocument();
  await userEvent.click(screen.getByRole("button",{name:"处理记录"}));
  expect(await screen.findByText("当前筛选下暂无处理记录")).toBeVisible();
- await userEvent.selectOptions(screen.getByLabelText("筛选分类商品"),"11");
+ await selectChoice(screen.getByLabelText("筛选分类商品"),"11");
  await waitFor(()=>expect(api.read).toHaveBeenCalledWith(expect.stringMatching(/classifications\?.*view=history.*reason_code=CARRIER_DAMAGED.*sku_id=11/),expect.anything()));
  await userEvent.click(screen.getByRole("button",{name:/全部原因/}));
  expect(screen.getByRole("button",{name:"处理记录"})).toHaveAttribute("aria-pressed","true");
@@ -444,10 +445,10 @@ it("retains row reason overrides and all entered quantities across searches and 
  mockClassification();mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await userEvent.click(await screen.findByRole("button",{name:"调整可售状态"}));const dialog=screen.getByRole("dialog");
  await userEvent.type(within(dialog).getByLabelText("SIM-S 本次标记数量"),"2");
- await userEvent.selectOptions(within(dialog).getByLabelText("SIM-S 不可售原因"),"CUSTOMER_DAMAGED");
+ await selectChoice(within(dialog).getByLabelText("SIM-S 不可售原因"),"CUSTOMER_DAMAGED");
  await userEvent.type(within(dialog).getByLabelText("查找要调整的商品"),"SIM-M");
  expect(within(dialog).getByText(/筛选外已填1项/)).toBeVisible();
- await userEvent.selectOptions(within(dialog).getByLabelText("统一原因"),"DEFECTIVE");
+ await selectChoice(within(dialog).getByLabelText("统一原因"),"DEFECTIVE");
  await userEvent.type(within(dialog).getByLabelText("SIM-M 本次标记数量"),"1");
  await userEvent.click(within(dialog).getByRole("button",{name:"确认标记3件不可售"}));
  await waitFor(()=>expect(api.write).toHaveBeenCalledOnce());
@@ -469,7 +470,7 @@ it("shows current classifications, keeps viewer read only and submits metadata-o
  const table=await screen.findByRole("table",{name:"不可售分类明细"});
  await userEvent.click(within(table).getAllByRole("button",{name:"更正分类"})[0]!);
  const dialog=screen.getByRole("dialog",{name:"更正不可售原因"});
- await userEvent.selectOptions(within(dialog).getByLabelText("更正为"),"CUSTOMER_DAMAGED");
+ await selectChoice(within(dialog).getByLabelText("更正为"),"CUSTOMER_DAMAGED");
  await userEvent.type(within(dialog).getByLabelText("核对说明"),"已核对退货原件");
  await userEvent.click(within(dialog).getByRole("button",{name:"保存分类"}));
  await waitFor(()=>expect(api.write).toHaveBeenCalledOnce());expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/fba/commands/classification-correct");expect(api.write.mock.calls[0]?.[1]?.body).toMatchObject({sku_id:"11",origin_event_id:"1",from_reason:"WAREHOUSE_DAMAGED",reason_code:"CUSTOMER_DAMAGED",units:"3",expected_revision:"2"});
@@ -477,7 +478,7 @@ it("shows current classifications, keeps viewer read only and submits metadata-o
 it("requires a note for other causes and retains input on validation errors",async()=>{
  mockClassification();mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await userEvent.click(await screen.findByRole("button",{name:"调整可售状态"}));const dialog=screen.getByRole("dialog");
- await userEvent.selectOptions(within(dialog).getByLabelText("统一原因"),"OTHER");await userEvent.type(within(dialog).getByLabelText("SIM-S 本次标记数量"),"1");
+ await selectChoice(within(dialog).getByLabelText("统一原因"),"OTHER");await userEvent.type(within(dialog).getByLabelText("SIM-S 本次标记数量"),"1");
  await userEvent.click(within(dialog).getByRole("button",{name:"确认标记1件不可售"}));expect(api.write).not.toHaveBeenCalled();expect(within(dialog).getByText("请填写其他原因说明")).toBeVisible();expect(within(dialog).getByLabelText("SIM-S 本次标记数量")).toHaveValue("1");
 });
 it("lets viewers read cause details without exposing correction or quality writes",async()=>{
@@ -522,7 +523,7 @@ it.each([false, true])("submits a hidden zero balance as an absolute count and r
   const countState = { ...state, stock: { items: [{ ...state.stock.items[0]!, on_hand_units: "0", qualified_units: "0", revision: "7" }] } };
   if (uncertain) { api.write.mockRejectedValueOnce(new Error("SIM connection lost")); api.read.mockResolvedValue(countState); }
   mount(<FbaStocktake open close={close} saved={saved} onGuard={guard} data={countState} scope={state.scopes[0]!} catalog={[{sku_id:"11",style_id:"4",code:"SIM-S",label:"SIM S",status:"active",catalog_version:"1:1"}]} />);
-  await userEvent.selectOptions(screen.getByLabelText("商品规格"), "11");
+  await selectChoice(screen.getByLabelText("商品规格"), "11");
   const input = screen.getByLabelText("盘点后合格品数量");
   expect(input).toHaveValue("0");
   await userEvent.clear(input); await userEvent.type(input, "5");
@@ -550,7 +551,7 @@ it("retains a count target across a balance change and requires explicit reconfi
     return <><button onClick={()=>setRevision("8")}>SIM external update</button><FbaStocktake open close={()=>undefined} saved={()=>undefined} onGuard={guard} data={value} scope={state.scopes[0]!} catalog={[{sku_id:"11",style_id:"4",code:"SIM-S",label:"SIM S",status:"active",catalog_version:"1:1"}]} /></>;
   }
   mount(<UpdatedCount />);
-  await userEvent.selectOptions(screen.getByLabelText("商品规格"),"11");
+  await selectChoice(screen.getByLabelText("商品规格"),"11");
   await userEvent.clear(screen.getByLabelText("盘点后合格品数量"));
   await userEvent.type(screen.getByLabelText("盘点后合格品数量"),"5");
   await userEvent.type(screen.getByLabelText("调整原因"),"SIM count");

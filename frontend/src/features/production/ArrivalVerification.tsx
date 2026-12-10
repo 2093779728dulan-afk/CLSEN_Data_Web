@@ -14,7 +14,7 @@ import type { FbaState } from "./fbaTypes";
 import type { Sku } from "./types";
 import styles from "./ArrivalVerification.module.css";
 
-type ArrivalBatch = Pick<TransitItem, "id" | "destination_id" | "owner_id" | "business_number" | "system_number" | "source_name">;
+type ArrivalBatch = { fba_reference_id?:string } & Pick<TransitItem, "id" | "destination_id" | "owner_id" | "business_number" | "system_number" | "source_name">;
 
 export function ArrivalVerification({ item, refresh, canWrite, saved, onGuardChange }: {
   item: ArrivalBatch; refresh: number; canWrite: boolean; saved: () => void; onGuardChange: (guard: OverviewGuard) => void;
@@ -54,7 +54,7 @@ function FbaArrival({ item, refresh, saved, onGuardChange }: { item: ArrivalBatc
   return <>
     {(data.error || catalog.error) && <StatusMessage kind="danger" title="核验资料读取未完成">{data.error || catalog.error}。输入保留，当前暂停办理。</StatusMessage>}
     <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} disabled={!data.current || !catalog.current}>
-      <FbaReceipts embedded shipmentId={item.id} data={data.value} scope={scope} catalog={catalog.value.items} canWrite refresh={refresh + revision} reload={() => setRevision(value => value + 1)} onReceived={saved} onGuardChange={receiveGuard} />
+      <FbaReceipts embedded referenceId={item.fba_reference_id} shipmentId={item.id} data={data.value} scope={scope} catalog={catalog.value.items} canWrite refresh={refresh + revision} reload={() => setRevision(value => value + 1)} onReceived={saved} onGuardChange={receiveGuard} />
     </fieldset>
     {leave.prompt}
   </>;

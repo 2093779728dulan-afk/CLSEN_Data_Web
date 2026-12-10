@@ -1,6 +1,6 @@
 import { Disclosure } from "../../design-system";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Download } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 import { Link } from "react-router-dom";
 import { writeApi } from "../../api/client";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
@@ -22,13 +22,14 @@ export type OrderImportPreview = {
   };
 };
 
-export function OrderTableImport({ context, ready, locked, skus, sourceField, onBusy, onSave, onCancel, onDirtyChange, cancelLabel = "返回订单", inline = false, onApply }: {
-  inline?: boolean; onApply?: (result: OrderImportPreview) => void;
+export function OrderTableImport({ context, ready, locked, skus, sourceField, onBusy, onSave, onCancel, onDirtyChange, cancelLabel = "返回订单", inline = false, compact = false, onApply }: {
+  inline?: boolean; compact?: boolean; onApply?: (result: OrderImportPreview) => void;
   context: string; ready: boolean; locked: boolean;
   skus: Sku[]; sourceField: ReactNode;
   onBusy: (busy: boolean) => void; onSave: (preview: string) => void;
   onCancel: () => void; onDirtyChange?: (dirty: boolean) => void; cancelLabel?: string;
 }) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const [templatesOpen,setTemplatesOpen]=useState(false);
   const [file, setFile] = useState<File>();
   const [result, setResult] = useState<{ context: string; preview: OrderImportPreview }>();
@@ -60,9 +61,9 @@ export function OrderTableImport({ context, ready, locked, skus, sourceField, on
   }
   const existing = preview?.duplicate_document || (preview?.source_check?.content_matches ? preview.source_check.duplicate_document : undefined);
   const conflict = preview?.source_check?.content_matches === false;
-  if (inline) return <section className={styles.inlineImport} aria-label="下单表格导入">
-    <div className={styles.importToolbar}><Input aria-label="下单XLSX文件（不超过2MB）" type="file" accept=".xlsx" disabled={!ready || locked || busy} onChange={event => {const selected=event.target.files?.[0];setFile(selected);if(selected)void upload(selected);event.target.value="";}}/><LinkButton to="/api/production/files/orders/template?version=v4" reloadDocument download icon={<Download/>} variant="quiet">下载下单模板</LinkButton></div>
-    {!ready && <p>选择工厂和计划入库仓后，可直接导入到下方商品表。</p>}
+  if (inline) return <section className={styles.inlineImport} aria-label="下单表格导入" data-compact-order-import={compact || undefined} data-templates-open={templatesOpen || undefined}>
+    <div className={styles.importToolbar}><Input ref={fileInput} hidden={compact} aria-label="下单XLSX文件（不超过2MB）" type="file" accept=".xlsx" disabled={!ready || locked || busy} onChange={event => {const selected=event.target.files?.[0];setFile(selected);if(selected)void upload(selected);event.target.value="";}}/>{compact && <Button variant="quiet" icon={<Upload/>} loading={busy} disabled={!ready || locked} title={!ready?"先选工厂和计划入库仓":undefined} onClick={()=>fileInput.current?.click()}>导入产品</Button>}<LinkButton to="/api/production/files/orders/template?version=v4" reloadDocument download icon={<Download/>} variant="quiet">下载下单模板</LinkButton></div>
+    {!ready && <p>{compact?"先选工厂和入库仓，即可导入产品。":"选择工厂和计划入库仓后，可直接导入到下方商品表。"}</p>}
     {busy && <p role="status">正在读取下单表…</p>}
     {error && <StatusMessage kind="danger" title="导入未完成，原填写内容已保留">{error}</StatusMessage>}
     {preview && <StatusMessage kind={existing?"info":"danger"} title={existing?"此来源已登记，请打开原订单":"表格未填入，原填写内容已保留"}>{preview.issues.map((issue,i)=><p key={i}>第{issue.row}行 {issue.message}</p>)}{(existing || preview.source_check?.duplicate_document) && <Link to={`/production/orders/${(existing || preview.source_check!.duplicate_document)!.id}`}>打开原订单核对</Link>}</StatusMessage>}

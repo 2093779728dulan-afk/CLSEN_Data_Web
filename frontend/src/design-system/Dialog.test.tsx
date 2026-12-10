@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Dialog } from "./Dialog";
+import { GlideSelectField } from "./GlideSelectField";
 
 afterEach(cleanup);
 
@@ -44,4 +45,15 @@ it("renders in the supplied native modal container", () => {
   expect(container.querySelector('[role="dialog"]')).toBe(screen.getByRole("dialog", { name: "原生窗口中的确认" }));
   view.unmount();
   container.remove();
+});
+
+function DialogSelectHarness(){
+ const [open,setOpen]=useState(true);const [value,setValue]=useState("车缝");
+ return <Dialog open={open} onOpenChange={setOpen} title="编辑进度"><GlideSelectField ariaLabel="生产状态" searchable allowCustomValue value={value} onChange={setValue} options={[{value:"车缝",label:"车缝"}]}/></Dialog>;
+}
+it("closes a search menu on the first Escape and the parent dialog on the next",async()=>{
+ render(<DialogSelectHarness/>);const trigger=screen.getByRole("combobox",{name:"生产状态"});
+ await userEvent.click(trigger);await userEvent.type(screen.getByRole("searchbox"),"等辅料");await userEvent.keyboard("{Escape}");
+ expect(screen.getByRole("dialog",{name:"编辑进度"})).toBeVisible();expect(screen.queryByRole("listbox")).not.toBeInTheDocument();expect(trigger).toHaveFocus();expect(trigger).toHaveTextContent("车缝");
+ await userEvent.keyboard("{Escape}");expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

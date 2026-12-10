@@ -7,3 +7,19 @@
   .field :global(.glide-select__trigger) { border-color: ButtonText; }
   .field :global(.glide-select__menu) { border-color: CanvasText; }
 }
+
+.field[data-searchable] :global(.glide-select__trigger) { min-height:40px; border-radius:var(--radius-control); font-size:var(--font-size-base); font-weight:400; line-height:1.5; box-shadow:none; }
+.field[data-searchable] :global(.glide-select__trigger)[aria-invalid="true"] { border-color:var(--color-danger); }
+.field[data-searchable] :global(.glide-select__native) { position:absolute; width:1px; height:1px; padding:0; margin:0; border:0; opacity:0; pointer-events:none; }
+.field[data-searchable] :global(.glide-select__menu) { max-height:360px; border-radius:var(--radius-card); scrollbar-width:thin; }
+.field[data-searchable] :global(.glide-select__search) { position:sticky; top:0; z-index:2; padding:var(--space-2); background:var(--color-surface); border-bottom:1px solid var(--color-border); }
+.field[data-searchable] :global(.glide-select__search) input { box-sizing:border-box; min-height:40px; width:100%; min-width:0; padding:var(--space-2) var(--space-3); font:inherit; border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-surface); color:var(--color-text); }
+.field[data-searchable] :global(.glide-select__search) input:focus-visible { outline:2px solid var(--color-focus); outline-offset:-1px; }
+.field[data-searchable] :global(.glide-select__list) { touch-action:pan-y; }
+.field[data-searchable] :global(.glide-select__option) { min-height:36px; height:auto; padding-block:var(--space-2); font-size:var(--font-size-base); line-height:1.5; }
+.field[data-searchable] :global(.glide-select__name) { white-space:normal; overflow-wrap:anywhere; font-weight:400; }
+.field[data-searchable] :global(.glide-select__empty) { margin:0; padding:var(--space-4); color:var(--color-text-muted); font-size:var(--font-size-sm); }
+@media(pointer:coarse) { .field[data-searchable] :global(.glide-select__trigger),.field[data-searchable] :global(.glide-select__option) { min-height:44px; } }
+
+.field[data-searchable] :global(.glide-select__pill) { display:none; }
+.field[data-searchable] :global(.glide-select__option)[data-active] { background:var(--color-info-bg); }

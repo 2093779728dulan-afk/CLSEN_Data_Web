@@ -124,3 +124,53 @@
  .editorTable th:first-child { width:140px; max-width:150px; }
  .editorTable th:nth-child(2), .editorTable td:nth-child(2) { width:180px; }
 }
+
+/* Order cards keep their identity and operations above a single, light data list. */
+.orderHeader { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:var(--space-3) var(--space-4); gap:var(--space-2); }
+.orderIdentity { flex-basis:auto; align-items:center; }
+.orderIdentity > input { margin:0; }
+.orderIdentity h3 { flex-wrap:wrap; gap:var(--space-1) var(--space-2); }
+.orderIdentity h3 a { white-space:normal; overflow-wrap:anywhere; font-weight:600; }
+.orderHeader p { line-height:1.5; }
+.orderHeader .cardActions { width:auto; margin:0; gap:var(--space-1); flex-wrap:nowrap; align-self:start; }
+.orderHeader .cardActions > button, .orderHeader .cardActions button[aria-haspopup="menu"] {
+  min-width:64px; min-height:32px; height:32px; padding:var(--space-1) var(--space-2);
+  border-color:transparent; box-shadow:none; background:transparent; color:var(--color-text-muted);
+  font-size:12px; line-height:1.4; white-space:nowrap;
+}
+.orderHeader .cardActions button:hover:not(:disabled) { color:var(--color-primary); background:var(--color-surface-muted); box-shadow:none; }
+.order[data-compact] .orderHeader p { display:none; }
+.orderBody { padding:0 var(--space-4) var(--space-2); }
+.orderBody > section { border:0; border-radius:0; background:transparent; }
+.orderBody table { min-width:0; width:100%; table-layout:fixed; font-variant-numeric:tabular-nums; }
+.orderBody :is(th,td) { padding:var(--space-2); }
+.orderBody thead th { color:var(--color-text-muted); background:transparent; font-size:12px; font-weight:400; white-space:nowrap; }
+.orderBody tbody th { background:transparent; font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+.orderBody tbody th small { display:block; margin-top:var(--space-1); color:var(--color-text-muted); font-size:12px; font-weight:400; line-height:1.5; }
+.orderBody tbody td { font-size:14px; text-align:right; }
+.orderBody tbody tr:last-child :is(th,td) { border-bottom:0; }
+.orderBody td[data-label="待入库"] { font-weight:600; }
+.compactTable th:first-child { width:32%; }
+.compactTable th:not(:first-child) { text-align:right; }
+.progressTable th:first-child { width:30%; }
+.progressTable th:last-child { width:18%; }
+.progressTable td:last-child { font-size:12px; overflow-wrap:anywhere; }
+.totals { padding:0 var(--space-4) var(--space-2); line-height:1.5; }
+
+@media(max-width:700px) {
+  .orderHeader { padding:var(--space-3); }
+  .orderIdentity { flex-basis:auto; gap:var(--space-2); }
+  .orderBody { padding:0 var(--space-3) var(--space-2); }
+  .orderBody table, .orderBody tbody { display:block; }
+  .orderBody thead { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .orderBody tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2) var(--space-4); padding:var(--space-3) 0; border-top:1px solid var(--color-border-subtle); }
+  .orderBody tbody tr:hover { background:transparent; }
+  .orderBody tbody th:first-child { grid-column:1 / -1; width:auto; padding:0; border:0; text-align:left; }
+  .orderBody tbody th small { display:block; margin-left:0; }
+  .orderBody tbody td { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); padding:0; border:0; min-width:0; text-align:right; }
+  .orderBody tbody td::before { content:attr(data-label); color:var(--color-text-muted); font-size:12px; font-weight:400; white-space:nowrap; }
+  .orderBody td[data-label="生产状态"] { grid-column:1 / -1; font-size:12px; }
+  .orderBody td[data-empty] { display:none; }
+  .orderBody td button { margin:0; padding:0 var(--space-1); }
+  .totals { padding-inline:var(--space-3); }
+}

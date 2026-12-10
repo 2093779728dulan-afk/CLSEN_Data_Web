@@ -1,3 +1,4 @@
+import { selectChoice } from "../../test/selectChoice";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -24,6 +25,7 @@ beforeEach(() => {
     if (path.startsWith("/api/production/factories?")) return { items: [{ id: "3", name: "青禾示例厂", order_count: "1" }], total: 1 };
     if (path.startsWith("/api/production/orders?")) return { items: [order], page: 1, page_size: 20, total: 1 };
     if (path === "/api/production/orders/10") return order;
+    if(path==="/api/production/production-status-presets")return {revision:"0",items:[]};
     if (path.includes("inventory/availability?") && !path.includes("projection=")) return { state: "ready", dispatch_allowed_units: "40", own_reserved_units: "0" };
     if (path.endsWith("inventory/availability") || path.endsWith("inventory/availability?projection=scopes")) return { writes_enabled: true, scopes: [{ warehouse_id: "900", owner_id: "1", warehouse_name: "虚构仓900", owner_name: "本公司", warehouse_type: "FACTORY", warehouse_status: "ACTIVE" }], items: [] };
     if (path.includes("/skus?")) return { items: [{ sku_id: "1001", label: "QA-Blue-M", status: "active", code: "QA-Blue-M", catalog_version: "DEMO_LOCAL_ONLY-v1" }] };
@@ -35,6 +37,15 @@ function mount(entry = "/production/orders/10", canWrite = true) {
   const router = createMemoryRouter([{ path: "/production/*", element: <AuthzGenerationProvider boundary={{ principalId: 1, roles: canWrite ? ["admin"] : ["viewer"], siteId: 1, siteConfigVersionId: 1 }} onRevoked={() => undefined}><ProductionWorkspace canWrite={canWrite} /></AuthzGenerationProvider> }], { initialEntries: [entry] });
   render(<RouterProvider router={router} />); return router;
 }
+async function openOverviewMenu(label = order.business_number) {
+  const trigger = await screen.findByRole("button", { name: `订单操作 ${label}` });
+  await userEvent.click(trigger); return trigger;
+}
+async function openOverviewProgress() {
+  const trigger = await openOverviewMenu();
+  await userEvent.click(screen.getByRole("menuitem", { name: "更新生产进度" }));
+  return trigger;
+}
 async function openOperation(tab: string) {
   if (tab === "ship") return screen.findByRole("dialog", { name: "新建出货单" });
   await userEvent.click(await screen.findByRole("button", { name: tab === "receive" ? "新建入库" : "新建出货单" }));
@@ -45,7 +56,7 @@ it.each(["receive", "ship"])("opens %s without waiting for full inventory",async
   api.read.mockImplementation(path=>path==="/api/production/inventory/availability"?new Promise(()=>undefined):original(path));
   mount(`/production/orders/10?tab=${tab}${tab==="ship"?"&operation=guided":""}`);
   await openOperation(tab);
-  expect(await screen.findByRole("button",{name:"下一步"})).toBeEnabled();
+  expect(await screen.findByRole("button",{name:tab==="receive"?"核对并确认":"下一步"})).toBeEnabled();
   expect(api.read.mock.calls.some(([path])=>path==="/api/production/inventory/availability?projection=scopes")).toBe(true);
   expect(api.read.mock.calls.some(([path])=>path==="/api/production/inventory/availability")).toBe(false);
   expect(api.write).not.toHaveBeenCalled();
@@ -58,7 +69,9 @@ it("saves a user-created production status without submitting quantity changes",
   expect(screen.getByRole("button", { name: "核对并保存进度" })).toHaveTextContent("保存");
   expect(screen.getByText("批量填写", { exact: true }).closest("details")).not.toHaveAttribute("open");
   const status = screen.getByLabelText("QA-Blue-M 生产状态");
-  await userEvent.type(status, "面料待到厂");
+  await userEvent.click(status);
+  await userEvent.type(screen.getByRole("searchbox",{name:"搜索QA-Blue-M 生产状态"}), "面料待到厂");
+  await userEvent.keyboard("{Enter}");
   expect(screen.getByText("修改 1 项")).toBeVisible();
   expect(screen.queryByText(/累计生产 80 → 80/)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "核对并保存进度" }));
@@ -73,6 +86,7 @@ it("can clear a manual production status while retaining unknown production", ()
 
 async function openProgress() {
   await userEvent.click(await screen.findByRole("button", { name: "更新生产进度" }));
+  await userEvent.click(screen.getByRole("button",{name:"更正累计"}));
   return screen.findByLabelText(/累计实际生产数量/);
 }
 async function enterInlineImport() {
@@ -86,10 +100,10 @@ describe("unified production workbench", () => {
     expect(await screen.findByRole("link", { name: "下载下单模板" })).toHaveAttribute("href", "/api/production/files/orders/template?version=v4");
     expect(screen.queryByRole("button", { name: "表格导入" })).not.toBeInTheDocument();
     await screen.findByRole("option",{name:"青禾示例厂"});
-    await userEvent.selectOptions(screen.getByLabelText(/生产工厂（一单一家）/), "3");
-    await userEvent.selectOptions(screen.getByLabelText(/生产完成后入库仓库/), "900:1");
+    await selectChoice(screen.getByLabelText(/生产工厂（一单一家）/), "3");
+    await selectChoice(screen.getByLabelText(/生产完成后入库仓库/), "900:1");
     await userEvent.upload(screen.getByLabelText("下单XLSX文件（不超过2MB）"), new File(["fictional table"], "qa.xlsx"));
-    
+
     expect(await screen.findByRole("table", { name: "原下单表四字段核对" })).toHaveTextContent("0012-sand beige-M");
     expect(screen.getByText("未唯一关联，请先核对商品资料")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "生成订单草稿" })).not.toBeInTheDocument();
@@ -125,7 +139,7 @@ describe("unified production workbench", () => {
       chooseFile.mockRestore();
     }
     await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/), new File(["fictional workbook"], "qa.xlsx"));
-    
+
     const amount = await screen.findByLabelText(tab === "receive" ? "QA-Blue-M本次合格" : "QA-Blue-M本次出货");
     expect(amount).toHaveValue(tab === "receive" ? "4" : "6");
     expect(screen.queryByRole("button", { name: "应用表格到当前表单" })).not.toBeInTheDocument();
@@ -133,18 +147,17 @@ describe("unified production workbench", () => {
     if (tab === "receive") {
       expect(screen.getByLabelText("QA-Blue-M本次待检")).toHaveValue("2");
       await userEvent.clear(amount); await userEvent.type(amount, "5");
-      await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-      expect(screen.getByLabelText(/入库依据 \/ 备注/)).toHaveValue("表格导入：qa.xlsx");
+      expect(screen.getByLabelText(/备注/)).toHaveValue("表格导入：qa.xlsx");
     } else {
-      await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+      if(tab!=="receive") await userEvent.click(screen.getByRole("button", { name: "下一步" }));
       expect(screen.getByLabelText("第1箱箱号")).toHaveValue("QA-BOX");
       expect(screen.getByLabelText("第1箱QA-Blue-M装箱数")).toHaveValue("6");
       await userEvent.clear(screen.getByLabelText("第1箱箱号"));
       await userEvent.type(screen.getByLabelText("第1箱箱号"), "QA-EDITED");
     }
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+    if(tab!=="receive") await userEvent.click(screen.getByRole("button", { name: "下一步" }));
     expect(screen.getByRole("table",{name:"原表与当前填写对照"})).toHaveTextContent(tab==="receive"?"合格":"装箱分配");
-    await userEvent.click(screen.getByRole("button", { name: tab === "receive" ? "保存草稿并预览" : "保存装箱草稿" }));
+    await userEvent.click(screen.getByRole("button", { name: tab === "receive" ? "核对并确认" : "保存装箱草稿" }));
     await waitFor(() => expect(api.write.mock.calls.some(([url]) => url === (tab === "receive" ? "/api/production/inventory/documents" : "/api/production/shipments"))).toBe(true));
     const [, options] = api.write.mock.calls[1]!;
     if (tab === "receive") expect(options.body.lines).toEqual(expect.arrayContaining([expect.objectContaining({ quality: "QUALIFIED", units: "5", production_allocations: [{ order_line_id: "101", units: "5" }] }), expect.objectContaining({ quality: "PENDING", units: "2" })]));
@@ -155,14 +168,14 @@ describe("unified production workbench", () => {
     api.write.mockResolvedValue({ kind: tab === "receive" ? "receipt" : "packing", filename: "qa.xlsx", order_id: "10", order_revision: "2", total_units: "0", box_count: 0, rows: [], cartons: [], issues: [{ row: 3, message: "数量不能为负数" }] });
     mount(`/production/orders/10?tab=${tab}${tab === "ship" ? "&operation=guided" : ""}`);
     await openOperation(tab);
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+    if(tab!=="receive") await userEvent.click(screen.getByRole("button", { name: "下一步" }));
     await userEvent.type(screen.getByLabelText(tab === "receive" ? "QA-Blue-M本次合格" : "QA-Blue-M本次出货"), "3");
-    
+
     await enterInlineImport();
     await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/), new File(["fictional"], "qa.xlsx"));
-    
+
     expect(await screen.findByText("第3行 数量不能为负数")).toBeInTheDocument();
-    
+
     expect(screen.getByLabelText(tab === "receive" ? "QA-Blue-M本次合格" : "QA-Blue-M本次出货")).toHaveValue("3");
     expect(api.write).toHaveBeenCalledTimes(1);
   });
@@ -216,7 +229,7 @@ describe("unified production workbench", () => {
     ["ship", "QA-Blue-M本次出货", "1"],
   ])("shows the leave prompt for unsaved %s input and only switches after consent", async (tab, label, value) => {
     const router = mount(`/production/orders/10?tab=${tab}${tab === "ship" ? "&operation=guided" : ""}`);
-    if (tab !== "progress") { await openOperation(tab); await userEvent.click(screen.getByRole("button", { name: "下一步" })); }
+    if (tab !== "progress") { await openOperation(tab); if (tab === "ship") await userEvent.click(screen.getByRole("button", { name: "下一步" })); }
     if (tab === "progress") await openProgress();
     const input = await screen.findByLabelText(new RegExp(label));
     await userEvent.clear(input);
@@ -224,11 +237,11 @@ describe("unified production workbench", () => {
     await userEvent.click(tab === "progress" ? screen.getByRole("button", { name: "关闭生产进度编辑" }) : screen.getByRole("button", { name: tab === "receive" ? "关闭入库" : "关闭新建出货单" }));
     expect(await screen.findByText(tab === "progress" ? "放弃未保存的修改？" : "还有未保存的内容")).toBeInTheDocument();
     expect(new URLSearchParams(router.state.location.search).get("tab")).toBe(tab);
-    await userEvent.click(screen.getByRole("button", { name: tab === "progress" ? "继续填写进度" : "继续填写" }));
+    await userEvent.click(screen.getByRole("button", { name: "继续填写" }));
     expect(input).toHaveValue(value);
     expect(screen.queryByRole("dialog", { name: "还有未保存的内容" })).not.toBeInTheDocument();
     await userEvent.click(tab === "progress" ? screen.getByRole("button", { name: "关闭生产进度编辑" }) : screen.getByRole("button", { name: tab === "receive" ? "关闭入库" : "关闭新建出货单" }));
-    await userEvent.click(await screen.findByRole("button", { name: tab === "progress" ? "放弃并关闭进度" : "放弃并离开" }));
+    await userEvent.click(await screen.findByRole("button", { name: tab === "progress" ? "放弃修改" : "放弃并离开" }));
     await userEvent.click(screen.getByRole("link", { name: "操作记录" }));
     expect(await screen.findByRole("heading", { name: "操作记录" })).toBeInTheDocument();
     expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("history");
@@ -314,8 +327,8 @@ describe("unified production workbench", () => {
     api.write.mockImplementation(path=>Promise.resolve(path.includes("/preview?")?preview:{...order,status:"DRAFT"}));
     mount("/production/orders/10?new=1");
     await screen.findByRole("option", { name: "青禾示例厂" });
-    await userEvent.selectOptions(await screen.findByLabelText(/生产工厂（一单一家）/),"3");
-    await userEvent.selectOptions(screen.getByLabelText(/生产完成后入库仓库/),"900:1");
+    await selectChoice(await screen.findByLabelText(/生产工厂（一单一家）/),"3");
+    await selectChoice(screen.getByLabelText(/生产完成后入库仓库/),"900:1");
     await userEvent.upload(screen.getByLabelText(/下单XLSX文件/),new File(["fictional"],"fictional.xlsx"));
     await waitFor(()=>expect(screen.getByLabelText("产品1下单数量")).toHaveValue("12"));
     await userEvent.clear(screen.getByLabelText("产品1下单数量"));await userEvent.type(screen.getByLabelText("产品1下单数量"),"15");
@@ -328,10 +341,10 @@ describe("unified production workbench", () => {
     mount("/production/orders/10?new=1");
     await enterInlineImport();
     await screen.findByRole("option", { name: "青禾示例厂" });
-    await userEvent.selectOptions(screen.getByLabelText(/生产工厂（一单一家）/), "3");
-    await userEvent.selectOptions(screen.getByLabelText(/生产完成后入库仓库/), "900:1");
+    await selectChoice(screen.getByLabelText(/生产工厂（一单一家）/), "3");
+    await selectChoice(screen.getByLabelText(/生产完成后入库仓库/), "900:1");
     await userEvent.upload(screen.getByLabelText("下单XLSX文件（不超过2MB）"), new File(["fictional"], "fictional.xlsx"));
-    
+
     await screen.findByText(state === "issues" ? /SKU未匹配/ : /此来源已登记/);
     expect(screen.queryByRole("button", { name: "生成订单草稿" })).not.toBeInTheDocument();
     expect(api.write).toHaveBeenCalledTimes(1);
@@ -342,7 +355,7 @@ describe("unified production workbench", () => {
     const factory = await screen.findByLabelText(/生产工厂（一单一家）/);
     await screen.findByRole("option", { name: "青禾示例厂" });
     expect(screen.queryByLabelText("查找生产工厂")).not.toBeInTheDocument();
-    await userEvent.selectOptions(factory, "3");
+    await selectChoice(factory, "3");
     await userEvent.type(screen.getByLabelText("业务订单号（可选）"), "KEEP-ORDER");
     await userEvent.click(screen.getByRole("button", { name: "登记新工厂" }));
     expect(screen.getByRole("button", { name: "登记并选择" })).toBeDisabled();
@@ -392,11 +405,11 @@ describe("unified production workbench", () => {
   });
   it("receives in quality splits and requires preview before posting", async () => {
     api.write.mockImplementation((path: string) => Promise.resolve(path.endsWith("/preview") ? { id: "22", expected_revision: "1", preview_hash: "preview-qa", impacts: [] } : path.endsWith("/confirm") ? { id: "22", status: "POSTED", revision: "2" } : { id: "22", status: "DRAFT", revision: "1" }));
-    const router = mount("/production/orders/10?tab=receive"); await openOperation("receive"); await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+    const router = mount("/production/orders/10?tab=receive"); await openOperation("receive");
     await userEvent.click(screen.getByRole("checkbox", { name: "填写待检或次品" })); fireEvent.change(screen.getByLabelText("QA-Blue-M本次合格"), { target: { value: "18" } }); fireEvent.change(screen.getByLabelText("QA-Blue-M本次待检"), { target: { value: "2" } });
-    await userEvent.click(screen.getByRole("button", { name: "下一步" })); fireEvent.change(screen.getByLabelText(/入库依据 \/ 备注/), { target: { value: "fictional arrival" } });
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-    await userEvent.click(screen.getByRole("button", { name: "保存草稿并预览" })); await screen.findByRole("button", { name: "确认本次入库" });
+     fireEvent.change(screen.getByLabelText(/备注/), { target: { value: "fictional arrival" } });
+
+    await userEvent.click(screen.getByRole("button", { name: "核对并确认" })); await screen.findByRole("button", { name: "确认本次入库" });
     expect(new URLSearchParams(router.state.location.search).get("receipt_draft")).toBe("22");
     expect(api.write.mock.calls[0]![1].body.lines).toEqual(expect.arrayContaining([expect.objectContaining({ units: "18", quality: "QUALIFIED", production_allocations: [{ order_line_id: "101", units: "18" }] }), expect.objectContaining({ units: "2", quality: "PENDING" })]));
     expect(api.write.mock.calls.some(([path]) => path.endsWith("/confirm"))).toBe(false); await userEvent.click(screen.getByRole("button", { name: "确认本次入库" }));
@@ -404,7 +417,7 @@ describe("unified production workbench", () => {
     expect(await screen.findByText("本批入库已确认")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "核对并确认入库" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "登记下一批入库" }));
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+
     const nextAmount = await screen.findByLabelText("QA-Blue-M本次合格");
     expect(nextAmount).toHaveValue("");
     await userEvent.type(nextAmount, "1");
@@ -454,12 +467,12 @@ describe("unified production workbench", () => {
     api.write.mockResolvedValue({ id: "22", preview_hash: "restored-preview", impacts: [] });
     mount("/production/orders/10?tab=receive&receipt_draft=22");
     await userEvent.click(await screen.findByRole("link", { name: "继续处理入库草稿 22" }));
-    await userEvent.click(await screen.findByRole("button", { name: "下一步" }));
+
     expect(screen.getByLabelText("QA-Blue-M本次合格")).toHaveValue("6");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-    expect(screen.getByLabelText(/入库依据 \/ 备注/)).toHaveValue("saved receipt");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-    await userEvent.click(screen.getByRole("button", { name: "生成库存预览" }));
+
+    expect(screen.getByLabelText(/备注/)).toHaveValue("saved receipt");
+
+    await userEvent.click(screen.getByRole("button", { name: "核对并确认" }));
     await screen.findByRole("button", { name: "确认本次入库" });
     expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/inventory/documents/22/preview");
     expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ expected_revision: "4" });
@@ -649,7 +662,7 @@ describe("factory overview and bulk cumulative production", () => {
   });
   it("submits multiple changed lines including zero in one revision-controlled command, excluding blank and closed rows", async () => {
     setup(); api.write.mockResolvedValue({ ...multi, revision: "3" }); mount("/production/orders");
-    await userEvent.click((await screen.findAllByRole("button", { name: "批量更新生产进度" }))[0]!);
+    await openOverviewProgress();await userEvent.click(screen.getByRole("button",{name:"更正累计"}));
     const dialog = screen.getByRole("dialog");
     const inputs = within(dialog).getAllByLabelText(/累计实际生产数量/);
     fireEvent.change(inputs[0]!, { target: { value: "0" } }); fireEvent.change(inputs[1]!, { target: { value: "12" } });
@@ -663,27 +676,26 @@ describe("factory overview and bulk cumulative production", () => {
   });
   it("quick-fills selected rows and preserves dirty input in a single close-confirmation window", async () => {
     setup(); mount("/production/orders");
-    const trigger = (await screen.findAllByRole("button", { name: "批量更新生产进度" }))[0]!;
-    await userEvent.click(trigger);
+    const trigger = await openOverviewProgress();await userEvent.click(screen.getByRole("button",{name:"更正累计"}));
     await userEvent.click(screen.getByRole("checkbox", { name: "批量填写 0013-黑色-L" }));
     await userEvent.click(screen.getByText("批量填写", { exact: true }));
-    await userEvent.type(screen.getByLabelText("给已选规格填写同一累计数"), "90");
-    await userEvent.click(screen.getByRole("button", { name: "应用到已选规格" }));
+    await userEvent.type(screen.getByLabelText("给已选规格填写同一数量"), "90");
+    await userEvent.click(screen.getByRole("button", { name: "填入已选" }));
     expect(screen.getByLabelText("0012-沙色-M 累计实际生产数量")).toHaveValue("90");
     expect(screen.getByLabelText("0013-黑色-L 累计实际生产数量")).toHaveValue("");
     await userEvent.click(screen.getByRole("button", { name: "关闭生产进度编辑" }));
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    await userEvent.click(screen.getByRole("button", { name: "继续填写进度" }));
+    await userEvent.click(screen.getByRole("button", { name: "继续填写" }));
     expect(screen.getByLabelText("0012-沙色-M 累计实际生产数量")).toHaveValue("90");
-    await userEvent.click(screen.getByRole("button", { name: "取消编辑" }));
-    await userEvent.click(screen.getByRole("button", { name: "放弃并关闭进度" }));
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+    await userEvent.click(screen.getByRole("button", { name: "放弃修改" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(trigger).toHaveFocus(); expect(api.write).not.toHaveBeenCalled();
   });
-  it("rejects invalid integers and requires a reason for decreases and over-plan production", async () => {
+  it("rejects invalid integers and requires a reason only for decreases and permits over-plan production", async () => {
     mount(); const input = await openProgress(); const save = screen.getByRole("button", { name: "核对并保存进度" });
     for (const value of ["-1", "1.5", "9223372036854775808"]) { fireEvent.change(input, { target: { value } }); expect(save).toBeDisabled(); }
-    fireEvent.change(input, { target: { value: "101" } }); expect(save).toBeDisabled();
+    fireEvent.change(input, { target: { value: "101" } }); expect(save).toBeEnabled();
     fireEvent.change(screen.getByLabelText(/本次备注 \/ 更正原因/), { target: { value: "实际超产" } }); expect(save).toBeEnabled();
     fireEvent.change(input, { target: { value: "70" } }); fireEvent.change(screen.getByLabelText(/本次备注 \/ 更正原因/), { target: { value: "" } }); expect(save).toBeDisabled();
     expect(api.write).not.toHaveBeenCalled();
@@ -822,17 +834,17 @@ describe("multi-order receipt batch", () => {
       return { id: "501", revision: "1", status: "DRAFT" };
     });
     const router = mount(entry);
-    await userEvent.selectOptions(await screen.findByLabelText(/本次实收入库仓库/), "900:1");
+    await selectChoice(await screen.findByLabelText(/本次实收入库仓库/), "900:1");
     await enterInlineImport();
     await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/), new File(["fictional"], "batch.xlsx"));
-    
+
     expect(await screen.findByLabelText(firstLabel)).toHaveValue("3");
     expect(screen.getByLabelText(secondLabel)).toHaveValue("2");
     expect(api.write).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-    expect(screen.getByLabelText(/入库依据 \/ 备注/)).toHaveValue("表格导入：batch.xlsx");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-    await userEvent.click(screen.getByRole("button", { name: "保存草稿并预览" }));
+
+    expect(screen.getByLabelText(/备注/)).toHaveValue("表格导入：batch.xlsx");
+
+    await userEvent.click(screen.getByRole("button", { name: "核对并确认" }));
     await screen.findByRole("button", { name: "确认本次入库" });
     const draftCall = api.write.mock.calls.find(([path]) => path === "/api/production/inventory/documents")!;
     expect(draftCall[1].body).toMatchObject({ kind: "IN", warehouse_id: "900", owner_id: "1" });
@@ -852,26 +864,26 @@ describe("multi-order receipt batch", () => {
     setup();
     api.write.mockResolvedValue({ kind: "receipt", filename: "bad.xlsx", order_id: "receipt-batch", order_revision: "10:2,11:4", rows: [], issues: [{ row: 2, message: "订单明细ID不在本批所选订单内" }], cartons: [], total_units: "0" });
     mount(entry);
-    await userEvent.selectOptions(await screen.findByLabelText(/本次实收入库仓库/), "900:1");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+    await selectChoice(await screen.findByLabelText(/本次实收入库仓库/), "900:1");
+
     await userEvent.type(screen.getByLabelText(firstLabel), "3");
     await enterInlineImport();
     await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/), new File(["fictional"], "bad.xlsx"));
-    
+
     await screen.findByText("第2行 订单明细ID不在本批所选订单内");
-    expect(screen.getByLabelText(firstLabel)).toHaveValue("3");
+    expect(await screen.findByLabelText(firstLabel)).toHaveValue("3");
     await userEvent.click(screen.getByRole("link", { name: "返回订单跟进" }));
     await userEvent.click(await screen.findByRole("button", { name: "继续填写" }));
-    expect(screen.getByLabelText(firstLabel)).toHaveValue("3");
+    expect(await screen.findByLabelText(firstLabel)).toHaveValue("3");
     expect(api.write).toHaveBeenCalledTimes(1);
   });
   it("rejects an import assigning a valid SKU to a foreign order line", async () => {
     setup(); mount(entry);
     api.write.mockResolvedValue({ kind: "receipt", order_id: "receipt-batch", order_revision: "10:2,11:4", rows: [{ sku_id: "1001", order_line_id: "999", qualified_units: "9" }], issues: [] });
-    await userEvent.selectOptions(await screen.findByLabelText(/本次实收入库仓库/),"900:1");
+    await selectChoice(await screen.findByLabelText(/本次实收入库仓库/),"900:1");
     await enterInlineImport();
     await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/), new File(["fictional"], "wrong-line.xlsx"));
-    
+
     expect(await screen.findByText("预览来源或可操作商品范围已改变，请重新核对当前操作范围。")).toBeInTheDocument();
     expect(screen.getByLabelText(firstLabel)).toHaveValue("");
     expect(api.write).toHaveBeenCalledTimes(1);
@@ -880,23 +892,23 @@ describe("multi-order receipt batch", () => {
     setup(); const base = api.read.getMockImplementation()!;
     api.read.mockImplementation(path => path === "/api/production/inventory/documents/501" ? Promise.resolve({ id: "501", kind: "IN", revision: "2", status: "DRAFT", warehouse_id: "900", owner_id: "1", business_date: "2026-10-30", reason: "多单实际送货", lines: [{ sku_id: "1001", quality: "QUALIFIED", units: "5", purpose: "PRODUCTION_RECEIPT", production_allocations: [{ order_line_id: "101", units: "3" }, { order_line_id: "102", units: "2" }] }] }) : base(path));
     mount(`${entry}&receipt_draft=501`);
-    await userEvent.click(await screen.findByRole("button", { name: "下一步" }));
-    expect(screen.getByLabelText(firstLabel)).toHaveValue("3");
+
+    expect(await screen.findByLabelText(firstLabel)).toHaveValue("3");
     expect(screen.getByLabelText(secondLabel)).toHaveValue("2");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-    expect(screen.getByLabelText(/入库依据 \/ 备注/)).toHaveValue("多单实际送货");
+
+    expect(screen.getByLabelText(/备注/)).toHaveValue("多单实际送货");
     expect(api.write).not.toHaveBeenCalled();
   });
   it("keeps uncertain batch saves locked and queries the original operation", async () => {
     setup(); mount(entry);
-    await userEvent.selectOptions(await screen.findByLabelText(/本次实收入库仓库/), "900:1");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+    await selectChoice(await screen.findByLabelText(/本次实收入库仓库/), "900:1");
+
     await userEvent.type(screen.getByLabelText(firstLabel), "2");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-    await userEvent.type(screen.getByLabelText(/入库依据 \/ 备注/), "实际送货");
-    await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    await userEvent.type(screen.getByLabelText(/备注/), "实际送货");
+
     api.write.mockRejectedValue(new Error("QA response lost"));
-    await userEvent.click(screen.getByRole("button", { name: "保存草稿并预览" }));
+    await userEvent.click(screen.getByRole("button", { name: "核对并确认" }));
     await screen.findByRole("button", { name: "查询原操作结果" });
     expect(screen.getByRole("button", { name: "返回修改" })).toBeDisabled();
     await userEvent.click(screen.getByRole("link", { name: "返回订单跟进" }));
@@ -975,7 +987,7 @@ it("keeps an uninitialized planned warehouse selected across directory searches"
  const base=api.read.getMockImplementation()!;
  api.read.mockImplementation(path=>path.startsWith('/api/production/warehouses?')&&new URL(path,'http://qa').searchParams.get('q')?Promise.resolve({items:[],total:0,page:1,page_size:50}):path.endsWith('/inventory/availability')?Promise.resolve({scopes:[],items:[]}):base(path));
  mount('/production/orders/new');const warehouse=await screen.findByLabelText(/生产完成后入库仓库/);
- await screen.findByRole('option',{name:'虚构仓900'});await userEvent.selectOptions(warehouse,'900:1');
+ await screen.findByRole('option',{name:'虚构仓900'});await selectChoice(warehouse,'900:1');
  await userEvent.type(screen.getByRole('searchbox',{name:'查找计划入库仓'}),'无匹配仓');
  await waitFor(()=>expect(api.read.mock.calls.some(([path])=>path.includes('q=%E6%97%A0'))).toBe(true));
  expect(warehouse).toHaveValue('900:1');expect(within(warehouse).getByRole('option',{name:'虚构仓900'})).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
@@ -992,7 +1004,7 @@ describe("same-page order creation and streamlined search",()=>{
     expect(router.state.location.search).toContain("new=1");
     await userEvent.type(within(dialog).getByLabelText("业务订单号（可选）"),"QA local draft");
     expect(within(dialog).getByLabelText(/下单XLSX文件/)).toBeInTheDocument();
-    
+
     expect(within(dialog).getByLabelText("业务订单号（可选）")).toHaveValue("QA local draft");
     const closeButton = within(dialog).getByRole("button",{name:"关闭下单"});
     await userEvent.click(closeButton);
@@ -1016,8 +1028,8 @@ describe("same-page order creation and streamlined search",()=>{
     const router=mount("/production/orders?factory=3&q=QA&page=2");
     await userEvent.click(await screen.findByRole("button",{name:"下单"}));
     const dialog=await screen.findByRole("dialog",{name:"下单与生产计划"});
-    await userEvent.selectOptions(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
-    await userEvent.selectOptions(within(dialog).getByLabelText("产品1"),"1001");
+    await selectChoice(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
+    await selectChoice(within(dialog).getByLabelText("产品1"),"1001");
     await userEvent.type(within(dialog).getByLabelText("产品1下单数量"),"3");
     await userEvent.click(within(dialog).getByRole("button",{name:"保存草稿"}));
     expect(await screen.findByText("订单草稿已保存")).toBeVisible();
@@ -1031,7 +1043,7 @@ describe("same-page order creation and streamlined search",()=>{
     const router=mount("/production/orders/new?method=table&factory=3");
     const dialog=await screen.findByRole("dialog",{name:"下单与生产计划"});
     await screen.findByRole("option", { name: "虚构仓900" });
-    await userEvent.selectOptions(await screen.findByLabelText(/生产完成后入库仓库/),"900:1");
+    await selectChoice(await screen.findByLabelText(/生产完成后入库仓库/),"900:1");
     api.write.mockResolvedValue({issues:[{row:2,message:"样例错误"}],rows:[],command:{},filename:"qa.xlsx"});
     const file=new File(["fictional"],"qa.xlsx");
     await userEvent.upload(within(dialog).getByLabelText("下单XLSX文件（不超过2MB）"),file);
@@ -1077,8 +1089,8 @@ it("confirms a new order only after the existing source check and returns to the
   const router=mount("/production/orders?factory=3");
   await userEvent.click(await screen.findByRole("button",{name:"下单"}));
   const dialog=await screen.findByRole("dialog",{name:"下单与生产计划"});
-  await userEvent.selectOptions(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
-  await userEvent.selectOptions(within(dialog).getByLabelText("产品1"),"1001");
+  await selectChoice(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
+  await selectChoice(within(dialog).getByLabelText("产品1"),"1001");
   await userEvent.type(within(dialog).getByLabelText("产品1下单数量"),"3");
   await userEvent.click(within(dialog).getByRole("button",{name:"核对并确认下单"}));
   await screen.findByText("生产单已下达");
@@ -1095,8 +1107,8 @@ it("locks an uncertain order save and recovers its original operation before clo
   mount("/production/orders?factory=3");
   await userEvent.click(await screen.findByRole("button",{name:"下单"}));
   const dialog=await screen.findByRole("dialog",{name:"下单与生产计划"});
-  await userEvent.selectOptions(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
-  await userEvent.selectOptions(within(dialog).getByLabelText("产品1"),"1001");
+  await selectChoice(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
+  await selectChoice(within(dialog).getByLabelText("产品1"),"1001");
   await userEvent.type(within(dialog).getByLabelText("产品1下单数量"),"3");
   await userEvent.click(within(dialog).getByRole("button",{name:"保存草稿"}));
   await within(dialog).findByText("保存结果待核实，已锁定当前输入");
@@ -1124,17 +1136,18 @@ it("switches shared manual completion on the server and keeps export in the same
  api.write.mockImplementation(path=>{completed=path.endsWith("/complete-production");return Promise.resolve({...order,production_completion_state:completed?"COMPLETED":"OPEN",production_completion_ready:true});});
  const router=mount("/production/orders");
  expect(await screen.findByRole("button",{name:"进行中 1"})).toHaveAttribute("aria-pressed","true");
- expect(screen.getByRole("button",{name:"确认完成"})).toBeVisible();expect(api.write).not.toHaveBeenCalled();
- await userEvent.click(screen.getByRole("button",{name:"确认完成"}));
+ await openOverviewMenu();expect(screen.getByRole("menuitem",{name:"确认完成"})).toBeVisible();expect(api.write).not.toHaveBeenCalled();
+ await userEvent.click(screen.getByRole("menuitem",{name:"确认完成"}));
  await screen.findByRole("button",{name:"进行中 0"});expect(screen.queryByRole("article")).not.toBeInTheDocument();
  await userEvent.click(screen.getByRole("button",{name:"已完成 1"}));
- await screen.findByRole("button",{name:"恢复进行中"});expect(router.state.location.search).toContain("progress=completed");
+ await openOverviewMenu();expect(screen.getByRole("menuitem",{name:"恢复进行中"})).toBeVisible();expect(router.state.location.search).toContain("progress=completed");
+ await userEvent.keyboard("{Escape}");
  await userEvent.click(screen.getByRole("button",{name:"更多"}));
  expect(screen.getByRole("menuitem",{name:"导出订单"})).toHaveAttribute("href",expect.stringContaining("progress=completed"));
  await userEvent.keyboard("{Escape}");
- await userEvent.click(screen.getByRole("button",{name:"恢复进行中"}));
+ await openOverviewMenu();await userEvent.click(screen.getByRole("menuitem",{name:"恢复进行中"}));
  await screen.findByRole("button",{name:"已完成 0"});
- await userEvent.click(screen.getByRole("button",{name:"进行中 1"}));expect(await screen.findByRole("button",{name:"确认完成"})).toBeVisible();
+ await userEvent.click(screen.getByRole("button",{name:"进行中 1"}));await openOverviewMenu();expect(screen.getByRole("menuitem",{name:"确认完成"})).toBeVisible();
 });
 it("applies filter chips once and supports cancel, reset, and clearing while preserving completion",async()=>{
  const router=mount("/production/orders?progress=all&factory=3");
@@ -1177,9 +1190,9 @@ it("reopens an imported order draft and retains the baseline when saving edits w
 it("previews cumulative receipts compactly and expands imported quality quantities without losing them", async () => {
  mount("/production/orders/10?tab=receive");
  await openOperation("receive");
- await userEvent.click(screen.getByRole("button", { name:"下一步" }));
+
  const table=screen.getByRole("table", { name:"本次入库产品" });
- expect(within(table).getAllByRole("columnheader").map(cell=>cell.textContent)).toEqual(["商品规格","计划生产","已生产","累计入库","本次入库"]);
+ expect(within(table).getAllByRole("columnheader").map(cell=>cell.textContent)).toEqual(["商品规格","计划生产","已生产","累计入库","建议本次","本次入库"]);
  expect(screen.queryByLabelText("QA-Blue-M本次待检")).not.toBeInTheDocument();
  await userEvent.type(screen.getByLabelText("QA-Blue-M本次合格"),"10");
  expect(within(table).getByLabelText("QA-Blue-M已入库60件，确认后70件")).toBeVisible();
@@ -1196,8 +1209,8 @@ it("defaults production to demand, preserves an adjusted plan and submits its re
   api.write.mockImplementation(path=>Promise.resolve(path === "/api/production/sources/orders/check" ? {candidates:[]} : {...order,id:"11",status:"CONFIRMED"}));
   mount("/production/orders?factory=3"); await userEvent.click(await screen.findByRole("button",{name:"下单"}));
   const dialog=await screen.findByRole("dialog",{name:"下单与生产计划"});
-  await userEvent.selectOptions(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
-  await userEvent.selectOptions(within(dialog).getByLabelText("产品1"),"1001");
+  await selectChoice(within(dialog).getByLabelText(/生产完成后入库仓库/),"900:1");
+  await selectChoice(within(dialog).getByLabelText("产品1"),"1001");
   await userEvent.type(within(dialog).getByLabelText("产品1下单数量"),"100");
   const target=within(dialog).getByLabelText("产品1计划生产数量"); expect(target).toHaveValue("100");
   await userEvent.clear(target);await userEvent.type(target,"70");
@@ -1220,21 +1233,93 @@ it("keeps the current orders context when opening batch receipts and warehouse d
  expect(ship.searchParams.get("return_to")).toBe(entry);
 });
 
-it("uses the production plan throughout receipt entry and the confirmation remainder",async()=>{
- const planned={...order,expected_units:"100",received_units:"0",lines:order.lines!.map(line=>({...line,expected_units:"100",planned_production_units:"70",produced_units:"40",received_units:"0",production_direct_units:"0"}))};
- const original=api.read.getMockImplementation()!;api.read.mockImplementation((path:string)=>path==="/api/production/orders/10"?Promise.resolve(planned):original(path));
- mount("/production/orders/10?tab=receive");const dialog=await openOperation("receive");
- expect(within(dialog).getByRole("region",{name:"入库业务参照"})).toHaveTextContent("计划生产70件");
- await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
- const table=within(dialog).getByRole("table",{name:"本次入库产品"});
- expect(within(table).getByRole("columnheader",{name:"计划生产"})).toBeVisible();
- expect(within(table).getByRole("cell",{name:"70"})).toBeVisible();
- fireEvent.change(within(dialog).getByLabelText("QA-Blue-M本次合格"),{target:{value:"10"}});
- await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
- fireEvent.change(within(dialog).getByLabelText(/入库依据 \/ 备注/),{target:{value:"虚构到仓"}});
- await userEvent.click(within(dialog).getByRole("button",{name:"下一步"}));
- const preview=within(dialog).getByRole("table",{name:"本次实收核对"});
- expect(within(preview).getByRole("columnheader",{name:"计划剩余未入库"})).toBeVisible();
- expect(within(preview).getByRole("cell",{name:"60件"})).toBeVisible();
+it("shows the plan separately from actual production receipt suggestions",async()=>{
+ const original=api.read.getMockImplementation()!;
+ const planned={...order,lines:order.lines!.map(line=>({...line,planned_production_units:"70",produced_units:"80",received_units:"60"}))};
+ api.read.mockImplementation(path=>path==="/api/production/orders/10"?Promise.resolve(planned):original(path));
+ api.write.mockImplementation(path=>Promise.resolve(path.endsWith("/preview")?{id:"22",revision:"1",preview_hash:"hash",impacts:[]}:{id:"22",revision:"1",status:"DRAFT"}));
+ mount("/production/orders/10?tab=receive");await openOperation("receive");
+ const table=screen.getByRole("table",{name:"本次入库产品"});expect(table).toHaveTextContent("70");expect(table).toHaveTextContent("20");
+ await userEvent.type(screen.getByLabelText("QA-Blue-M本次合格"),"1");await userEvent.click(screen.getByRole("button",{name:"核对并确认"}));
+ await screen.findByRole("button",{name:"确认本次入库"});expect(screen.getByRole("table",{name:"本次实收核对"})).toHaveTextContent("61");
+});
+
+
+describe("compact order overview", () => {
+  function compactFixture(unknown = false) {
+    const original = api.read.getMockImplementation()!;
+    const lines = [
+      { ...order.lines![0]!, planned_production_units: "70", produced_units: unknown ? null : "40", received_units: "10" },
+      { ...order.lines![0]!, id: "102", sku_id: "1002", planned_production_units: "30", produced_units: "20", received_units: "5" },
+    ];
+    api.read.mockImplementation(path => path.startsWith("/api/production/orders?") ? Promise.resolve({ items: [{ ...order, lines }], page: 2, page_size: 20, total: 21 }) : path.includes("/skus?") ? Promise.resolve({ items: [
+      { sku_id: "1001", style_id: "2001", style_code: "0012", code: "0012-Blue-M", label: "模拟M", status: "active", catalog_version: "SIM" },
+      { sku_id: "1002", style_id: "2001", style_code: "0012", code: "0012-Blue-L", label: "模拟L", status: "active", catalog_version: "SIM" },
+    ] }) : original(path));
+  }
+  it("compacts variants into style totals without fetching again and preserves filters", async () => {
+    compactFixture(); const router = mount("/production/orders?factory=3&page=2");
+    const card = await screen.findByRole("article", { name: `订单 ${order.business_number}` });
+    const before = api.read.mock.calls.length;
+    await userEvent.click(within(card).getByRole("button", { name: `缩小订单 ${order.business_number}` }));
+    const summary = within(card).getByRole("table", { name: `${order.business_number}款号汇总` });
+    expect(within(summary).getAllByRole("row")).toHaveLength(2);
+    expect(summary).toHaveTextContent("0012"); expect(summary).toHaveTextContent("2个规格");
+    for (const amount of ["100", "60", "15", "45"]) expect(within(summary).getByRole("cell", { name: amount })).toBeVisible();
+    expect(new URLSearchParams(router.state.location.search).get("factory")).toBe("3"); expect(new URLSearchParams(router.state.location.search).get("page")).toBe("2");
+    expect(api.read.mock.calls).toHaveLength(before);expect(api.write).not.toHaveBeenCalled();
+    await userEvent.click(within(card).getByRole("button", { name: `展开订单 ${order.business_number}` }));
+    expect(within(card).getByRole("table", { name: `${order.business_number}逐产品进度` })).toHaveTextContent("0012-Blue-L");
+  });
+  it("retains unknown quantities in compact mode and restores the view from the URL", async () => {
+    compactFixture(true);const router = mount("/production/orders?factory=3&page=2");await screen.findByRole("article");
+    await userEvent.click(screen.getByRole("button", { name: "全部缩小" }));
+    const entry = `/production/orders${router.state.location.search}`;cleanup();mount(entry, false);
+    const summary = await screen.findByRole("table", { name: `${order.business_number}款号汇总` });
+    expect(summary).toHaveTextContent("未登记");expect(summary).toHaveTextContent("待核");
+    expect(screen.queryByRole("button", { name: "批量更新生产进度" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "全部展开" }));expect(screen.getByRole("table", { name: `${order.business_number}逐产品进度` })).toBeVisible();
+  });
+  it("does not group missing style identities by a similar display name", async () => {
+    compactFixture();const original=api.read.getMockImplementation()!;
+    api.read.mockImplementation(path=>path.includes("/skus?")?Promise.resolve({items:[{sku_id:"1001",style_code:"SAME",code:"SIM-M",label:"SIM-M"},{sku_id:"1002",style_code:"SAME",code:"SIM-L",label:"SIM-L"}]}):original(path));
+    mount("/production/orders?compact_orders=10");
+    const summary=await screen.findByRole("table",{name:`${order.business_number}款号汇总`});expect(within(summary).getAllByRole("row")).toHaveLength(3);
+  });
+});
+
+
+it("keeps the card header to its identity and two labelled actions with operations in the menu", async () => {
+ mount("/production/orders?compact_orders=10");const card=await screen.findByRole("article",{name:`订单 ${order.business_number}`});const header=card.querySelector("header")!;
+ expect(within(header).getAllByRole("button")).toHaveLength(2);expect(header).not.toHaveTextContent("批量更新生产进度");expect(card.querySelector("p[class*=totals]")).toBeNull();
+ const trigger=await openOverviewMenu();expect(trigger).toHaveTextContent("更多");expect(within(header).getByRole("button",{name:`展开订单 ${order.business_number}`})).toHaveTextContent("展开");
+ expect(screen.getByRole("menuitem",{name:"更新生产进度"})).toBeEnabled();expect(screen.getByRole("menuitem",{name:"入库"})).toHaveAttribute("href",expect.stringContaining("tab=receive"));
+ expect(screen.getByRole("menuitem",{name:"导出下单表"})).toHaveAttribute("href","/api/production/orders/10/table");
+});
+it("keeps viewer operations read-only in the simplified card menu",async()=>{
+ mount("/production/orders?compact_orders=10",false);await openOverviewMenu();expect(screen.queryByRole("menuitem",{name:"更新生产进度"})).not.toBeInTheDocument();expect(screen.queryByRole("menuitem",{name:"入库"})).not.toBeInTheDocument();expect(screen.queryByRole("menuitem",{name:"确认完成"})).not.toBeInTheDocument();expect(screen.getByRole("menuitem",{name:"订单详情"})).toHaveAttribute("href",expect.stringContaining("/orders/10"));expect(api.write).not.toHaveBeenCalled();
+});
+
+it("locks simplified card menu actions while completion is uncertain and replays the same operation",async()=>{
+ const original=api.read.getMockImplementation()!;api.read.mockImplementation(path=>path.startsWith("/api/production/orders?")?Promise.resolve({items:[{...order,production_completion_state:"OPEN",production_completion_ready:true}],page:1,page_size:20,total:1}):original(path));
+ api.write.mockRejectedValueOnce(new TypeError("SIM connection lost")).mockResolvedValueOnce(order);mount("/production/orders");await openOverviewMenu();await userEvent.click(screen.getByRole("menuitem",{name:"确认完成"}));await screen.findByText("保存结果待核实，已锁定当前输入");
+ await openOverviewMenu();for(const label of ["确认完成","更新生产进度","订单详情"])expect(screen.getByRole("menuitem",{name:label})).toHaveAttribute("data-disabled");await userEvent.keyboard("{Escape}");
+ await userEvent.click(screen.getByRole("button",{name:"重发原操作"}));await waitFor(()=>expect(api.write).toHaveBeenCalledTimes(2));expect(api.write.mock.calls[1]![1].operationKey).toBe(api.write.mock.calls[0]![1].operationKey);
+});
+
+it("keeps all order quantities while filtering rows and uses Enter for the next visible quantity",async()=>{
+ const original=api.read.getMockImplementation()!;
+ const current={...order,expected_units:"140",lines:[order.lines![0]!,{...order.lines![0]!,id:"102",sku_id:"1002",sku_label:"QA-White-L",expected_units:"40",produced_units:"0",received_units:"0"}]};
+ api.read.mockImplementation(path=>path==="/api/production/orders/10"?Promise.resolve(current):path.includes("/skus?")?Promise.resolve({items:[{sku_id:"1001",label:"QA-Blue-M",status:"active"},{sku_id:"1002",label:"QA-White-L",status:"active"}]}):original(path));
+ mount("/production/orders/10?edit=1");
+ await screen.findByRole("textbox",{name:"产品1下单数量"});
+ const filter=screen.getByRole("searchbox",{name:"搜索商品规格"});await userEvent.type(filter,"White");expect(screen.getByText("修订 2",{exact:true})).toBeVisible();await userEvent.clear(filter);
+ const first=screen.getByRole("textbox",{name:"产品1下单数量"});await userEvent.clear(first);await userEvent.type(first,"101{Enter}");
+ expect(screen.getByRole("textbox",{name:"产品1计划生产数量"})).toHaveFocus();
+ await userEvent.keyboard("{Enter}");expect(screen.getByRole("textbox",{name:"产品2下单数量"})).toHaveFocus();
+ const search=screen.getByRole("searchbox",{name:"搜索商品规格"});await userEvent.type(search,"White");
+ expect(screen.queryByRole("textbox",{name:"产品1下单数量"})).not.toBeInTheDocument();expect(screen.getByRole("textbox",{name:"产品2下单数量"})).toHaveValue("40");
+ expect(screen.getByText("141 件",{exact:true})).toBeVisible();
+ await userEvent.clear(search);expect(screen.getByRole("textbox",{name:"产品1下单数量"})).toHaveValue("101");expect(screen.getByRole("textbox",{name:"产品2下单数量"})).toHaveValue("40");
  expect(api.write).not.toHaveBeenCalled();
 });

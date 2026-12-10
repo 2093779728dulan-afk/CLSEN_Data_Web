@@ -54,7 +54,7 @@ export function Dialog({
         <DialogPrimitive.Overlay className={styles.overlay} />
         <DialogPrimitive.Content
           {...(accessibleLabel ? { "aria-labelledby": undefined, "aria-label": accessibleLabel } : {})}
-          onEscapeKeyDown={event => { if (dismissDisabled) event.preventDefault(); }}
+          onEscapeKeyDown={event => { if (dismissDisabled || event.target instanceof Element && event.target.closest("[data-select-search]")) event.preventDefault(); }}
           onPointerDownOutside={event => { if (dismissDisabled || !closeOnOutsideClick) event.preventDefault(); }}
           className={`${styles.content} ${styles[size]} ${presentation === "drawer" ? styles.drawer : ""} ${contentClassName}`}
           onCloseAutoFocus={(event) => {

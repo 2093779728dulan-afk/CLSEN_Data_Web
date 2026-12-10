@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, FormField, Input, Table } from "../../design-system";
+import { SearchSelect, Button, FormField, Input, Table } from "../../design-system";
 import { type Sku, units } from "./types";
 import styles from "./StockMovementFields.module.css";
 
@@ -16,11 +16,11 @@ export function MovementSkuSelect({ value, skus, onChange, locked, error }: {
     {!locked && <FormField label="搜索款号或 SKU" hint="搜索只缩小选项，不会自动选中商品。"><Input type="search" value={query} onChange={e => { setQuery(e.target.value); setColor(""); onChange(""); }} /></FormField>}
     {!locked && colors.length > 1 && <FormField label="筛选颜色"><select value={color} onChange={e => { setColor(e.target.value); onChange(""); }}><option value="">全部匹配颜色</option>{colors.map(c => <option key={c} value={c}>{c}</option>)}</select></FormField>}
     <FormField label="商品颜色与尺码" required error={error} hint={locked ? "已从关联记录带入；如需处理其他商品，请另建独立记录。" : value ? `已选：${selected?.label || "商品身份待核"}` : "核对款号、颜色和尺码后选择；找不到商品时先处理主档。"}>
-      <select required disabled={locked} value={value} onChange={e => onChange(e.target.value)}>
+      <SearchSelect required disabled={locked} value={value} onValueChange={onChange}>
         <option value="">选择商品及尺码</option>
         {selected && !choices.some(s => s.sku_id === value) && <option value={value}>{selected.label}</option>}
         {choices.map(s => <option key={s.sku_id} value={s.sku_id}>{s.label}</option>)}
-      </select>
+      </SearchSelect>
     </FormField>
   </>;
 }

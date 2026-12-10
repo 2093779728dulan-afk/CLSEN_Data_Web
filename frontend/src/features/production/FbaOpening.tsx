@@ -1,4 +1,4 @@
-import { Disclosure } from "../../design-system";
+import { SearchSelect, Disclosure } from "../../design-system";
 import { useRef, useState } from "react";
 import { Button, FormField, Input, LinkButton, StatusMessage, Table } from "../../design-system";
 import { FbaFileUpload } from "./FbaFileUpload";
@@ -88,7 +88,7 @@ export function FbaOpening({record,catalog,sourceId,sourceName,saved}:{record:Di
       {(identitySource || fileGuard.dirty) && <Button variant="quiet" disabled={disabled} onClick={()=>{setIdentitySource(undefined);setFileRows([]);setConfirmed(false);setFileGuard({dirty:false,busy:false,unknown:false});setUploadRevision(value=>value+1);}}>使用已审核商品资料</Button>}
       {identitySource && <>
         <div className={styles.actions}><span>已读取 {fileRows.length} 个规格</span><LinkButton to={`/api/production/fba/mapping-source/${identitySource.source_id}?report_source_scope_id=${identitySource.report_source_scope_id}`} reloadDocument download>查看身份原表</LinkButton></div>
-        <div className={styles.scroll}><Table aria-label="补充商品对应关系"><thead><tr><th>Seller SKU</th><th>对应商品规格</th></tr></thead><tbody>{fileRows.map((row,index)=><tr key={index}><td>{row.seller_sku}</td><td><select aria-label={`${row.seller_sku} 对应商品规格`} disabled={disabled} value={row.sku_id} onChange={event=>{setFileRows(previous=>previous.map((item,n)=>n===index?{...item,sku_id:event.target.value}:item));setConfirmed(false);}}><option value="">请选择商品规格</option>{catalog.map(sku=><option key={sku.sku_id} value={sku.sku_id}>{sku.code || sku.label}</option>)}</select></td></tr>)}</tbody></Table></div>
+        <div className={styles.scroll}><Table aria-label="补充商品对应关系"><thead><tr><th>Seller SKU</th><th>对应商品规格</th></tr></thead><tbody>{fileRows.map((row,index)=><tr key={index}><td>{row.seller_sku}</td><td><SearchSelect aria-label={`${row.seller_sku} 对应商品规格`} disabled={disabled} value={row.sku_id} onValueChange={selectedValue=>{setFileRows(previous=>previous.map((item,n)=>n===index?{...item,sku_id:selectedValue}:item));setConfirmed(false);}}><option value="">请选择商品规格</option>{catalog.map(sku=><option key={sku.sku_id} value={sku.sku_id}>{sku.code || sku.label}</option>)}</SearchSelect></td></tr>)}</tbody></Table></div>
         <label className={styles.check}><input data-opening-field="confirmed" type="checkbox" checked={confirmed} disabled={disabled} onChange={event=>setConfirmed(event.target.checked)}/>已核对补充文件中的商品对应关系</label>
       </>}
     </Disclosure>}

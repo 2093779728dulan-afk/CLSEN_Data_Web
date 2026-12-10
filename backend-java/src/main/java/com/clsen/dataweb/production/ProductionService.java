@@ -173,7 +173,11 @@ public class ProductionService {
                 WHERE d.site_id=? AND d.kind='IN' AND d.status='POSTED' AND x.purpose='PRODUCTION_RECEIPT' GROUP BY x.order_line_id
             ) p ON p.order_line_id=l.id
             WHERE l.site_id=? AND l.is_active=TRUE AND l.order_id IN (
-            """+marks(ids.size())+") ORDER BY l.id",args.toArray()).stream().map(DestinationReceiptStore::normalized).toList();
+            """+marks(ids.size())+") ORDER BY l.id",args.toArray()).stream().map(DestinationReceiptStore::normalized).map(ProductionService::receiptMetrics).toList();
+    }
+    static Map<String,Object> receiptMetrics(Map<String,Object> line) {
+        line.put("production_unreceived_units", line.get("produced_units")==null || line.get("received_units")==null ? null : new BigInteger(line.get("produced_units").toString()).subtract(new BigInteger(line.get("received_units").toString())).subtract(new BigInteger(Objects.toString(line.get("production_direct_units"),"0"))).toString());
+        return line;
     }
     private List<Map<String,Object>> orderLines(long site,long id){return orderLinesFor(site,List.of(id));}
     static void quantities(Map<String,Object> value,List<Map<String,Object>> lines) {
@@ -312,10 +316,10 @@ public class ProductionService {
                 case "PARTIAL" -> "l.tracking_state='OPEN' AND COALESCE(t.units,0)>0 AND COALESCE(t.units,0)<l.expected_units";
                 case "WAIT_PRODUCTION" -> "l.tracking_state='OPEN' AND (l.produced_units IS NULL OR l.produced_units<COALESCE(l.planned_production_units,l.expected_units))";
                 case "WAIT_SHIPMENT" -> "l.tracking_state='OPEN' AND COALESCE(t.units,0)<l.expected_units";
-                case "WAIT_RECEIPT" -> "l.tracking_state='OPEN' AND COALESCE(l.planned_production_units,l.expected_units)>COALESCE((SELECT SUM(CAST(r.units AS UNSIGNED)) FROM inventory_document d JOIN JSON_TABLE(d.line_items,'$[*]' COLUMNS(purpose VARCHAR(32) PATH '$.purpose',NESTED PATH '$.production_allocations[*]' COLUMNS(order_line_id BIGINT PATH '$.order_line_id',units VARCHAR(19) PATH '$.units'))) r ON TRUE WHERE d.site_id=l.site_id AND d.kind='IN' AND d.status='POSTED' AND r.purpose='PRODUCTION_RECEIPT' AND r.order_line_id=l.id),0)";
+                case "WAIT_RECEIPT" -> "l.tracking_state='OPEN' AND (l.produced_units IS NULL OR l.produced_units<>COALESCE(t.production_direct_units,0)+COALESCE((SELECT SUM(CAST(r.units AS UNSIGNED)) FROM inventory_document d JOIN JSON_TABLE(d.line_items,'$[*]' COLUMNS(purpose VARCHAR(32) PATH '$.purpose',NESTED PATH '$.production_allocations[*]' COLUMNS(order_line_id BIGINT PATH '$.order_line_id',units VARCHAR(19) PATH '$.units'))) r ON TRUE WHERE d.site_id=l.site_id AND d.kind='IN' AND d.status='POSTED' AND r.purpose='PRODUCTION_RECEIPT' AND r.order_line_id=l.id),0))";
                 default -> "COALESCE(t.units,0)>l.expected_units";
             };
-            where.append(" AND id IN (SELECT l.order_id FROM production_order_line l LEFT JOIN (SELECT a.order_line_id,SUM(a.units) units FROM production_shipment_allocation a JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id JOIN production_shipment h ON h.site_id=x.site_id AND h.id=x.shipment_id WHERE a.site_id=? AND a.is_active=TRUE AND x.is_active=TRUE AND h.status='CONFIRMED' GROUP BY a.order_line_id) t ON t.order_line_id=l.id WHERE l.site_id=? AND l.is_active=TRUE AND "+condition+")");args.add(context.site());args.add(context.site());
+            where.append(" AND id IN (SELECT l.order_id FROM production_order_line l LEFT JOIN (SELECT a.order_line_id,SUM(a.units) units,SUM(CASE WHEN x.fulfillment_mode='PRODUCTION_DIRECT' THEN a.units ELSE 0 END) production_direct_units FROM production_shipment_allocation a JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id JOIN production_shipment h ON h.site_id=x.site_id AND h.id=x.shipment_id WHERE a.site_id=? AND a.is_active=TRUE AND x.is_active=TRUE AND h.status='CONFIRMED' GROUP BY a.order_line_id) t ON t.order_line_id=l.id WHERE l.site_id=? AND l.is_active=TRUE AND "+condition+")");args.add(context.site());args.add(context.site());
         }
         Map<String,Object> progressCounts=null;
         if(!progress.isEmpty()) {
@@ -713,12 +717,36 @@ public class ProductionService {
         }
         String operation=switch(action){case "create" -> confirmed?"CREATE_CONFIRMED":"CREATE";case "update" -> "UPDATE_DRAFT";case "confirm" -> "CONFIRM";case "void" -> "VOID";case "demand-changes" -> "DEMAND_CHANGE";case "production-progress" -> "PRODUCTION_PROGRESS";case "close-tracking" -> "CLOSE_TRACKING";case "reopen-tracking" -> "REOPEN_TRACKING";case "allocation-corrections" -> "ALLOCATION_CORRECTION";default -> kind.equals("orders")?"DATA_CORRECTION":"SHIPMENT_CORRECTION";};
         if(action.equals("production-progress")) {
-            boolean quantityChanged=false;for(JsonNode line:input.path("lines"))if(line.has("produced_units"))quantityChanged=true;
+            boolean quantityChanged=false;for(JsonNode line:input.path("lines"))if(line.has("produced_units")||line.has("produced_delta"))quantityChanged=true;
             if(!quantityChanged){operation="PRODUCTION_STATUS";effective="";}
         }
         record(context,kind,id,token,explanation,operation,effective,oldSnapshot,result);
         if(!digest.isEmpty())db.update("UPDATE production_source SET document_id=? WHERE site_id=? AND document_kind=? AND digest=?",id,context.site(),kind,digest);
         var delivered=detail(context,kind,id);complete(context,token,delivered);return delivered;
+    }
+    @Transactional(readOnly=true)
+    public Map<String,Object> productionStatusPresets(ProductionContext context) {
+        var rows=rows("SELECT revision,items FROM production_status_presets WHERE site_id=?",context.site());
+        if(!rows.isEmpty())return Map.of("revision",rows.getFirst().get("revision").toString(),"items",json.readTree(rows.getFirst().get("items").toString()));
+        var labels=List.of("待排产","裁剪中","车缝中","后整中","待质检","已完成","暂停");
+        var items=new ArrayList<Map<String,Object>>();
+        for(int i=0;i<labels.size();i++)items.add(Map.of("id","default-"+i,"label",labels.get(i),"active",true));
+        return Map.of("revision","0","items",items);
+    }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object saveProductionStatusPresets(ProductionContext context,String key,JsonNode input) {
+        context.requireWrite();inventory.lockSite(context.site());
+        var saved=begin(context,"production-status-presets",key,input);if(saved.get("result")!=null)return json.readTree(saved.get("result").toString());
+        var before=productionStatusPresets(context);
+        if(!before.get("revision").toString().equals(input.path("expected_revision").asText()))throw new ProductionError(409,"revision_conflict","预设已更新，请重新读取。");
+        var items=input.path("items");if(!items.isArray()||items.size()>50)throw new ProductionError(422,"invalid_presets","最多50个生产状态。");
+        var ids=new HashSet<String>();var labels=new HashSet<String>();
+        for(var item:items){String id=text(item,"id",36),label=text(item,"label",64).strip();
+            if(!id.matches("[A-Za-z0-9-]{1,36}")||!ids.add(id)||label.isBlank()||!labels.add(label)||!item.path("active").isBoolean())throw new ProductionError(422,"invalid_presets","状态名称须唯一且不为空。");
+        }
+        long revision=Long.parseLong(before.get("revision").toString())+1;
+        db.update("INSERT INTO production_status_presets(site_id,revision,items) VALUES(?,?,?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),items=VALUES(items)",context.site(),revision,json.writeValueAsString(items));
+        var result=productionStatusPresets(context);inventory.audit(context,"status_presets",context.site(),revision,key,"STATUS_PRESETS","更新生产状态预设",before,result);complete(context,key,result);return result;
     }
     @Transactional(readOnly=true)
     public Object factories(ProductionContext context,String q,int page) {
@@ -755,19 +783,29 @@ public class ProductionService {
             long lineId=positive(line.get("order_line_id"),"订单明细");if(!seen.add(lineId))throw new ProductionError(422,"duplicate_order_line","同一明细不能重复更新。");
             var target=existing.stream().filter(l->l.get("id").toString().equals(Long.toString(lineId))).findFirst().orElseThrow(()->new ProductionError(409,"order_link_invalid","明细不属于当前订单。"));
             requireOpenLine(context.site(),lineId);
-            if(!line.has("produced_units")&&!line.has("production_status"))throw new ProductionError(422,"progress_change_required","请填写生产数量或生产状态。");
+            if(!line.has("produced_units")&&!line.has("produced_delta")&&!line.has("production_status"))throw new ProductionError(422,"progress_change_required","请填写生产数量或生产状态。");
             if(line.has("production_status")) {
                 if(!line.get("production_status").isTextual())throw new ProductionError(422,"production_status_invalid","生产状态须为64字以内的文字。");
                 String label=text(line,"production_status",64).strip();
                 db.update("UPDATE production_order_line SET production_status=? WHERE site_id=? AND id=?",label,context.site(),lineId);
             }
-            if(!line.has("produced_units"))continue;
-            String amount=text(line,"produced_units",19);if(!amount.matches("0|[1-9][0-9]{0,18}"))throw new ProductionError(422,"invalid_integer","累计实际生产数量须为非负整数；未知请不要提交。");
-            long produced;try{produced=Long.parseLong(amount);}catch(NumberFormatException e){throw new ProductionError(422,"integer_out_of_range","累计生产数量超出支持范围。");}
-            if((target.get("produced_units")!=null&&produced<Long.parseLong(target.get("produced_units").toString())||produced>Long.parseLong(productionTarget(target)))&&reason.isBlank())throw new ProductionError(422,"reason_required","更正减少或超计划生产需填写原因。");
+            if(!line.has("produced_units")&&!line.has("produced_delta"))continue;
+            long produced=progressQuantity(target,line,reason);
             db.update("UPDATE production_order_line SET produced_units=? WHERE site_id=? AND id=?",produced,context.site(),lineId);
         }
         db.update("UPDATE production_order SET revision=revision+1 WHERE site_id=? AND id=?",context.site(),id);
+    }
+    static long progressQuantity(Map<String,Object> target,JsonNode line,String reason) {
+            boolean incremental=line.has("produced_delta");
+            if(incremental&&line.has("produced_units"))throw new ProductionError(422,"progress_mode_conflict","新增量与累计数不能同时填写。");
+            if(incremental&&target.get("produced_units")==null)throw new ProductionError(409,"production_baseline_unknown","请先确认原累计数量。");
+            String amount=text(line,incremental?"produced_delta":"produced_units",19);
+            if(!amount.matches("0|[1-9][0-9]{0,18}"))throw new ProductionError(422,"invalid_integer","数量须为非负整数。");
+            long produced;
+            try{long value=Long.parseLong(amount);produced=incremental?Math.addExact(Long.parseLong(target.get("produced_units").toString()),value):value;}
+            catch(ArithmeticException|NumberFormatException e){throw new ProductionError(422,"integer_out_of_range","数量超出支持范围。");}
+            if(target.get("produced_units")!=null&&produced<Long.parseLong(target.get("produced_units").toString())&&reason.isBlank())throw new ProductionError(422,"reason_required","减少累计数请填写原因。");
+        return produced;
     }
     private void saveWorkbench(ProductionContext context,String kind,long id,JsonNode input,Map<String,Object> before,boolean confirmed) {
         String destination=input.has("destination")?text(input,"destination",255).trim():before==null?"":Objects.toString(before.get("destination"),"");

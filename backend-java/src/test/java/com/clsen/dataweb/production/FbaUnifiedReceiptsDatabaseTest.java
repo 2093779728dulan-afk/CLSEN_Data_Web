@@ -102,6 +102,153 @@ class FbaUnifiedReceiptsDatabaseTest {
     JsonNode upload(String file,String quantity) {
         return call("fba-uploads",Map.of("scope_id",scope,"filename",file+".csv","file_base64",Base64.getEncoder().encodeToString(file.getBytes()),"_parsed",Map.of("rows",List.of(reportRow(2,quantity)),"issues",List.of())));
     }
+    JsonNode followup(Map<String,String> extra) {
+        var query=new HashMap<String,String>(Map.of("warehouse_id","2","owner_id","1","state","all"));
+        query.putAll(extra);
+        return json.valueToTree(tx.execute(t->new FbaInboundFollowupStore(db).read(actor,query)));
+    }
+    JsonNode variant(String file,String change) {
+        var row=new LinkedHashMap<String,Object>(reportRow(2,change.equals("quantity")?"45":"40"));
+        var raw=new LinkedHashMap<String,Object>((Map<String,Object>)row.get("raw"));
+        raw.put("Title",change.equals("title")?"SIM updated title":"SIM original title");
+        if(change.equals("reconciled"))raw.put("Reconciled Quantity","39");
+        if(change.equals("date")){raw.put("Date and Time","2026-11-06T10:00:00-08:00");row.put("business_date","2026-11-06");row.put("occurred_at","2026-11-06T10:00:00-08:00");}
+        row.put("raw",raw);row.put("fingerprint",String.format("%064x",file.hashCode()&0x7fffffff));
+        return call("fba-uploads",Map.of("scope_id",scope,"filename",file+".csv","file_base64",Base64.getEncoder().encodeToString(file.getBytes()),"_parsed",Map.of("rows",List.of(row),"issues",List.of())));
+    }
+    Map<String,Object> reportLine(JsonNode report) {
+        var line=line("1",1001,report.path("rows").get(0).path("quantity").asText(),binding);
+        line.put("batch_id",report.path("id").asText());line.put("source_row","2");return line;
+    }
+    @ParameterizedTest @CsvSource({"title,true","reconciled,true","quantity,false","date,false"})
+    void businessReviewRequiresAnExplicitDecisionForChangedReports(String change,boolean sameAllowed) {
+        var original=variant("SIM-original-report","original");confirm(draft(List.of(reportLine(original))));
+        var updated=variant("SIM-changed-"+change,change);
+        var candidate=updated.path("rows").get(0).path("business_candidates").get(0);
+        assertEquals(sameAllowed,candidate.path("same_allowed").asBoolean());
+        var line=reportLine(updated);var pending=draft(List.of(line));
+        assertThrows(ProductionError.class,()->confirm(pending));assertEquals(40,balance(1001));
+        if(sameAllowed){line.put("decision","SAME");line.put("existing_event_id",candidate.path("id").asText());line.put("allocations",List.of());confirm(draft(List.of(line)));assertEquals(40,balance(1001));assertEquals(1,events());}
+        else{line.put("independent_occurrence",true);assertThrows(ProductionError.class,()->confirm(draft(List.of(line))));line.put("independent_reason","SIM separate physical arrival checked against receipt document");confirm(draft(List.of(line)));assertEquals(change.equals("quantity")?85:80,balance(1001));}
+    }
+    @Test void businessReviewRechecksTwoDraftsAtConfirmation() {
+        var first=variant("SIM-first-draft","original");var second=variant("SIM-second-draft","title");
+        var firstDraft=draft(List.of(reportLine(first)));var secondDraft=draft(List.of(reportLine(second)));
+        confirm(firstDraft);assertThrows(ProductionError.class,()->confirm(secondDraft));assertEquals(40,balance(1001));assertEquals(1,events());
+    }
+    @Test void businessReviewIncludesLegacyResolutionsWithoutConfirmedUnits() {
+        var original=variant("SIM-legacy-original","original");confirm(draft(List.of(reportLine(original))));
+        db.update("UPDATE fba_receipt_resolution SET confirmed_units=NULL,source_fingerprint=NULL WHERE site_id=?",site);
+        var updated=variant("SIM-legacy-title","title");var candidate=updated.path("rows").get(0).path("business_candidates").get(0);assertTrue(candidate.path("same_allowed").asBoolean());
+        var line=reportLine(updated);line.put("decision","SAME");line.put("existing_event_id",candidate.path("id").asText());line.put("allocations",List.of());confirm(draft(List.of(line)));assertEquals(40,balance(1001));assertEquals(1,events());
+        var history=receiptDetail(Map.of("view","sku-events","sku_id","1001"));assertEquals(2,history.path("items").get(0).path("report_links").size());
+    }
+    JsonNode receiptDetail(Map<String,String> extra) {
+        var query=new HashMap<String,String>(Map.of("warehouse_id","2","owner_id","1","shipment_id",Long.toString(shipment)));query.putAll(extra);
+        return json.valueToTree(tx.execute(t->new FbaReceiptDetailStore(db).read(actor,query)));
+    }
+    @Test void receiptDetailsKeepUnexpectedSkuAndDoNotOffsetOtherPendingGoods() {
+        db.update("UPDATE destination_shipment_binding SET is_active=FALSE WHERE site_id=? AND id=?",site,secondBinding);
+        db.update("UPDATE production_shipment_source_line SET is_active=FALSE WHERE site_id=? AND sku_id=1002",site);
+        var row=new LinkedHashMap<String,Object>(reportRow(2,"3"));
+        var raw=new LinkedHashMap<String,Object>((Map<String,Object>)row.get("raw"));raw.put("MSKU","SIM-BLACK-M");raw.put("FNSKU","SIM-FN2");raw.put("ASIN","SIM-AS2");row.put("raw",raw);row.put("seller_match",Base64.getEncoder().encodeToString("SIM-BLACK-M".getBytes()));
+        var report=call("fba-uploads",Map.of("scope_id",scope,"filename","SIM unexpected SKU.csv","file_base64",Base64.getEncoder().encodeToString("SIM unexpected SKU".getBytes()),"_parsed",Map.of("rows",List.of(row),"issues",List.of())));
+        var decision=Map.of("source_row","2","decision","NEW","event_key","SIM-unexpected-sku","reason","SIM physical report unexpectedly received another SKU","source_excess_units","3","source_excess_reason","SIM checked original platform and packing difference","allocations",List.of());
+        var saved=call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","reason","SIM explicit difference","decisions",List.of(decision)));
+        call("fba-batch-confirm",Map.of("batch_id",saved.path("id").asText(),"expected_revision",saved.path("revision").asText(),"source_rows",List.of("2"),"reason","SIM verified original report"));
+        var detail=receiptDetail(Map.of());assertEquals(2,detail.path("items").size());assertEquals("3",detail.path("summary").path("received_units").asText());assertEquals("100",detail.path("summary").path("pending_units").asText());assertEquals("3",detail.path("summary").path("overreceived_units").asText());
+        var list=followup(Map.of()).path("items").get(0);assertEquals("3",list.path("received_units").asText());assertEquals("100",list.path("pending_units").asText());assertEquals("3",list.path("overreceived_units").asText());
+    }
+    @Test void receiptDetailsKeepZeroReceiptsAndSeparateEventsFromReportEvidence() {
+        confirm(draft(List.of(line("1",1001,"40",binding))));
+        var detail=receiptDetail(Map.of());assertEquals("120",detail.path("summary").path("shipped_units").asText());assertEquals("40",detail.path("summary").path("received_units").asText());assertEquals(2,detail.path("items").size());
+        var eventsView=receiptDetail(Map.of("view","sku-events","sku_id","1001","from_on","2026-11-05","to_on","2026-11-05"));assertEquals(1,eventsView.path("items").size());assertEquals("40",eventsView.path("period_units").asText());
+        assertThrows(ProductionError.class,()->receiptDetail(Map.of("owner_id","2")));
+        assertThrows(ProductionError.class,()->receiptDetail(Map.of("order_id","99999999")));
+        assertThrows(ProductionError.class,()->receiptDetail(Map.of("view","sku-events","sku_id","1001","from_on","2026-11-06","to_on","2026-11-05")));
+        call("fba-references",Map.of("scope_id",scope,"shipment_id",shipment,"expected_shipment_revision","1","reference_id","SIM-SECOND","reason","SIM multiple references"));
+        String first=db.queryForObject("SELECT id FROM fba_reference WHERE site_id=? AND scope_id=? AND reference_key=?",Long.class,site,scope,"SIM-REF".getBytes()).toString();
+        var split=receiptDetail(Map.of("reference_id",first));assertTrue(split.path("summary").path("shipped_units").isNull());assertTrue(split.path("summary").path("pending_units").isNull());assertEquals("40",split.path("summary").path("received_units").asText());
+    }
+    long followupOrder(String name,long source,long units) {
+        db.update("INSERT INTO production_order(site_id,system_number,business_number,status) VALUES(?,?,?,'CONFIRMED')",site,name,name);
+        long order=last();
+        db.update("INSERT INTO production_order_line(site_id,order_id,sku_id,sku_label,catalog_version,expected_units) VALUES(?,?,1001,'SIM','DEMO_LOCAL_ONLY-v1',?)",site,order,units);
+        long line=last();
+        db.update("INSERT INTO production_shipment_allocation(site_id,source_line_id,order_line_id,units) VALUES(?,?,?,?)",site,source,line,units);
+        return order;
+    }
+    @Test void followupKeepsExplicitOrderReceiptsAndDoesNotMultiplyReferences() {
+        tx.executeWithoutResult(t->{
+            long source=db.queryForObject("SELECT source_line_id FROM destination_shipment_binding WHERE id=?",Long.class,binding);
+            followupOrder("SIM-ORDER-A",source,60);
+            followupOrder("SIM-ORDER-B",source,40);
+            long a=db.queryForObject("SELECT id FROM production_shipment_allocation WHERE site_id=? AND source_line_id=? ORDER BY id LIMIT 1",Long.class,site,source);
+            long b=db.queryForObject("SELECT id FROM production_shipment_allocation WHERE site_id=? AND source_line_id=? ORDER BY id DESC LIMIT 1",Long.class,site,source);
+            db.update("UPDATE destination_shipment_binding SET units=60,allocation_id=? WHERE id=?",a,binding);
+            db.update("INSERT INTO destination_shipment_binding(site_id,shipment_id,source_line_id,allocation_id,carton_id,sku_id,units,shipment_revision,actor_id,actor_name,reason) VALUES(?,?,?,?, '',1001,40,1,1,'SIM','SIM split')",site,shipment,source,b);
+        });
+        confirm(draft(List.of(line("1",1001,"30",binding))));
+        call("fba-references",Map.of("scope_id",scope,"shipment_id",shipment,"expected_shipment_revision","1","reference_id","SIM-REF-SECOND","reason","SIM multi reference"));
+        var shipments=followup(Map.of()).path("items");
+        assertEquals(1,shipments.size());assertEquals("120",shipments.get(0).path("shipped_units").asText());
+        var destination=json.valueToTree(tx.execute(t->new DestinationReceiptStore(db,json,inventory).state(actor,shipment)));
+        assertEquals("30",destination.path("bindings").get(0).path("received_units").asText());assertEquals("SIM-ORDER-A",destination.path("bindings").get(0).path("order_number").asText());
+        assertEquals("30",shipments.get(0).path("received_units").asText());assertEquals(2,shipments.get(0).path("references").size());
+        var orders=followup(Map.of("group","order")).path("items");assertEquals(2,orders.size());
+        for(var order:orders){boolean first=order.path("label").asText().equals("SIM-ORDER-A");assertEquals(first?"60":"40",order.path("shipped_units").asText());assertEquals(first?"30":"0",order.path("received_units").asText());}
+        assertEquals("100",followup(Map.of("sku_id","1001")).path("items").get(0).path("shipped_units").asText());
+        long orderA=db.queryForObject("SELECT id FROM production_order WHERE site_id=? AND business_number='SIM-ORDER-A'",Long.class,site);
+        var detail=receiptDetail(Map.of("order_id",Long.toString(orderA),"sku_id","1001"));assertEquals("60",detail.path("summary").path("shipped_units").asText());assertEquals("30",detail.path("summary").path("received_units").asText());
+        var history=receiptDetail(Map.of("order_id",Long.toString(orderA),"sku_id","1001","view","sku-events"));assertEquals("30",history.path("period_units").asText());assertEquals(1,history.path("items").get(0).path("order_allocations").size());assertEquals("SIM-ORDER-A",history.path("items").get(0).path("order_allocations").get(0).path("order_number").asText());
+
+        assertEquals(0,followup(Map.of("owner_id","999")).path("items").size());
+        assertEquals(0,followup(Map.of("q","missing-fictional-order")).path("items").size());
+        assertEquals(1,followup(Map.of("q","SIM-ORDER-A")).path("items").size());
+    }
+    @Test void followupReceiptPreviewIncludesReceiptsInAnotherWarehouse() {
+        long orderLine=tx.execute(t->{
+            for(long warehouse:List.of(3L,4L)){
+                db.update("INSERT INTO production_warehouse(site_id,id,name,type,country) VALUES(?,?,'SIM own warehouse','OWN','CN')",site,warehouse);
+                db.update("INSERT INTO inventory_scope(site_id,warehouse_id,owner_id,warehouse_name,owner_name,cutoff_on,source_reference,opening_token) VALUES(?,?,1,'SIM own','SIM owner','2026-10-01',?,?)",site,warehouse,"SIM-CROSS-"+warehouse,UUID.randomUUID().toString());
+                db.update("INSERT INTO inventory_balance(site_id,warehouse_id,owner_id,sku_id,sku_label,catalog_version) VALUES(?,?,1,1001,'SIM','DEMO_LOCAL_ONLY-v1')",site,warehouse);
+            }
+            db.update("INSERT INTO production_order(site_id,system_number,status) VALUES(?,'SIM-CROSS-ORDER','CONFIRMED')",site);long order=last();
+            db.update("INSERT INTO production_order_line(site_id,order_id,sku_id,sku_label,catalog_version,expected_units,produced_units) VALUES(?,?,1001,'SIM','DEMO_LOCAL_ONLY-v1',100,120)",site,order);return last();
+        });
+        var drafts=new ArrayList<JsonNode>();var previews=new ArrayList<JsonNode>();
+        for(String warehouse:List.of("3","4")){
+            var draft=call("documents",Map.of("kind","IN","warehouse_id",warehouse,"owner_id","1","business_date","2026-11-05","reason","SIM actual receipt","lines",List.of(Map.of("sku_id","1001","units","1","quality","QUALIFIED","purpose","PRODUCTION_RECEIPT","production_allocations",List.of(Map.of("order_line_id",Long.toString(orderLine),"units","1"))))));
+            drafts.add(draft);previews.add(call("documents/"+draft.path("id").asText()+"/preview",Map.of("expected_revision",draft.path("revision").asText())));
+        }
+        call("documents/"+drafts.get(1).path("id").asText()+"/confirm",Map.of("expected_revision",drafts.get(1).path("revision").asText(),"preview_hash",previews.get(1).path("preview_hash").asText()));
+        assertEquals("inventory_revision_conflict",assertThrows(ProductionError.class,()->call("documents/"+drafts.get(0).path("id").asText()+"/confirm",Map.of("expected_revision",drafts.get(0).path("revision").asText(),"preview_hash",previews.get(0).path("preview_hash").asText()))).code);
+    }
+    @Test void followupBatchBindingsReuseConfirmedAllocations() {
+        tx.executeWithoutResult(t->{
+            long source=db.queryForObject("SELECT source_line_id FROM destination_shipment_binding WHERE id=?",Long.class,binding);
+            followupOrder("SIM-BATCH-A",source,60);followupOrder("SIM-BATCH-B",source,40);
+            db.update("UPDATE production_shipment SET dispatch_purpose='WAREHOUSE_DISPATCH',cartons=NULL WHERE site_id=? AND id=?",site,shipment);
+            new DestinationReceiptBindingStore(db,json).syncBatch(actor,shipment,1,"CONFIRMED");
+            assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM destination_shipment_binding WHERE site_id=? AND shipment_id=? AND sku_id=1001 AND is_active=TRUE AND allocation_id IS NOT NULL",Long.class,site,shipment));
+        });
+        var orders=followup(Map.of("group","order")).path("items");assertEquals(2,orders.size());
+        for(var order:orders)assertEquals("0",order.path("received_units").asText());
+    }
+    @Test void followupDoesNotGuessSharedSkuAllocationOrCallSettlementsReceipts() {
+        tx.executeWithoutResult(t->{
+            long source=db.queryForObject("SELECT source_line_id FROM destination_shipment_binding WHERE id=?",Long.class,binding);
+            followupOrder("SIM-UNKNOWN-A",source,60);followupOrder("SIM-UNKNOWN-B",source,40);
+        });
+        var orders=followup(Map.of("group","order")).path("items");
+        assertEquals(2,orders.size());for(var order:orders)assertTrue(order.path("received_units").isNull());
+        assertEquals("0",followup(Map.of()).path("items").get(0).path("received_units").asText());
+        assertEquals(0,followup(Map.of("page","2")).path("items").size());
+        assertEquals("invalid_state",assertThrows(ProductionError.class,()->followup(Map.of("state","invalid"))).code);
+        tx.executeWithoutResult(t->db.update("INSERT INTO destination_receipt_settlement(site_id,binding_id,units,reason,actor_id,actor_name,operation_token) SELECT site_id,id,units,'SIM verified difference',1,'SIM',? FROM destination_shipment_binding WHERE site_id=? AND shipment_id=? AND is_active=TRUE",UUID.randomUUID().toString(),site,shipment));
+        var settled=followup(Map.of()).path("items").get(0);assertEquals("0",settled.path("received_units").asText());assertEquals("120",settled.path("settled_units").asText());
+        assertEquals(0,followup(Map.of("state","active")).path("items").size());
+    }
     @Test void originalReportExcessKeepsInventoryAndSourceAllocationSeparate() {
         reference();
         var report=upload("SIM-original-over-receipt","102");
@@ -119,6 +266,9 @@ class FbaUnifiedReceiptsDatabaseTest {
         var posted=command("fba-batch-confirm",command);
         assertEquals(posted,command("fba-batch-confirm",command));
         assertEquals(102,balance(1001));
+        var receipt=receiptDetail(Map.of());assertEquals("102",receipt.path("summary").path("received_units").asText());assertEquals("20",receipt.path("summary").path("pending_units").asText());assertEquals("2",receipt.path("summary").path("overreceived_units").asText());
+        var excessSku=receiptDetail(Map.of("sku_id","1001"));assertEquals("-2",excessSku.path("items").get(0).path("pending_units").asText());
+
         assertEquals(100,db.queryForObject("SELECT SUM(units) FROM fba_event_allocation WHERE site_id=? AND binding_id=?",Long.class,site,binding));
         assertEquals(0,balance(1002));
         assertEquals(1,events());

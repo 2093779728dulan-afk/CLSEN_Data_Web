@@ -71,6 +71,7 @@ def prepare_receipt_decisions(batch: dict[str, Any]) -> list[dict[str, Any]]:
             or row.get("posting_block")
             or row["existing_candidates"]
             or row["same_file_candidates"]
+            or row.get("business_candidates")
             or len(row["bindings"]) != 1
             or not row["identity"]
             or str(row["identity"]["tracked"]).lower() not in {"true", "1"}

@@ -328,3 +328,42 @@
 .fbaHeading .headerActions > div { display:flex; align-items:center; gap:8px; min-width:0; }
 
 .matrix td.absentSize { background: color-mix(in srgb, var(--color-text-muted) 8%, var(--color-surface)); }
+
+/* Refine the existing warehouse shell without changing its navigation. */
+.main { padding:var(--space-5) var(--space-6); }
+.main > [aria-busy] > :first-child:empty { display:none; }
+.heading { align-items:center; gap:var(--space-3); }
+.heading h1 { font-size:22px; line-height:1.4; }
+.heading .headerActions { align-items:center; width:auto; }
+.heading .headerActions > div { display:flex; align-items:center; gap:var(--space-2); min-width:0; }
+.heading .headerActions label { min-width:0; white-space:nowrap; }
+.heading .headerActions select { min-height:36px; max-width:180px; }
+.pickerToggle { margin-bottom:var(--space-2); }
+.pickerToggle > span { display:none; }
+.pickerToggle button { min-height:32px; padding:var(--space-1) var(--space-3); font-size:13px; }
+.tabs { gap:var(--space-4); margin:var(--space-3) 0 var(--space-4); }
+.tabs button { min-height:36px; padding:var(--space-2) var(--space-1); font-size:14px; white-space:nowrap; }
+.headerActions :is(button,a) { min-height:32px; padding:var(--space-1) var(--space-3); font-size:13px; white-space:nowrap; }
+.inventoryToolbar { gap:var(--space-3); margin-bottom:var(--space-3); }
+.totals strong { font-size:22px; }
+.stockReasons { gap:var(--space-1); margin:var(--space-2) 0 var(--space-3); }
+.stockReasons button { min-height:32px; padding:var(--space-1) var(--space-3); border-color:transparent; box-shadow:none; }
+.stockReasons button[aria-pressed=true] { border-color:var(--color-border); }
+.subtabs { margin-bottom:var(--space-3); }
+.subtabs button { min-width:0; min-height:32px; padding:var(--space-1) var(--space-4); font-size:13px; }
+.recordList, .recordDetail { padding:var(--space-4); }
+.recordList h2, .recordDetail h2 { font-size:16px; }
+.recordList th, .recordList td { padding:var(--space-2) var(--space-1); }
+.recordList thead th { font-weight:500; color:var(--color-text-muted); }
+.recordList tbody th { background:transparent; }
+.recordFilters { margin-bottom:var(--space-3); }
+.profileSection, .history { padding:var(--space-4); }
+@media(max-width:760px) {
+ .main { padding:var(--space-4) var(--space-3); }
+ .heading { flex-direction:row; flex-wrap:wrap; }
+ .heading h1 { font-size:20px; }
+ .heading .headerActions { margin-left:auto; }
+ .heading .headerActions select { max-width:160px; }
+ .tabs { gap:var(--space-3); }
+ .inventoryToolbar > .headerActions { justify-content:flex-start; flex-wrap:wrap; }
+}
