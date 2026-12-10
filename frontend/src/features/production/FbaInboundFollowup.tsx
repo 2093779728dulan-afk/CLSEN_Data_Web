@@ -33,7 +33,7 @@ export function FbaInboundFollowup({record,owner,canWrite,refresh}:{record:Direc
   {!owner&&<StatusMessage kind="info" title="请选择货主"/>}
   {!data.value&&data.loading&&<p role="status">正在读取货件…</p>}
   {sku&&<p>当前按稳定SKU {sku}筛选</p>}
-  {data.value&&<><TransitOpening rows={data.value.opening_balances}/><div className={styles.followupList}><Table className={styles.followupTable} aria-label="FBA到仓进度"><thead><tr><th>{group==="order"?"来源订单":"货件 / 出货单"}</th><th>{group==="order"?"关联货件":"来源订单"}</th><th>已发</th><th>已接收</th><th>待接收</th><th>物流 / 预计到达</th><th>操作</th></tr></thead><tbody>{data.value.items.map(item=>{
+  {data.value&&<><TransitOpening rows={data.value.opening_balances} reviewHref={`/production/warehouses/${record.id}?${new URLSearchParams({tab:"stock",owner,fba_view:"receipts",fba_history:"1"})}`}/><div className={styles.followupList}><Table className={styles.followupTable} aria-label="FBA到仓进度"><thead><tr><th>{group==="order"?"来源订单":"货件 / 出货单"}</th><th>{group==="order"?"关联货件":"来源订单"}</th><th>已发</th><th>已接收</th><th>待接收</th><th>物流 / 预计到达</th><th>操作</th></tr></thead><tbody>{data.value.items.map(item=>{
     const remaining=item.pending_units!==undefined?(item.pending_units===null?null:BigInt(item.pending_units)):item.received_units==null?null:BigInt(item.shipped_units||"0")-BigInt(item.received_units);
     const settled=BigInt(item.settled_units||"0");
     const references=item.references||[];const ref=references.length===1?references[0]?.id:references.find(reference=>reference.id===chosen[item.id])?.id;

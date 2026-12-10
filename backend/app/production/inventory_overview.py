@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from functools import cmp_to_key
@@ -737,6 +738,151 @@ def stock_data_status(
     }
 
 
+def _sheet_candidates(
+    catalog: dict[str, Any], selected_styles: set[str], search: str
+) -> dict[str, list[str]]:
+    groups: dict[str, list[str]] = defaultdict(list)
+    for sku, identity in catalog.items():
+        style = str(identity["style_id"] or f"sku-{sku}")
+        if selected_styles and style not in selected_styles:
+            continue
+        label = " ".join(
+            str(value or "")
+            for value in [
+                identity.get("code") or identity.get("label"),
+                identity.get("style_code"),
+                identity.get("standard_color"),
+                identity.get("standard_size"),
+            ]
+        ).casefold()
+        if not search or search in label:
+            groups[style].append(sku)
+    return groups
+
+
+def _style_name_key(value: str) -> tuple[tuple[int, Any], ...]:
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part.casefold())
+        for part in re.split(r"(\d+)", value)
+    )
+
+
+def _bounded_sheet_page(
+    groups: dict[str, list[str]], styles: list[str], page: int
+) -> tuple[set[str], dict[str, int]]:
+    pages: list[list[str]] = []
+    current: list[str] = []
+    style_count = 0
+    for style in styles:
+        members = groups[style]
+        if current and (len(current) + len(members) > 50 or style_count == 20):
+            pages.append(current)
+            current, style_count = [], 0
+        for offset in range(0, len(members), 50):
+            chunk = members[offset : offset + 50]
+            if len(members) > 50:
+                pages.append(chunk)
+            else:
+                current.extend(chunk)
+                style_count += 1
+    if current:
+        pages.append(current)
+    page = min(page, max(1, len(pages)))
+    return set(pages[page - 1] if pages else []), {
+        "page": page,
+        "page_size": 50,
+        "total_pages": len(pages),
+        "total_styles": len(styles),
+        "total_skus": sum(map(len, groups.values())),
+    }
+
+
+def _sheet_sku_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    sizes = ["XS", "S", "M", "L", "XL", "XXL", "3XL"]
+    size = row.get("standard_size", "")
+    return (
+        str(row.get("standard_color", "")).casefold(),
+        sizes.index(size) if size in sizes else len(sizes),
+        _style_name_key(
+            str(
+                row.get("sku")
+                or row.get("code")
+                or row.get("label")
+                or row.get("sku_id", "")
+            )
+        ),
+    )
+
+
+def _sheet_style_page(
+    rows: list[dict[str, Any]], query: dict[str, str], page: int
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    by_style: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        by_style[row["style_id"]].append(row)
+    key, direction = query.get("sort", "sku"), query.get("direction", "0")
+    ranks = (
+        {
+            style: metric_quantity(
+                {
+                    name: sum_quantities([row["values"][name] for row in members])
+                    for name in members[0]["values"]
+                },
+                key,
+            )["value"]
+            for style, members in by_style.items()
+        }
+        if key != "sku" and direction != "0"
+        else {}
+    )
+
+    def compare(left: str, right: str) -> int:
+        if key != "sku" and direction != "0":
+            a, b = ranks[left], ranks[right]
+            result = (
+                ((a is None) - (b is None))
+                if a is None or b is None
+                else ((int(a) > int(b)) - (int(a) < int(b))) * int(direction)
+            )
+            if result:
+                return result
+        a, b = (
+            _style_name_key(by_style[style][0]["style_code"]) for style in (left, right)
+        )
+        return ((a > b) - (a < b)) * (
+            int(direction) if key == "sku" and direction != "0" else 1
+        )
+
+    styles = sorted(by_style, key=cmp_to_key(compare))
+
+    def compare_skus(left: dict[str, Any], right: dict[str, Any]) -> int:
+        if key != "sku" and direction != "0":
+            a, b = (
+                metric_quantity(row["values"], key)["value"] for row in (left, right)
+            )
+            result = (
+                ((a is None) - (b is None))
+                if a is None or b is None
+                else ((int(a) > int(b)) - (int(a) < int(b))) * int(direction)
+            )
+            if result:
+                return result
+        a, b = _sheet_sku_key(left), _sheet_sku_key(right)
+        return ((a > b) - (a < b)) * (
+            int(direction) if key == "sku" and direction != "0" else 1
+        )
+
+    groups = {
+        style: [
+            row["sku_id"]
+            for row in sorted(by_style[style], key=cmp_to_key(compare_skus))
+        ]
+        for style in styles
+    }
+    selected, info = _bounded_sheet_page(groups, styles, page)
+    return [row for row in rows if row["sku_id"] in selected], info
+
+
 def read_sheet(
     settings: Any,
     context: Any,
@@ -810,6 +956,59 @@ def read_sheet(
         catalog = catalog_for_report_scope(
             engine, context, catalog, int(fba["report_source_scope_id"])
         )
+    selected_styles = set(map(str, facts["settings"]["style_ids"]))
+    search = query.get("q", "").strip().casefold()
+    candidates = _sheet_candidates(catalog, selected_styles, search)
+    paged = not include_details and "style_page" in query
+    page, page_info = 1, None
+    if paged:
+        try:
+            page = int(query["style_page"])
+        except ValueError as error:
+            raise ApiError(422, "sheet_page_invalid", "请选择有效页码。") from error
+        if not 1 <= page <= 1_000_000 or query.get("direction", "0") not in {
+            "-1",
+            "0",
+            "1",
+        }:
+            raise ApiError(422, "sheet_page_invalid", "请选择有效页码和排序。")
+    fast_page = (
+        paged
+        and query.get("stock_filter", "all") == "all"
+        and (query.get("sort", "sku") == "sku" or query.get("direction", "0") == "0")
+    )
+    candidate_styles = sorted(
+        candidates,
+        key=lambda style: _style_name_key(
+            str(catalog[candidates[style][0]]["style_code"])
+        ),
+        reverse=query.get("sort", "sku") == "sku" and query.get("direction") == "-1",
+    )
+    if query.get("sheet_sku_ids"):
+        requested = query["sheet_sku_ids"].split(",")
+        if len(requested) > 50 or any(
+            not item.isascii() or not item.isdecimal() or int(item) <= 0
+            for item in requested
+        ):
+            raise ApiError(422, "sheet_sku_scope_invalid", "每次最多核对50个有效SKU。")
+        candidates = {
+            style: [sku for sku in candidates[style] if sku in requested]
+            for style in candidate_styles
+        }
+        candidates = {style: skus for style, skus in candidates.items() if skus}
+        candidate_styles = [style for style in candidate_styles if style in candidates]
+    for members in candidates.values():
+        members.sort(
+            key=lambda sku: _sheet_sku_key(catalog[sku]),
+            reverse=query.get("sort", "sku") == "sku"
+            and query.get("direction") == "-1",
+        )
+    if fast_page:
+        selected_skus, page_info = _bounded_sheet_page(
+            candidates, candidate_styles, page
+        )
+    else:
+        selected_skus = {sku for style in candidate_styles for sku in candidates[style]}
     transit_scope = next(
         (
             row
@@ -907,14 +1106,8 @@ def read_sheet(
         for row in facts["fba_state"].get("identities", [])
         if str(row["scope_id"]) == str(fba["id"])
     }
-    historic = {
-        str(row["sku_id"]): row
-        for row in facts["domestic_stock"]["items"]
-        + facts["fba_state"]["stock"]["items"]
-    }
-    selected_styles = set(map(str, facts["settings"]["style_ids"]))
     result_rows: list[dict[str, Any]] = []
-    for sku in sorted(set(catalog) | set(historic), key=lambda value: value.zfill(20)):
+    for sku in sorted(selected_skus, key=lambda value: value.zfill(20)):
         identity = catalog.get(sku)
         if identity is None:
             continue
@@ -1140,6 +1333,8 @@ def read_sheet(
     ]
     if stock_filter not in {"all", "empty", "low", "stopped"}:
         raise ApiError(422, "invalid_stock_filter", "请选择有效库存状态。")
+    if paged and not fast_page:
+        rows, page_info = _sheet_style_page(rows, query, page)
     stock_status = stock_data_status(rows, reports["daily"], as_of)
     totals = (
         {
@@ -1290,6 +1485,7 @@ def read_sheet(
         "cumulative_from": reports.get("read_from"),
         "filter": {"q": search, "stock_filter": stock_filter},
         "total_skus": len(result_rows),
+        **({"pagination": page_info, "totals_scope": "page"} if paged else {}),
     }
 
 
@@ -1893,8 +2089,15 @@ def sheet_workbook(sheet: dict[str, Any], query: dict[str, str]) -> bytes:
 
     def compare(a: dict[str, Any], b: dict[str, Any]) -> int:
         if sort_key == "sku" or direction == "0":
-            left_name, right_name = str(a["sku"]), str(b["sku"])
-            return (left_name > right_name) - (left_name < right_name)
+            left_name, right_name = (
+                _sheet_sku_key(row)
+                if "standard_color" in row
+                else (_style_name_key(str(row["sku"])),)
+                for row in (a, b)
+            )
+            return ((left_name > right_name) - (left_name < right_name)) * (
+                int(direction) if direction != "0" else 1
+            )
         left, right = (
             metric_quantity(a["values"], sort_key)["value"],
             metric_quantity(b["values"], sort_key)["value"],

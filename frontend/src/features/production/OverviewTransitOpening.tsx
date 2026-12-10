@@ -28,7 +28,7 @@ export function OverviewTransitOpening({ refresh, warehouse, query, catalog, ena
   return <section className={styles.opening} aria-label="历史在途">
     <Disclosure>
       <summary><h2>历史在途</h2><strong>{total} 件</strong><span>{rows.length} SKU</span><time>{rows[0]!.snapshot_on}</time></summary>
-      <div className={styles.body}><TransitOpening rows={rows}/></div>
+      <div className={styles.body}><TransitOpening rows={rows} reviewHref={data.value?.opening_scope?`/production/warehouses/${data.value.opening_scope.warehouse_id}?${new URLSearchParams({tab:"stock",owner:data.value.opening_scope.owner_id,fba_view:"receipts",fba_history:"1"})}`:undefined}/></div>
     </Disclosure>
   </section>;
 }

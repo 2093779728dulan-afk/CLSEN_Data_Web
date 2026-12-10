@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiRequestError, requestApi, writeApi, StableOperationKeyStore } from '../../../api/client';
 import { RequestGate } from '../../../api/requestGate';
 import { useAuthzGeneration } from '../../../app/AuthzGenerationContext';
-import { LinkButton, Menu } from '../../../design-system';
+import { LinkButton, Menu, Pagination } from '../../../design-system';
 import { useProductionLeave } from '../useProductionLeave';
 import { ArrowDown, ArrowRightLeft, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Download, Filter, LoaderCircle, Maximize2, Minimize2, Search, X } from "lucide-react";
 import { Button } from '../../../design-system/Button';
@@ -189,7 +189,7 @@ function comparisonData(row: GridRow, comparison: Comparison) {
 
 function ComparisonValue({ row, comparison }: { row: GridRow; comparison: Comparison }) {
   const result = comparisonData(row, comparison);
-  return <span className="change" data-tone={result.tone} title={result.title} aria-label={result.title}>{result.delta === 0n ? '' : result.label}</span>;
+  return <span role="img" className="change" data-tone={result.tone} title={result.title} aria-label={result.title}>{result.delta === 0n ? '' : result.label}</span>;
 }
 
 function nextSort(sort: Sort, key: string): Sort {
@@ -284,6 +284,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     setParams(current => {
       const value = new URLSearchParams(current);
       value.set('as_of', next.cutoff);
+      value.delete('sheet_page');
       if (next.query) value.set('q', next.query); else value.delete('q');
       if (next.stockFilter !== 'all') value.set('stock_filter', next.stockFilter); else value.delete('stock_filter');
       return value;
@@ -309,6 +310,8 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   const [focusedRow, setFocusedRow] = useState('');
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [stylePicker, setStylePicker] = useState(false);
+  const [allTotals, setAllTotals] = useState(false);
+  const [totalsRevision, setTotalsRevision] = useState(0);
   const [pendingAction, setPendingAction] = useState<(() => void)>();
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -345,18 +348,34 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [fullscreen]);
+  const stylePage = /^[1-9][0-9]{0,5}$/.test(params.get('sheet_page') || '') ? params.get('sheet_page')! : '1';
   const requestQuery = new URLSearchParams(scopeQuery);
+  requestQuery.set('style_page', stylePage);
+  requestQuery.set('sort', sort.key); requestQuery.set('direction', String(sort.direction));
   requestQuery.set('as_of', conditions.cutoff);
   requestQuery.set('q', conditions.query);
   requestQuery.set('stock_filter', conditions.stockFilter);
   const requestQueryText = requestQuery.toString();
   const displayedQuery = new URLSearchParams(scopeQuery);
+  displayedQuery.set('style_page', String(data?.pagination?.page ?? stylePage));
+  displayedQuery.set('sort', sort.key); displayedQuery.set('direction', String(sort.direction));
   displayedQuery.set('as_of', cutoff);
   displayedQuery.set('q', query);
   displayedQuery.set('stock_filter', stockFilter);
   const queryText = displayedQuery.toString();
+  const totalsQuery = new URLSearchParams(queryText);
+  totalsQuery.delete('style_page'); totalsQuery.delete('sort'); totalsQuery.delete('direction'); totalsQuery.set('summary','1'); totalsQuery.set('totals_only','1');
+  const totalsRead = useLoad<{version:string;totals:Record<string,Quantity>}>(`/api/production/inventory/overview-sheet?${totalsQuery}`,`${refresh}:${dataRevision}:${totalsRevision}`,allTotals&&!!data,true,true);
+  const completeTotals = allTotals&&totalsRead.current&&totalsRead.value&&totalsRead.value.version===data?.version?totalsRead.value.totals:undefined;
+
+
   const updating = loading || cacheRefresh.current !== `${refresh}:${dataRevision}` || (!loadError && (requestQueryText !== queryText || searchText !== conditions.query));
   const selectedDate = loadError ? cutoff : conditions.cutoff;
+  useLayoutEffect(()=>{
+    const scroller=sheet.current?.querySelector<HTMLElement>(':scope > section > div');
+    if(scroller)scroller.scrollTop=0;
+  },[data?.pagination?.page]);
+
   useEffect(() => { setSearchText(conditions.query); }, [conditions.query]);
   useEffect(() => {
     if (searchText === conditions.query) return;
@@ -380,10 +399,11 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     job.promise.then(value => { if (active && !job.controller.signal.aborted) {
         const next = { data: value, filters: conditions };
         confirmedSnapshot.current = next; setSnapshot(next); setLoading(false);
+        if (value.pagination && String(value.pagination.page) !== stylePage) setParams(current => { const query = new URLSearchParams(current); query.set('sheet_page', String(value.pagination!.page)); return query; }, {replace:true});
       } })
       .catch(error => { if (active && !job.controller.signal.aborted) { reads.current.forget(requestQueryText); setSnapshot(confirmedSnapshot.current); setLoadError(error instanceof Error ? error.message : '总表读取失败'); setLoading(false); } });
     return () => { active = false; };
-  }, [requestQueryText, refresh, dataRevision, conditions]);
+  }, [requestQueryText, refresh, dataRevision, conditions, stylePage, setParams]);
   useEffect(() => {
     const revalidate = () => {
       if (document.visibilityState === 'visible' && !settingsDirty && !saving && !saveUnknown && !productionReads.isFresh(`/api/production/inventory/overview-sheet?${requestQueryText}&summary=1&compact=1`)) setRefresh(value => value + 1);
@@ -431,7 +451,10 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     for (const item of filtered) bySku.set(item.sku_id, [...(bySku.get(item.sku_id) || []), item]);
     return [...bySku.values()].map(items => makeRow(items[0]!.sku, items));
   }, [filtered]);
-  const total = useMemo(() => aggregateRows('total', '合计', rows), [rows]);
+  const total = useMemo(() => {
+    const value=aggregateRows('total', '合计', rows);
+    return completeTotals?{...value,states:completeTotals,values:Object.fromEntries(Object.entries(completeTotals).map(([key,quantity])=>[key,quantity.value===null?null:BigInt(quantity.value)]))}:value;
+  }, [rows,completeTotals]);
   const styles = useMemo(() => {
     const byStyle = new Map<string, GridRow[]>();
     for (const row of rows) {
@@ -440,10 +463,10 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     }
     return [...byStyle].map(([id, skus]): StyleGroup => {
       const code = skus[0]!.items[0]!.style_code;
-      const count = new Set(catalog.filter(item => item.style_id === id).map(item => item.sku_id)).size;
+      const count = data?.display_styles.find(style=>style.id===id)?.sku_count ?? new Set(catalog.filter(item => item.style_id === id).map(item => item.sku_id)).size;
       return { id, code, skus, partial: skus.length < count, row: aggregateRows(`style:${id}`, code, skus) };
     });
-  }, [rows, catalog]);
+  }, [rows, catalog, data?.display_styles]);
   const stockAlerts = useMemo(() => new Map([...rows, ...styles.map(style => style.row)].map(row => [row.id, rowStockAlerts(row, cutoff, stockSettings)])), [rows, styles, cutoff, stockSettings]);
   const sortDefinition = columns.find(column => column.key === sort.key);
   function compareRows(a: GridRow, b: GridRow) {
@@ -518,6 +541,11 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
       const nextNarrow = window.matchMedia('(max-width: 760px)').matches;
       const scroller = element.querySelector<HTMLElement>(':scope > section > div');
       const available = element.querySelector<HTMLElement>('thead th[data-column="available"]');
+      if(scroller){
+        scroller.style.scrollPaddingTop=`${Math.ceil(element.querySelector('thead')?.getBoundingClientRect().height||0)+4}px`;
+        scroller.style.scrollPaddingBottom=`${Math.ceil(element.querySelector('tfoot')?.getBoundingClientRect().height||0)+4}px`;
+      }
+
       if (scroller && available && nextNarrow !== narrow) {
         if (nextNarrow) {
           wideScroll = scroller.scrollLeft;
@@ -628,7 +656,11 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     });
   }
   function sortBy(key: string) {
-    setSort(current => nextSort(current, key));
+    afterSettings(()=>{
+      setParams(current=>{const next=new URLSearchParams(current);next.delete("sheet_page");return next;},{replace:true});
+      setSort(current => nextSort(current, key));
+      setDetail(undefined);
+    });
   }
   async function saveSettings(styleIds: string[], changes?: StockSettings): Promise<string | undefined> {
     if (!data || updating || !(changes ? data.settings.can_manage : data.settings.can_manage_styles ?? data.settings.can_manage) || !gate.current) return '当前无法保存设置，请等待更新完成。';
@@ -691,12 +723,15 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     if (!data || !rows.length || exporting || updating || !gate.current) return;
     const ticket = gate.current.begin(['export'], generation);
     const exportQuery = new URLSearchParams(queryText);
+    exportQuery.delete('style_page');
     exportQuery.set('version', data.version);
     exportQuery.set('columns', groups.flatMap(group => [...group.columns.map(column => column.key), ...(group.key === 'inventory' ? ['sku'] : [])]).join(','));
     exportQuery.set('sort', sort.key); exportQuery.set('direction', String(sort.direction));
     exportQuery.set('expanded_styles', expandedStyles.join(','));
-    exportQuery.set('style_order', sortedStyles.map(style => style.id).join(','));
-    exportQuery.set('sku_order', sortedStyles.flatMap(style => [...style.skus].sort(compareSkus).map(row => row.items[0]!.sku_id)).join(','));
+    if (!data.pagination || (data.pagination.total_pages ?? Math.ceil(data.pagination.total_styles/data.pagination.page_size)) <= 1) {
+      exportQuery.set('style_order', sortedStyles.map(style => style.id).join(','));
+      exportQuery.set('sku_order', sortedStyles.flatMap(style => [...style.skus].sort(compareSkus).map(row => row.items[0]!.sku_id)).join(','));
+    }
     setExporting(true); setExportError('');
     try {
       const url = await requestApi<Blob>(`/api/production/inventory/overview-sheet/export?${exportQuery}`, { signal: ticket.signal, headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } }, undefined, 'blob');
@@ -868,7 +903,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
                   data-zero={column.headerLabel && row.values[column.key] === 0n || undefined} className={index === 0 ? 'group-start' : ''}>{cellValue(row, column)}</td>)}
                 {group.key === 'inventory' && <th className="identity-cell" scope="row">{isStyle ? <button className="style-button" aria-label={`${styleOpen ? '收起' : '展开'}款号${style.code}`} aria-expanded={styleOpen}
                 onClick={() => afterSettings(() => { setExpandedStyles(current => styleOpen ? current.filter(id => id !== style.id) : [...current, style.id]); setDetail(undefined); })}>
-                {style.code}
+                {style.code}{style.partial&&<small> · 部分SKU</small>}
               </button> : <span className="sku-label">{row.sku}{row.items[0]?.production_statuses?.length ? <span className="production-label" title={row.items[0].production_statuses.map(item => `${item.order_number}：${item.status}`).join("；")}>{[...new Set(row.items[0].production_statuses.map(item => item.status))].join(" / ")}</span> : null}</span>}</th>}
               </Fragment>)}
             </tr>
@@ -887,9 +922,10 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
         {!data && loading ? <tr aria-hidden="true"><td colSpan={columns.length + 1}><div className="sheet-skeleton" /></td></tr> : !rows.length && <tr><td colSpan={columns.length + 1} className="empty"><span>没有匹配的 SKU</span><Button variant="quiet" onClick={() => filterStock('all', '')}>清除筛选</Button></td></tr>}</tbody>
         {!!rows.length && <tfoot><tr>{groups.map(group => <Fragment key={group.key}>
           {group.columns.map((column, index) => <td key={column.key} data-column={column.key} data-tone={column.tone} className={index === 0 ? 'group-start' : ''}>{cellValue(total, column, true)}</td>)}
-          {group.key === 'inventory' && <th className="identity-cell" scope="row">合计</th>}
+          {group.key === 'inventory' && <th className="identity-cell" scope="row">{completeTotals ? "全部合计" : data?.pagination ? "本页合计" : "合计"}</th>}
         </Fragment>)}</tr></tfoot>}
       </Table>
+    {data?.pagination && <div className="sheet-page-actions"><Button variant="quiet" loading={allTotals&&totalsRead.loading} disabled={updating} onClick={()=>setAllTotals(value=>!value)}>{allTotals?"返回本页合计":"查看全部合计"}</Button>{allTotals&&totalsRead.current&&totalsRead.value&&data&&totalsRead.value.version!==data.version&&<span role="status">数据已更新<Button variant="quiet" onClick={()=>setRefresh(value=>value+1)}>刷新总表</Button></span>}{allTotals&&totalsRead.error&&<span role="alert">合计读取失败<Button variant="quiet" onClick={()=>setTotalsRevision(value=>value+1)}>重试</Button></span>}<Pagination itemLabel="款式" page={data.pagination.page} totalItems={data.pagination.total_styles} totalPages={data.pagination.total_pages ?? Math.ceil(data.pagination.total_styles/data.pagination.page_size)} loading={updating} onPageChange={page=>afterSettings(()=>{setParams(current=>{const next=new URLSearchParams(current);next.set("sheet_page",String(page));return next;});setDetail(undefined);})}/></div>}
     </div>
   </main>;
 }

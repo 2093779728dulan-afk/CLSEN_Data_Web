@@ -37,6 +37,39 @@ function open(entry = '/home') {
   return render(<RouterProvider router={router} />);
 }
 
+it('reads one style page at a time and fetches complete totals only on request', async () => {
+  vi.mocked(requestApi).mockImplementation(path => {
+    if (path.endsWith('/options')) return Promise.resolve(options);
+    const query = new URL(path, 'http://localhost').searchParams;
+    if (query.get('totals_only') === '1') return Promise.resolve({version:options.today,totals:sheet(options.today,'99').totals});
+    const page=Number(query.get('style_page')||'1'),value=sheet(options.today,String(page));
+    value.pagination={page,page_size:20,total_styles:21,total_skus:42};
+    value.totals_scope='page';
+    value.rows=value.rows.map(row=>({...row,style_id:String(page),style_code:page===1?'1202':'1303',sku:page===1?'1202-Sand-M':'1303-Sand-M'}));
+    return Promise.resolve(value);
+  });
+  open(); await screen.findByRole('button',{name:'展开款号1202'});
+  expect(screen.getByText('本页合计')).toBeVisible();
+  expect(vi.mocked(requestApi).mock.calls.some(([path])=>path.includes('totals_only'))).toBe(false);
+  await userEvent.click(screen.getByRole('button',{name:'全屏查看'}));
+  expect(screen.getByRole('navigation',{name:'分页'}).closest('.is-fullscreen')).not.toBeNull();
+  await userEvent.click(screen.getByRole('button',{name:'下一页'}));
+  await screen.findByRole('button',{name:'展开款号1303'});
+  expect(screen.queryByRole('button',{name:'展开款号1202'})).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button',{name:'查看全部合计'}));
+  await screen.findByText('全部合计');
+  const totalPath=vi.mocked(requestApi).mock.calls.find(([path])=>path.includes('totals_only'))![0];
+  expect(new URL(totalPath,'http://localhost').searchParams.has('style_page')).toBe(false);
+  await userEvent.click(screen.getByRole('button',{name:'退出全屏'}));
+  await userEvent.type(screen.getByRole('textbox',{name:'搜索SKU或款号'}),'1303');
+  await waitFor(()=>expect(vi.mocked(requestApi).mock.calls.some(([path])=>{const query=new URL(path,'http://localhost').searchParams;return query.get('q')==='1303'&&query.get('style_page')==='1';})).toBe(true));
+  const originalRead=vi.mocked(requestApi).getMockImplementation()!;
+  vi.mocked(requestApi).mockImplementation((path,...args)=>new URL(path,'http://localhost').searchParams.get('as_of')==='2026-11-10'?new Promise(()=>{}):originalRead(path,...args));
+  fireEvent.change(screen.getByLabelText('统计截止日期'),{target:{value:'2026-11-10'}});
+  await waitFor(()=>expect(vi.mocked(requestApi).mock.calls.some(([path])=>path.includes('as_of=2026-11-10')&&!path.includes('totals_only'))).toBe(true));
+  expect(vi.mocked(requestApi).mock.calls.some(([path])=>path.includes('as_of=2026-11-10')&&path.includes('totals_only'))).toBe(false);
+});
+
 it('deduplicates shared stock reason clauses and links pending inventory to its warehouse', async () => {
   const data=sheet(options.today,'3');
   data.resolved_scope.fba={id:'1',warehouse_id:'2',owner_id:'1'};

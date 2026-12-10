@@ -14,12 +14,15 @@ import { resetDispatchPlanDemo, demoOrder, demoSkus, demoStock, demoReceiptScope
 import { StockDetailWindow } from "./StockDetailWindow";
 import { FbaReceiptDetail } from "./FbaReceiptDetail";
 import { FbaShipmentPlan } from "./FbaShipmentPlan";
+import { InventoryOverviewSheet } from "./inventory-sheet/InventoryOverviewSheet";
+import { TransitOpening } from "./TransitOpening";
+import { FbaReceipts } from "./FbaReceipts";
 import { FbaUnifiedReceipt } from "./FbaUnifiedReceipt";
 import receiptStyles from "./BatchReceiptPage.module.css";
 import flowStyles from "./ProductionProgressFlow.module.css";
 import styles from "./OperationsExperience.module.css";
 
-type Scenario="fba-import-reference"|"fba-plan"|"fba-plan-long"|"new-order-dialog"|"new-order"|"correct-order"|"demand-change"|"order-cards"|"production-progress"|"receipt"|"warehouse"|"fba"|"fba-import"|"fba-detail"|"fba-detail-complete"|"fba-detail-edge"|"fba-detail-empty"|"fba-detail-dialog"|"fba-detail-overreceived"|"fba-import-business"|"fba-import-quantity"|"fba-import-dates"|"fba-import-unknown";
+type Scenario="inventory-large-style"|"inventory-paged"|"opening-reconciliation"|"fba-import-reference"|"fba-plan"|"fba-plan-long"|"new-order-dialog"|"new-order"|"correct-order"|"demand-change"|"order-cards"|"production-progress"|"receipt"|"warehouse"|"fba"|"fba-import"|"fba-detail"|"fba-detail-complete"|"fba-detail-edge"|"fba-detail-empty"|"fba-detail-dialog"|"fba-detail-overreceived"|"fba-import-business"|"fba-import-quantity"|"fba-import-dates"|"fba-import-unknown";
 let mounts=0;let realFetch:typeof fetch;
 function FictionalBoundary({children,scenario}:{children:ReactNode;scenario:Scenario}){
  const [ready,setReady]=useState(false);
@@ -34,6 +37,8 @@ function OperationsPage({scenario}:{scenario:Scenario}){
  const [params,setParams]=useSearchParams();const createRef=useRef<HTMLButtonElement>(null);const [query,setQuery]=useState("");const [closed,setClosed]=useState(false);const [notice,setNotice]=useState("");
  const change=(values:Record<string,string>)=>setParams(old=>{const next=new URLSearchParams(old);Object.entries(values).forEach(([k,v])=>v?next.set(k,v):next.delete(k));return next;});
  const done=()=>setNotice("示例操作已完成，仅更新虚构展示。");
+ if(scenario.startsWith("inventory-"))return <InventoryOverviewSheet/>;
+ if(scenario==="opening-reconciliation")return params.get("fba_history")==="1"?<FbaReceipts data={demoReceiptState} scope={demoReceiptScope} catalog={demoSkus} canWrite refresh={0} reload={()=>undefined}/>:<TransitOpening rows={[{sku_id:"1001",sku_label:"DEMO-0",units:"10",received_units:"4",remaining_units:"6",snapshot_on:"2026-11-04",source_filename:"虚构期初.csv"}]} reviewHref="/production/warehouses/2?tab=stock&owner=1&fba_view=receipts&fba_history=1"/>;
  if(closed)return <Button onClick={()=>setClosed(false)}>重新打开示例</Button>;
  return <main className={styles.page}><p className={styles.demoNotice}>虚构数据 · Storybook 交互演示</p>{notice&&<p role="status">{notice}</p>}
   {(["new-order","new-order-dialog","correct-order","demand-change"] as Scenario[]).includes(scenario)&&<OrderForm dialog={scenario==="new-order-dialog"} initial={scenario==="new-order"||scenario==="new-order-dialog"?undefined:demoOrder} skus={demoSkus} scopes={demoStock.scopes} blocked={false} onSaved={done} onCancel={()=>setClosed(true)}/>}
@@ -132,6 +137,13 @@ export const FbaReceiptNativeDialogSelect:Story={args:{scenario:"fba-detail-dial
 export const FbaReceiptPendingAndOverreceived:Story={args:{scenario:"fba-detail-overreceived"},play:async({canvasElement})=>{const canvas=within(canvasElement);const table=await canvas.findByRole("table",{name:"款色尺码验收进度"});await expect(within(table).getAllByText(/超收 2/)[0]!).toBeVisible();}};
 
 export const FbaShipmentOutboundPlan:Story={args:{scenario:"fba-plan"}};
-export const FbaShipmentOutboundLong:Story={args:{scenario:"fba-plan-long"}};
+export const FbaShipmentOutboundLong:Story={args:{scenario:"fba-plan-long"},play:async({canvasElement})=>{await within(canvasElement).findByRole("table",{name:"FBA货件发运分配"});await canvasElement.ownerDocument.fonts.ready;await canvasElement.ownerDocument.fonts.load('600 14px "Noto Sans SC Variable"',canvasElement.textContent||"商品 DEMO");}};
 
 export const FbaReceiptPerReference:Story={args:{scenario:"fba-import-reference"},play:async({canvasElement})=>{const body=within(canvasElement.ownerDocument.body);await userEvent.click(await body.findByRole("button",{name:"填入待入库数"}));const input=body.getByRole("textbox",{name:"DEMO-0第1行本次收货"});await expect(input).toHaveValue("20");await userEvent.clear(input);await userEvent.type(input,"25");await expect(body.getByText("超本票 5 件")).toBeVisible();await expect(body.getByRole("button",{name:"核对收货 25 件"})).toBeEnabled();}};
+
+export const InventorySheetFirstPage:Story={args:{scenario:"inventory-paged"}};
+export const InventorySheetSecondPage:Story={args:{scenario:"inventory-paged"},play:async({canvasElement})=>{const body=within(canvasElement.ownerDocument.body);await userEvent.click(await body.findByRole("button",{name:"下一页"}));await expect(await body.findByRole("button",{name:"展开款号DEMO-1020"})).toBeVisible();}};
+export const InventorySheetAllTotals:Story={args:{scenario:"inventory-paged"},play:async({canvasElement})=>{const body=within(canvasElement.ownerDocument.body);await userEvent.click(await body.findByRole("button",{name:"查看全部合计"}));await expect(await body.findByText("全部合计")).toBeVisible();}};
+export const OpeningTransitReconciliation:Story={args:{scenario:"opening-reconciliation"},play:async({canvasElement})=>{const body=within(canvasElement.ownerDocument.body);await userEvent.click(await body.findByRole("link",{name:"核对历史接收"}));await expect(await body.findByRole("heading",{name:"核对历史在途接收"})).toBeVisible();await expect(body.getByLabelText("FBA收货表")).toBeVisible();}};
+
+export const InventorySheetLargeStyle:Story={args:{scenario:"inventory-large-style"},play:async({canvasElement})=>{const body=within(canvasElement.ownerDocument.body);await userEvent.click(await body.findByRole("button",{name:"展开款号DEMO-1000"}));await expect(await body.findByText("· 部分SKU")).toBeVisible();await userEvent.click(body.getByRole("button",{name:"全屏查看"}));await userEvent.click(body.getByRole("button",{name:"下一页"}));await expect(await body.findByLabelText("第 2 / 12 页")).toBeVisible();}};

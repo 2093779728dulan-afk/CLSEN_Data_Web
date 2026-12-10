@@ -22,6 +22,7 @@ export function DetailPanel({ row, request, query, version, close, openSettings 
     const params = new URLSearchParams(query);
     params.set('metric', request.key); params.set('version', version);
     params.set('style_id', row.items[0]!.style_id);
+    if (params.has('style_page')) params.set('sheet_sku_ids', row.items.map(item=>item.sku_id).join(','));
     if (skuId) params.set('sku_id', skuId);
     params.set('page', String(page)); params.set('page_size', '20');
     setData(undefined); setError('');

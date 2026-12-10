@@ -8,13 +8,14 @@ vi.mock('../../../api/client', () => ({ requestApi: vi.fn() }));
 it('shows zero stock without status/version UI and keeps the version-bound detail request', async () => {
   const items = ['1101-Navy-L', '1101-Navy-S'].map((sku, index): SheetSku => ({ sku_id: String(index + 1), style_id: '1', style_code: '1101', sku, standard_color: 'Navy', standard_size: index ? 'S' : 'L', values: {}, alert: { level: 'normal', configurable: false } }));
   vi.mocked(requestApi).mockImplementation(url => Promise.resolve({ grouped: !url.includes('sku_id='), columns: ['SKU', '数量', '状态', '说明'], rows: items.map((item, index) => ({ sku_id: item.sku_id, cells: [item.sku, index ? '0' : '4', '完整', '内部模拟记录说明'] })), stock_explanation: { on_hand_units: { value: '4', state: 'ready' }, free_available_units: { value: '4', state: 'ready' }, defective_units: { value: '0', state: 'ready' } }, total: { value: '4', state: 'ready', partial: false, reason: '无记录按0' }, total_rows: 2, page_size: 20, report_provenance: { version: 'internal' } }));
-  render(<DetailPanel row={{ sku: '1101', grouped: true, items }} request={{ type: 'stock', key: 'domestic', label: '广州成品仓库存', range: { start: '2026-11-10', end: '2026-11-10' } }} cutoff="2026-11-10" query="domestic_warehouse_id=1&domestic_owner_id=1&fba_scope_id=1&as_of=2026-11-10" version="frozen-version" close={vi.fn()} openSettings={vi.fn()} />);
+  render(<DetailPanel row={{ sku: '1101', grouped: true, items }} request={{ type: 'stock', key: 'domestic', label: '广州成品仓库存', range: { start: '2026-11-10', end: '2026-11-10' } }} cutoff="2026-11-10" query="domestic_warehouse_id=1&domestic_owner_id=1&fba_scope_id=1&as_of=2026-11-10&style_page=1" version="frozen-version" close={vi.fn()} openSettings={vi.fn()} />);
   const table = await screen.findByRole('table', { name: '广州成品仓库存对应记录' });
   expect(within(table).getAllByRole('columnheader').map(c => c.textContent)).toEqual(['SKU', '数量']);
   expect(within(table).getByRole('row', { name: '1101-Navy-S 0' })).toBeVisible();
   expect(screen.queryByText('版本', { selector: 'summary' })).toBeNull();
   expect(screen.queryByText('状态', { selector: 'summary' })).toBeNull();
   expect(vi.mocked(requestApi).mock.calls[0]![0]).toContain('version=frozen-version');
+  expect(new URL(vi.mocked(requestApi).mock.calls[0]![0],'http://localhost').searchParams.get('sheet_sku_ids')).toBe('1,2');
   await userEvent.click(within(table).getByRole('button', { name: '1101-Navy-S' }));
   expect(await screen.findByRole('button', { name: '返回整款' })).toBeVisible();
   expect(screen.queryByRole('columnheader', { name: '说明' })).not.toBeInTheDocument();

@@ -21,6 +21,18 @@ beforeEach(() => {
   });
 });
 
+it("opens historical reconciliation directly at the original report upload without requiring a live shipment",async()=>{
+ api.read.mockResolvedValue({items:[]});api.write.mockReset();
+ const data={references:[],batches:[],events:[],identities:[]} as unknown as FbaState;
+ const scope={id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
+ render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_history=1"]}><FbaReceipts data={data} scope={scope} catalog={[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
+ expect(await screen.findByRole("heading",{name:"核对历史在途接收"})).toBeVisible();
+ expect(screen.getByLabelText("FBA收货表")).toBeVisible();
+ expect(screen.queryByRole("combobox",{name:"接收出货批次"})).not.toBeInTheDocument();
+ expect(api.read.mock.calls.some(([path])=>typeof path==="string"&&path.includes("destination-shipments"))).toBe(false);
+ expect(api.write).not.toHaveBeenCalled();
+});
+
 it("confirms matched normal rows once and leaves correction rows visible for explicit review", async () => {
   const scope = {id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
   const row = {source_row:2,quantity:"10",fingerprint:"SIM",occurred_at:"2026-11-04T03:00:00-08:00",identity:{sku_id:"11",tracked:true},raw:{MSKU:"1112-Black-L"},bindings:[],existing_candidates:[],same_file_candidates:[],business_date:"2026-11-04"};

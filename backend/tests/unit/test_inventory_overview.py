@@ -167,6 +167,88 @@ def test_summary_read_preserves_history_version_and_details_contract(
         == light["version"]
     )
     assert sheet_workbook(full, query)[:2] == b"PK"
+    # A page keeps complete styles, uses configured IDs before quantity work,
+    # and has the same source version as the unpaged export/detail path.
+    original = dict(catalog["20"])
+    for i in range(25):
+        catalog[str(100 + i)] = {
+            **original,
+            "sku_id": str(100 + i),
+            "style_id": str(30 + i),
+            "style_code": f"STYLE-{i + 1}",
+            "code": f"STYLE-{i + 1}-M",
+        }
+    calls: list[str] = []
+    production = overview._production
+
+    def record_production(*args: Any, **kwargs: Any) -> Any:
+        calls.append(args[1])
+        return production(*args, **kwargs)
+
+    monkeypatch.setattr(overview, "_production", record_production)
+    first_page = overview.read_sheet(
+        settings,
+        context,
+        MagicMock(),
+        {**query, "style_page": "1"},
+        include_details=False,
+    )
+    assert len(calls) == len(first_page["rows"]) == 20
+    assert first_page["pagination"] == {
+        "page": 1,
+        "page_size": 50,
+        "total_pages": 2,
+        "total_styles": 26,
+        "total_skus": 26,
+    }
+    second_page = overview.read_sheet(
+        settings,
+        context,
+        MagicMock(),
+        {**query, "style_page": "2"},
+        include_details=False,
+    )
+    assert len(second_page["rows"]) == 6
+    assert not {row["sku_id"] for row in first_page["rows"]} & {
+        row["sku_id"] for row in second_page["rows"]
+    }
+    unpaged = overview.read_sheet(
+        settings, context, MagicMock(), {**query, "style_page": "2"}
+    )
+    assert len(unpaged["rows"]) == 26
+    assert first_page["version"] == second_page["version"] == unpaged["version"]
+    exported = load_workbook(
+        BytesIO(sheet_workbook(unpaged, {**query, "sort": "sku", "direction": "-1"}))
+    )
+    labels = [
+        row[5].value
+        for row in exported.active.iter_rows()
+        if len(row) > 5
+        and isinstance(row[5].value, str)
+        and row[5].value.startswith("STYLE-")
+        and not row[5].value.endswith("-M")
+    ]
+    assert labels[0] == "STYLE-25" and labels[-1] == "STYLE-1"
+    detail_scope = overview.read_sheet(
+        settings,
+        context,
+        MagicMock(),
+        {**query, "style_page": "2", "sheet_sku_ids": "100,101"},
+    )
+    assert {row["sku_id"] for row in detail_scope["rows"]} == {"100", "101"}
+    assert detail_scope["version"] == unpaged["version"]
+    facts["settings"]["style_ids"] = ["30", "54"]
+    calls.clear()
+    configured = overview.read_sheet(
+        settings,
+        context,
+        MagicMock(),
+        {**query, "style_page": "1"},
+        include_details=False,
+    )
+    assert set(calls) == {"100", "124"}
+    assert {row["style_id"] for row in configured["rows"]} == {"30", "54"}
+    assert len(configured["display_styles"]) == 26
     with pytest.raises(ApiError) as stale:
         overview.read_sheet(
             settings,
@@ -991,3 +1073,61 @@ def test_summary_http_response_preserves_json_quantity_contract(
     result = overview_sheet(cast(Any, request), cast(Any, None), cast(Any, None))
     assert isinstance(result, JSONResponse)
     assert json.loads(bytes(result.body)) == sheet_summary(sheet, compact=True)
+    request.query_params = {"summary": "1", "style_page": "2", "totals_only": "1"}
+    calls: list[dict[str, str]] = []
+
+    def totals_source(*args: Any, **kw: Any) -> Any:
+        calls.append(args[3])
+        return sheet
+
+    monkeypatch.setattr(inventory_overview, "read_sheet", totals_source)
+    result = overview_sheet(cast(Any, request), cast(Any, None), cast(Any, None))
+    assert isinstance(result, JSONResponse)
+    assert json.loads(bytes(result.body)) == {
+        "version": sheet["version"],
+        "totals": values,
+    }
+    assert "style_page" not in calls[0]
+
+
+def test_style_pages_rank_all_matching_styles_without_splitting_skus() -> None:
+    from app.production.inventory_overview import _sheet_style_page, quantity
+
+    rows = [
+        {
+            "style_id": str(i),
+            "style_code": f"STYLE-{i}",
+            "sku_id": f"{i}-{j}",
+            "sku": f"STYLE-{i}-{j}",
+            "values": {"available": quantity(None if i == 30 else i)},
+        }
+        for i in range(1, 31)
+        for j in range(2)
+    ]
+    page, info = _sheet_style_page(rows, {"sort": "available", "direction": "-1"}, 1)
+    assert info == {
+        "page": 1,
+        "page_size": 50,
+        "total_pages": 2,
+        "total_styles": 30,
+        "total_skus": 60,
+    }
+    assert {row["style_id"] for row in page} == {str(i) for i in range(10, 30)}
+    assert len(page) == 40
+    last, info = _sheet_style_page(rows, {"sort": "available", "direction": "-1"}, 9)
+    assert info["page"] == 2
+    assert "30" in {row["style_id"] for row in last}
+    assert not {row["sku_id"] for row in page} & {row["sku_id"] for row in last}
+
+
+def test_one_large_style_is_bounded_and_every_sku_occurs_once() -> None:
+    from app.production.inventory_overview import _bounded_sheet_page
+
+    groups = {"1": [str(i) for i in range(1, 557)]}
+    all_ids: list[str] = []
+    for page in range(1, 13):
+        ids, info = _bounded_sheet_page(groups, ["1"], page)
+        assert len(ids) <= 50
+        assert info["total_pages"] == 12 and info["total_skus"] == 556
+        all_ids.extend(ids)
+    assert len(all_ids) == len(set(all_ids)) == 556
