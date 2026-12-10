@@ -23,3 +23,5 @@
 
 .field[data-searchable] :global(.glide-select__pill) { display:none; }
 .field[data-searchable] :global(.glide-select__option)[data-active] { background:var(--color-info-bg); }
+
+.field[data-searchable] :global(.glide-select__label)[data-empty] { opacity:1; color:var(--color-text-muted); }

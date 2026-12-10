@@ -1,3 +1,50 @@
+export const SEARCH_SELECT_STORY_IDS = [
+  "design-system-search-select--disabled",
+  "design-system-search-select--editable-status",
+  "design-system-search-select--empty",
+  "design-system-search-select--in-dialog",
+  "design-system-search-select--long-labels",
+  "design-system-search-select--search-and-choose"
+] as const;
+
+export const OPERATIONS_EXPERIENCE_STORY_IDS = [
+  "pages-operations-experience--correct-order",
+  "pages-operations-experience--demand-change",
+  "pages-operations-experience--fba-by-source-orders",
+  "pages-operations-experience--fba-choose-reference",
+  "pages-operations-experience--fba-import-already-processed",
+  "pages-operations-experience--fba-import-association-review",
+  "pages-operations-experience--fba-import-business-match",
+  "pages-operations-experience--fba-import-date-overlap",
+  "pages-operations-experience--fba-import-preview",
+  "pages-operations-experience--fba-import-quantity-conflict",
+  "pages-operations-experience--fba-import-selected-rows",
+  "pages-operations-experience--fba-import-unknown-result-recovery",
+  "pages-operations-experience--fba-inbound-followup",
+  "pages-operations-experience--fba-receipt-completed",
+  "pages-operations-experience--fba-receipt-date-filter",
+  "pages-operations-experience--fba-receipt-empty",
+  "pages-operations-experience--fba-receipt-matrix",
+  "pages-operations-experience--fba-receipt-native-dialog-select",
+  "pages-operations-experience--fba-receipt-pending-and-overreceived",
+  "pages-operations-experience--fba-receipt-received-metric",
+  "pages-operations-experience--fba-receipt-sku-records",
+  "pages-operations-experience--fba-receipt-unknown-allocation",
+  "pages-operations-experience--fba-receipt-unknown-and-absent",
+  "pages-operations-experience--finished-goods-receipt",
+  "pages-operations-experience--finished-goods-review",
+  "pages-operations-experience--new-order",
+  "pages-operations-experience--new-order-dialog",
+  "pages-operations-experience--new-order-filled",
+  "pages-operations-experience--order-followup",
+  "pages-operations-experience--order-followup-compact",
+  "pages-operations-experience--production-progress",
+  "pages-operations-experience--production-progress-bulk",
+  "pages-operations-experience--production-progress-correction",
+  "pages-operations-experience--production-progress-status-select",
+  "pages-operations-experience--warehouse-center-layout"
+] as const;
+
 export const PRODUCTION_STORY_IDS = ["pages-inventory-review--preview", "pages-inventory-review--conflict", "pages-inventory-review--result-unknown", "pages-production--order-list", "pages-production--order-detail", "pages-production--shipment-detail", "pages-production--summary", "pages-production--long-values", "pages-production--empty", "pages-production--result-unknown", "pages-production--closed-tracking", "pages-production--demand-history", "pages-production--allocation-history", "pages-production--period-summary", "pages-production--filtered-empty", "pages-production-read-only--inventory-reference", "pages-production-read-only--inventory-filtered-empty", "pages-production-read-only--catalog-reference", "pages-production-read-only--catalog-outside-scope"] as const;
 
 export const CATALOG_MAINTENANCE_OVERVIEW_STORY_IDS = [
@@ -326,6 +373,7 @@ export const CATALOG_REVIEW_STORY_IDS = [
 ] as const;
 
 export const STORY_IDS = [
+  ...SEARCH_SELECT_STORY_IDS,
   "design-system-interaction-feedback--click-spark-states",
   "design-system-actions-and-status--button-states",
   "design-system-actions-and-status--save-feedback",
@@ -345,6 +393,7 @@ export const STORY_IDS = [
 ] as const;
 
 export const RESPONSIVE_STORY_IDS = [
+  ...SEARCH_SELECT_STORY_IDS,
   "design-system-interaction-feedback--click-spark-states",
   "design-system-actions-and-status--save-feedback",
   "design-system-form-controls--global-defaults",
@@ -513,6 +562,8 @@ export const TABLE_HEADER_STORY_IDS = [
 ] as const;
 
 export const VISUAL_STORY_IDS = [
+  ...SEARCH_SELECT_STORY_IDS,
+  ...OPERATIONS_EXPERIENCE_STORY_IDS,
   ...PRODUCTION_STORY_IDS,
   ...COVERAGE_RECONCILIATION_STORY_IDS,
   ...LEDGER_METRIC_HELP_STORY_IDS,

@@ -905,6 +905,14 @@
         "order-flow-publish-20261127-01/artifacts/visual4-review.jpg",
         "order-flow-publish-20261127-01/artifacts/production-review.jpg"
       ]
+    },
+    {
+      "approved_by": "Codex（用户授权新增样板，代理视觉审阅；非用户体验确认）",
+      "reason": "为用户已授权的1.3.0操作优化新增41个示例的三档开发视觉基线，保留既有基线与审批历史，等待用户体验确认",
+      "generated_at": "2026-12-10T02:45:41.457Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience|design-system-search-select"
     }
   ]
 }

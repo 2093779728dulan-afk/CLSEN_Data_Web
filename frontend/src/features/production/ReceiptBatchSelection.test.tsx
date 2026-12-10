@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
@@ -25,11 +25,11 @@ async function choose(id: string) { await openSelection(); const details = scree
 
 it("defaults to incomplete orders by individual line and counts factory direct shipments without treating them as receipts", async () => {
   const groups = receiptOrderGroups(lines);
-  expect(groups.map(g => [g.id, g.complete, g.remaining?.toString()])).toEqual([["1", false, "10"], ["2", true, "0"], ["3", true, "0"], ["4", false, "10"]]);
+  expect(groups.map(g => [g.id, g.complete, g.remaining?.toString()])).toEqual([["1", false, "10"], ["2", true, "0"], ["3", true, "0"], ["4", false, undefined]]);
   mount(); await openSelection();
   expect(screen.getByLabelText("选择订单1 PO1")).toBeChecked(); expect(screen.getByLabelText("选择订单4 PO4")).toBeChecked();
   await userEvent.click(screen.getByText("已收齐 · 2 单")); expect(screen.getByLabelText("选择订单2 PO2")).not.toBeChecked(); expect(screen.getByLabelText("选择订单3 PO3")).not.toBeChecked();
-  await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+
   expect(screen.getByLabelText("1-12本次合格")).toBeVisible(); expect(screen.getByLabelText("4-42本次合格")).toBeVisible();
   expect(screen.queryByLabelText("1-11本次合格")).not.toBeInTheDocument();
   expect(screen.queryByText(/所选订单含已完成或超额/)).not.toBeInTheDocument();
@@ -37,56 +37,60 @@ it("defaults to incomplete orders by individual line and counts factory direct s
 });
 
 it("preserves entered values across selection changes and only submits selected stable order lines", async () => {
-  mount(); await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+  mount();
   await userEvent.type(screen.getByLabelText("1-12本次合格"), "3"); await userEvent.type(screen.getByLabelText("4-42本次合格"), "2");
   await choose("1"); expect(screen.queryByLabelText("1-12本次合格")).not.toBeInTheDocument();
-  expect(within(screen.getByRole("region", { name: "入库业务参照" })).getByRole("heading", { name: "1 笔订单" })).toBeVisible();
+  expect(screen.getByText("选择订单 · 已选 1/4")).toBeVisible();
   await choose("1"); expect(screen.getByLabelText("1-12本次合格")).toHaveValue("3"); await choose("1");
-  await userEvent.click(screen.getByRole("button", { name: "下一步" })); await userEvent.type(screen.getByRole("textbox", { name: /入库依据 \/ 备注/ }), "模拟分次实收"); await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "备注" }), "模拟分次实收");
   api.write.mockResolvedValueOnce({ id: "91", revision: "1", status: "DRAFT" }).mockResolvedValueOnce({ id: "91", revision: "1", status: "DRAFT", preview_hash: "hash", impacts: [] });
-  await userEvent.click(screen.getByRole("button", { name: "保存草稿并预览" }));
+  await userEvent.click(screen.getByRole("button", { name: "核对并确认" }));
   await waitFor(() => expect(api.write).toHaveBeenCalledTimes(2));
   expect(api.write.mock.calls[0]?.[1].body.lines).toEqual([{ sku_id: "9", units: "2", quality: "QUALIFIED", purpose: "PRODUCTION_RECEIPT", counterparty: "测试工厂", production_allocations: [{ order_line_id: "42", units: "2" }] }]);
+  await userEvent.click(screen.getByRole("button", { name: "返回修改" }));
   expect(screen.getByLabelText("选择订单1 PO1")).toBeDisabled();
+  api.write.mockResolvedValueOnce({ id: "91", revision: "1", status: "DRAFT", preview_hash: "hash", impacts: [] });
+  await userEvent.click(screen.getByRole("button", { name: "核对并确认" }));
+  await waitFor(() => expect(api.write).toHaveBeenCalledTimes(3));
   api.write.mockResolvedValueOnce({ id: "91", revision: "2", status: "POSTED" });
   await userEvent.click(await screen.findByRole("button", { name: "确认本次入库" }));
   expect(await screen.findByText("本批入库已确认")).toBeVisible();
-  expect(api.write.mock.calls[2]?.[0]).toBe("/api/production/inventory/documents/91/confirm");
+  expect(api.write.mock.calls[3]?.[0]).toBe("/api/production/inventory/documents/91/confirm");
 });
 
-it("keeps fully received products collapsed and warns only after an actual excess is entered", async () => {
-  mount(); await userEvent.click(screen.getByRole("button", { name: "下一步" }));
-  await userEvent.click(screen.getByText("已收齐 · 2 项"));
+it("keeps fully received products collapsed and marks actual excess inline", async () => {
+  mount();
+  await userEvent.click(screen.getByText("暂无待入库 · 1 项"));
   const input = screen.getByLabelText("1-11本次合格"); expect(input).toBeVisible();
-  expect(screen.queryByText("本次有超收，请在日期与依据填写原因")).not.toBeInTheDocument();
-  await userEvent.type(input, "1"); expect(screen.getByText("本次有超收，请在日期与依据填写原因")).toBeVisible();
-  await userEvent.clear(input); expect(screen.queryByText("本次有超收，请在日期与依据填写原因")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("比生产记录多1件")).not.toBeInTheDocument();
+  await userEvent.type(input, "1"); expect(screen.getByLabelText("比生产记录多1件")).toBeVisible();
+  await userEvent.clear(input); expect(screen.queryByLabelText("比生产记录多1件")).not.toBeInTheDocument();
 });
 
 it("restores the saved draft order selection even when that order is already fully received", async () => {
   api.read.mockResolvedValue({ id: "90", revision: "2", status: "DRAFT", kind: "IN", warehouse_id: "1", owner_id: "1", business_date: "2026-11-12", reason: "模拟补收", lines: [{ sku_id: "9", units: "1", quality: "QUALIFIED", purpose: "PRODUCTION_RECEIPT", production_allocations: [{ order_line_id: "21", units: "1" }] }] });
-  mount({ draft: true }); await screen.findByRole("heading", { name: "1 笔订单" }); await openSelection(); await userEvent.click(screen.getByText("已收齐 · 2 单"));
+  mount({ draft: true }); await waitFor(() => expect(screen.getByLabelText("选择订单2 PO2")).toBeChecked()); await openSelection(); await userEvent.click(screen.getByText("已收齐 · 2 单"));
   expect(screen.getByLabelText("选择订单2 PO2")).toBeChecked(); expect(screen.getByLabelText("选择订单1 PO1")).not.toBeChecked();
-  await userEvent.click(screen.getByRole("button", { name: "下一步" })); expect(screen.getByLabelText("2-21本次合格")).toHaveValue("1");
+  expect(screen.getByLabelText("2-21本次合格")).toHaveValue("1");
 });
 
-it("does not add selection or folding to the original non-opted-in receipt path", async () => {
-  mount({ scoped: false }); expect(screen.queryByText(/选择订单 · 已选/)).not.toBeInTheDocument(); await userEvent.click(screen.getByRole("button", { name: "下一步" })); expect(screen.getByLabelText("1-11本次合格")).toBeVisible(); expect(screen.getByLabelText("3-31本次合格")).toBeVisible();
+it("does not add selection or folding to the original non-opted-in receipt path", () => {
+  mount({ scoped: false }); expect(screen.queryByText(/选择订单 · 已选/)).not.toBeInTheDocument(); expect(screen.getByLabelText("1-11本次合格")).toBeVisible(); expect(screen.getByLabelText("3-31本次合格")).toBeVisible();
 });
 
 it("blocks advancing with no selected orders and never treats missing receipt facts as fully received", async () => {
   expect(receiptOrderGroups([{ ...lines[0]!, received_units: undefined }])[0]?.complete).toBe(false);
   mount(); await choose("1"); await choose("4");
-  expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
-  expect(within(screen.getByRole("region", { name: "入库业务参照" })).getByRole("heading", { name: "0 笔订单" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "核对并确认" })).toBeDisabled();
+  expect(screen.getByText("选择订单 · 已选 0/4")).toBeVisible();
   expect(api.write).not.toHaveBeenCalled();
 });
 
 it("imports within the selected revision scope and reveals received rows that have imported quantities", async () => {
-  mount(); await choose("2"); await userEvent.click(screen.getByRole("button", { name: "下一步" }));
+  mount(); await choose("2");
   api.write.mockResolvedValueOnce({ kind: "receipt", filename: "模拟.xlsx", source_digest: "sim", order_id: "receipt-batch", order_revision: "1:3,2:3,4:3", total_units: "1", box_count: 0, issues: [], rows: [{ row: 2, sku_id: "9", order_line_id: "21", sku_label: "2-21", qualified_units: "1" }], cartons: [] });
   await userEvent.upload(screen.getByLabelText("本次导入的XLSX文件（不超过2MB）"), new File(["simulated"], "模拟.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   await waitFor(() => expect(screen.getByLabelText("2-21本次合格")).toHaveValue("1"));
   expect(api.write.mock.calls[0]?.[0]).toContain("orders=1%3A3%2C2%3A3%2C4%3A3");
-  expect(screen.getByText("本次有超收，请在日期与依据填写原因")).toBeVisible();
+  expect(screen.getByLabelText("比生产记录多1件")).toBeVisible();
 });

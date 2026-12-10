@@ -480,7 +480,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, initial, canW
         {previewRows.length < pendingImport.rows.length && <StatusMessage kind="warning" title={`${previewRows.length} 行可填入本批，${pendingImport.rows.length - previewRows.length} 行留待核对`}>
           其余明细保留在收货表记录。
         </StatusMessage>}
-        <div className={`${styles.historyGrid} ${styles.importPreview}`}>
+        <div className={`${styles.historyGrid} ${styles.importPreview}`} tabIndex={0}>
           <table aria-label="导入接收预览">
             <thead><tr><th>商品规格</th><th>报告数量</th><th>已填数量</th><th>接收关系</th><th>替换已填</th></tr></thead>
             <tbody>{[...new Set(previewRows.map(row => row.identity!.sku_id))].map(sku => {

@@ -2,9 +2,10 @@ import { expect, type Page } from "@playwright/test";
 
 export async function openStory(page: Page, storyId: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  if (storyId.startsWith("pages-operations-experience--")) await page.clock.setFixedTime(new Date("2026-12-10T12:00:00+08:00"));
   await page.goto(`/iframe.html?id=${storyId}&viewMode=story`);
   // The first story can still be compiling after the Vite server responds.
-  await expect(page.locator("#storybook-root")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#storybook-root, [role="dialog"]').filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
   await page.evaluate(async () => document.fonts.ready);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).fontFamily))
     .toContain("Noto Sans SC Variable");

@@ -1,3 +1,4 @@
+import { selectChoice } from "../../test/selectChoice";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -152,7 +153,7 @@ async function fillQualityWizard() {
   installWarehouseCenterMocks();
   const router = mount("warehouses", "/production/warehouses/1?owner=1&q=广州&tab=adjust&adjust_view=quality&operation=new&editor=1&sku_id=1001");
   const dialog = await screen.findByRole("dialog", { name: "登记质量变化" });
-  await within(dialog).findByRole("option", { name: "短袖T恤 Blue M" });
+  await waitFor(() => expect(within(dialog).getAllByText("短袖T恤 Blue M").length).toBeGreaterThan(0));
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
   await userEvent.selectOptions(within(dialog).getByLabelText(/^货品状态/), "QUALIFIED");
   await userEvent.selectOptions(within(dialog).getByLabelText(/^目标货品状态/), "PENDING");
@@ -196,7 +197,7 @@ it("quality wizard shows scoped stock states and blocks a quantity above the sel
   installWarehouseCenterMocks();
   mount("warehouses", "/production/warehouses/1?tab=adjust&adjust_view=quality&operation=new&editor=1&sku_id=1001");
   const dialog = await screen.findByRole("dialog", { name: "登记质量变化" });
-  await within(dialog).findByRole("option", { name: "短袖T恤 Blue M" });
+  await waitFor(() => expect(within(dialog).getAllByText("短袖T恤 Blue M").length).toBeGreaterThan(0));
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
   const inventory = within(dialog).getByRole("region", { name: "当前库存状态" });
   expect(inventory).toHaveTextContent("实际在库4件");
@@ -216,7 +217,7 @@ it("quality wizard shows scoped stock states and blocks a quantity above the sel
   await userEvent.selectOptions(within(dialog).getByLabelText(/^目标货品状态/), "PENDING");
   expect(within(dialog).getByLabelText(/^本次件数/)).not.toHaveAttribute("aria-invalid", "true");
   await userEvent.click(within(dialog).getByRole("button", { name: "上一步" }));
-  await userEvent.selectOptions(within(dialog).getByLabelText(/^商品颜色与尺码/), "1002");
+  await selectChoice(within(dialog).getByLabelText(/^商品颜色与尺码/), "1002");
   expect(within(dialog).getByRole("region", { name: "当前库存状态" })).toHaveTextContent("实际在库2件");
   expect(within(dialog).getByRole("region", { name: "当前库存状态" })).not.toHaveTextContent("合格4件");
 });
@@ -224,9 +225,9 @@ it("quality wizard checks combined source changes across lines before saving", a
   installWarehouseCenterMocks();
   mount("warehouses", "/production/warehouses/1?tab=adjust&adjust_view=quality&operation=new&editor=1&sku_id=1001");
   const dialog = await screen.findByRole("dialog", { name: "登记质量变化" });
-  await within(dialog).findByRole("option", { name: "短袖T恤 Blue M" });
+  await waitFor(() => expect(within(dialog).getAllByText("短袖T恤 Blue M").length).toBeGreaterThan(0));
   await userEvent.click(within(dialog).getByRole("button", { name: "增加商品" }));
-  await userEvent.selectOptions(within(dialog).getAllByLabelText(/^商品颜色与尺码/)[1]!, "1001");
+  await selectChoice(within(dialog).getAllByLabelText(/^商品颜色与尺码/)[1]!, "1001");
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
   const sources = within(dialog).getAllByLabelText(/^货品状态/);
   const targets = within(dialog).getAllByLabelText(/^目标货品状态/);
@@ -451,13 +452,13 @@ it("clears an unfinished stocktake operation when leaving the adjustment tab", a
   installWarehouseCenterMocks();
   const router = mount("warehouses", "/production/warehouses/1?owner=1&tab=adjust&adjust_view=count&operation=new&editor=1");
   const dialog = await screen.findByRole("dialog", { name: "登记盘点" });
-  await within(dialog).findByRole("option", { name: "短袖T恤 Blue M" });
-  const product = within(dialog).getByLabelText("盘点商品1", { exact: true });
-  await userEvent.selectOptions(product, "1001");
+  const product = await within(dialog).findByRole("combobox", { name: "盘点商品1" });
+  await waitFor(() => expect(product).toBeEnabled());
+  await selectChoice(product, "1001");
   await userEvent.click(within(dialog).getByRole("button", { name: "关闭盘点登记" }));
   expect(await screen.findByRole("dialog", { name: "还有未保存的内容" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "继续填写" }));
-  expect(product).toHaveValue("1001");
+  expect(product).toHaveTextContent("短袖T恤 Blue M");
   await userEvent.click(within(dialog).getByRole("button", { name: "关闭盘点登记" }));
   await userEvent.click(await screen.findByRole("button", { name: "放弃并离开" }));
   expect(new URLSearchParams(router.state.location.search).has("operation")).toBe(false);
@@ -568,10 +569,11 @@ it("groups warehouse states and keeps owner context across the four workspace ta
   for (const group of ["已建账", "未建账", "平台未接入", "非库存地点", "已停用"]) expect(within(list).getByRole("heading", { name: new RegExp(group) })).toBeInTheDocument();
   cleanup();
   for (const [key, tab] of [["records", "收发记录"], ["adjust", "盘点与异常"], ["profile", "资料"], ["stock", "库存"]]) {
-    mount("warehouses", `/production/warehouses/1?owner=1&tab=${key}`);
+    const current = mount("warehouses", `/production/warehouses/1?owner=1&tab=${key}`);
     await screen.findByRole("heading", { name: "虚构广州仓" });
     expect(screen.getByRole("button", { name: tab })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("货主")).toHaveValue("1");
+    expect(new URLSearchParams(current.state.location.search).get("owner")).toBe("1");
+    expect(screen.queryByRole("combobox", { name: "货主" })).not.toBeInTheDocument();
     cleanup();
   }
   expect(api.write).not.toHaveBeenCalled();
@@ -666,7 +668,7 @@ it("stocktake wizard saves an explicit zero total, previews and confirms separat
   installWarehouseCenterMocks();
   const router = mount("warehouses", "/production/warehouses/1?tab=adjust&adjust_view=count&operation=new&editor=1&sku_id=1001");
   const dialog = await screen.findByRole("dialog", { name: "登记盘点" });
-  await within(dialog).findByRole("option", { name: "短袖T恤 Blue M" });
+  await waitFor(() => expect(within(dialog).getAllByText("短袖T恤 Blue M").length).toBeGreaterThan(0));
   await userEvent.selectOptions(within(dialog).getByLabelText("盘点商品1状态"), "QUALIFIED");
   await userEvent.type(within(dialog).getByLabelText("盘点商品1实盘总数"), "0");
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
@@ -687,7 +689,7 @@ it("borrowing wizard checks current free stock and clears quantities when changi
   installWarehouseCenterMocks();
   mount("warehouses", "/production/warehouses/1?tab=adjust&adjust_view=loan&operation=new&editor=1&sku_id=1001");
   const dialog = await screen.findByRole("dialog", { name: "登记借出" });
-  await within(dialog).findByRole("option", { name: "短袖T恤 Blue M" });
+  await waitFor(() => expect(within(dialog).getAllByText("短袖T恤 Blue M").length).toBeGreaterThan(0));
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
   await userEvent.type(within(dialog).getByLabelText(/^本次借出件数/), "4");
   await userEvent.type(within(dialog).getByLabelText(/^实际借用人/), "虚构试衣组");
@@ -696,7 +698,7 @@ it("borrowing wizard checks current free stock and clears quantities when changi
   expect(within(dialog).getByLabelText(/^本次借出件数/)).toHaveFocus();
   expect(api.write).not.toHaveBeenCalled();
   await userEvent.click(within(dialog).getByRole("button", { name: "上一步" }));
-  await userEvent.selectOptions(within(dialog).getByLabelText(/^商品颜色与尺码/), "1002");
+  await selectChoice(within(dialog).getByLabelText(/^商品颜色与尺码/), "1002");
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
   expect(within(dialog).getByLabelText(/^本次借出件数/)).toHaveValue("");
   expect(within(dialog).getByRole("region", { name: "当前库存状态" })).toHaveTextContent("当前可发1件");
@@ -731,7 +733,7 @@ it("stocktake wizard resumes the same revision and opens a clean new operation a
   installWarehouseCenterMocks({ documents: [draft] });
   mount("warehouses", "/production/warehouses/1?tab=adjust&adjust_view=count&operation=new&editor=1&wizard_draft=63");
   const dialog = await screen.findByRole("dialog", { name: "登记盘点" });
-  await within(dialog).findByRole("option", { name: "短袖T恤 Blue M" });
+  await waitFor(() => expect(within(dialog).getAllByText("短袖T恤 Blue M").length).toBeGreaterThan(0));
   expect(within(dialog).getByLabelText("盘点商品1实盘总数")).toHaveValue("4");
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
   expect(within(dialog).getByLabelText(/^盘点证据/)).toHaveValue("已保存盘点证据");

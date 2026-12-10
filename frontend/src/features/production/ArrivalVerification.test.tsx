@@ -130,7 +130,7 @@ it("keeps imports and saved drafts in the arrival window and completes only afte
  expect(screen.getByRole("textbox",{name:"1112-Black-L第2行本次收货"})).toHaveValue("1");
  await userEvent.click(screen.getByRole("button",{name:"核对收货 1 件"}));
  expect(await screen.findByRole("region",{name:"确认接收摘要"})).toHaveTextContent("原表 2 → 1");
- await userEvent.click(screen.getByRole("button",{name:"确认收货 1 件"}));
+ await userEvent.click(screen.getByRole("button",{name:"确认新增 1 件"}));
  await waitFor(()=>expect(completed).toHaveBeenCalledOnce());
  expect(report.rows[0]!.quantity).toBe("2");
 });

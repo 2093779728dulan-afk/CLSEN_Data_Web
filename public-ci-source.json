@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "c91d4651550f9640439b1c8a2301f79e674108b1",
-  "source_tree": "42540a84d04d5a745aa1181a4d1704dd94881c98",
+  "source_sha": "64329444e0a2d14fa88d99d5360981dacee485a7",
+  "source_tree": "d1d3d9df18b325ac396add9ce9e1bea071854aa3",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -434,8 +434,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/WarehouseTransitSummaryDatabaseTest.java",
-      "git_blob": "22ed021e408349211a2f221613f681320fe59bac",
-      "sha256": "c990ab5d4c7cc4c8385f1bfcd2c4bcdbf93bd9728dc165ff7e1553710ae2c32e"
+      "git_blob": "1ed023cf5e186c97296a2c5ef2f7ea0c5aabc47d",
+      "sha256": "31d28d270e28b4f6193907d9d9cb2a98165c5c4e25af9df17345dfc2d7ac5489"
     },
     {
       "path": "backend/Dockerfile",
@@ -4214,8 +4214,8 @@
     },
     {
       "path": "frontend/src/design-system/GlideSelectField.module.css",
-      "git_blob": "32ac12a15afa175086e49e55ce6f12854ed1d43f",
-      "sha256": "d90b10b1f6fc554112bd57fa2a92d9abc7c5e8706cc38d66024c74e4c9c24160"
+      "git_blob": "3a3d119edf04aca899ba97fec52943a234d27512",
+      "sha256": "a7c1d4f92ef6ff17097326d2ce0b695ac60c6e36c3c0f4d2245356262dc99e90"
     },
     {
       "path": "frontend/src/design-system/GlideSelectField.tsx",
@@ -5729,8 +5729,8 @@
     },
     {
       "path": "frontend/src/features/production/ArrivalVerification.test.tsx",
-      "git_blob": "ae9b87e0b067bc60460f4438089972337a00ae97",
-      "sha256": "327eed3d0bd52ffded9fcbb618a80690fd8bccbf749aa33488cba8b4f4cbc80a"
+      "git_blob": "7446d00ba89e333b9a10582aa9ba7e9dc886e8c2",
+      "sha256": "0100e4a5ef162ef3b52a6543459e393e6d54f34f8cc79cc07ecf2c687ec0f382"
     },
     {
       "path": "frontend/src/features/production/ArrivalVerification.tsx",
@@ -5799,8 +5799,8 @@
     },
     {
       "path": "frontend/src/features/production/DirectoryWorkspace.test.tsx",
-      "git_blob": "b4b04b4ca97ef5e1c48fae4016971388f95f2287",
-      "sha256": "2702ed74fd4a4859dc15d932c71583f8d45f92ed50dde69d2171f704541de659"
+      "git_blob": "00a40d47af2c97839e819b1d419946bf2045c3d2",
+      "sha256": "8cdca41e8f51739abe13e4dba2eb5f684c01b4554a9573d4af276d68adc96860"
     },
     {
       "path": "frontend/src/features/production/DirectoryWorkspace.tsx",
@@ -5929,8 +5929,8 @@
     },
     {
       "path": "frontend/src/features/production/FbaUnifiedReceipt.tsx",
-      "git_blob": "ae501dc1270fd95de8eb1b50c493416053056626",
-      "sha256": "3d6cb9e54ceded414ac68e9aa05d4c83a72760b9069a6f93661a99d26115933e"
+      "git_blob": "c03035a6fcfab52a0a9369453d4c82ee3476fb1c",
+      "sha256": "0becd99655fdb3559ba9baecefa79267a5c9c1a705c9b4122dd4d3bd4e7ce460"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.module.css",
@@ -6179,8 +6179,8 @@
     },
     {
       "path": "frontend/src/features/production/ProductionProgressOverview.test.tsx",
-      "git_blob": "3b44955eb7e32fa78ff2b3f8197842b7c309a182",
-      "sha256": "973557f76fbf71f13db14752cbf3f96e931dc10c63bbf11f8a9a7f4ba3865252"
+      "git_blob": "265ee9a1bda3cf20fff909b42bf6719f49a3b294",
+      "sha256": "ac9db342a44a1c8e678e01efdfdbd01262059bbb0c77d309d8151b4876f1a4e6"
     },
     {
       "path": "frontend/src/features/production/ProductionProgressOverview.tsx",
@@ -6239,8 +6239,8 @@
     },
     {
       "path": "frontend/src/features/production/ReceiptBatchSelection.test.tsx",
-      "git_blob": "d367c4d49ef53a74b9c2e0472415850ef62294db",
-      "sha256": "09babf8e7f84078fbe415beed775bb920dbd7c853c03948f8a0df2abd65f95b8"
+      "git_blob": "bf40f86116260cd36ca83cd88afbafd0344bac11",
+      "sha256": "c9e22e1cc2be1b895d76e76e12fbc3a53c08b83b0bd250b2362665b2f349a9c7"
     },
     {
       "path": "frontend/src/features/production/ReceiptBatchSelection.tsx",
@@ -10826,6 +10826,531 @@
       "path": "frontend/tests/storybook/__screenshots__/pages-inventory-review--result-unknown-tablet.png",
       "git_blob": "8a380a9cfab1e56be35715f6cd9c3c6d5392690d",
       "sha256": "eb8691cfb0423cbf5ebb2e8ba2a34f0e6e0d7788bdbca789ee96fed6db63357f"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--correct-order-desktop.png",
+      "git_blob": "a841b853a4a0fdb1d8b606a73d8f1cbc5dfdfd54",
+      "sha256": "df6eec4a930da342f0c02a7c2611a76f49bda78883b8345a2eb72b5274f76624"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--correct-order-mobile.png",
+      "git_blob": "4802c5740ce6a6e50d38f32099c51d73aed70519",
+      "sha256": "11b7282276fbc6d3b9bf6d2d23e73ed53f49c0d73822dbdc61f515bac4d0dcd4"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--correct-order-tablet.png",
+      "git_blob": "4dc79f18a63937aecef12f30877498c36ee037fe",
+      "sha256": "46b000d791dc089d261af2fd79675e93e80072fc92560c0035da9eaf74ccecdc"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--demand-change-desktop.png",
+      "git_blob": "4260e937952e56331b38737607a0f66465429ec5",
+      "sha256": "31353cede5842d45ad750da8e366fe13815193b19e0604512ddadf0fb2ad6e2c"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--demand-change-mobile.png",
+      "git_blob": "b7d9fe225100a4d6d610a82e6cf80e445a42f1ba",
+      "sha256": "07c5808136953cdd7d33cd903ad14e491cd148bbb4abea1f3641e17f22c18aa1"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--demand-change-tablet.png",
+      "git_blob": "8483da07dd7134dfaaf4c2b0ba9692d8da85f22c",
+      "sha256": "2aa0c5224ad34c3f363beafe13d99f07290188ef8bb55cec36731d579e193899"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-by-source-orders-desktop.png",
+      "git_blob": "a30dfba71da9c637f86a0da903b3326281f8db5b",
+      "sha256": "cd3143127ab6908514a497f24888919a7c6dfdb6def5aaa7d8f72790f35d4669"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-by-source-orders-mobile.png",
+      "git_blob": "abccb965dea7e9794f2898b2302b458a5f2005d6",
+      "sha256": "8152d0dc6504bab65791bdf578adbd877bb18602bb00a5c5aaf839d6665996ee"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-by-source-orders-tablet.png",
+      "git_blob": "919d2e822b1283121a4d0d606531693ae23e99b7",
+      "sha256": "9fedb5f99da2b61f59383292efe4d1cf326a3df4bfdf36b245fa23ea97f8de1a"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-choose-reference-desktop.png",
+      "git_blob": "69b40ef40be84a463876b4cec9a2ed51cba6da9f",
+      "sha256": "3bc7ef405fb8e038c64e557933fa268e9f1c7b1eb4698c87a4cb025cc71c2f8d"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-choose-reference-mobile.png",
+      "git_blob": "bd0ac1577d444f7996f251d3cac8ae8def9c0cc4",
+      "sha256": "05811d2a7a4cfe58633692ede1be94aed7400f3321d9b62d341d6a68543fe7c5"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-choose-reference-tablet.png",
+      "git_blob": "d2305a81596384227fd4699c03af703107680222",
+      "sha256": "9e432defdd676565053cbdcb44c591ad424167ee1f5b0ea29f6adafec0f2e443"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-already-processed-desktop.png",
+      "git_blob": "5444a5cf1921e80b7a9b5d8204423526e4e27aef",
+      "sha256": "80e06fec10fbb54ff73ab904eade6b0194ebb5d99ea188b8dea2b32f5602c021"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-already-processed-mobile.png",
+      "git_blob": "adeb72a999d851dbcb2ba8e76f43fbbe2fe260db",
+      "sha256": "638760e12acbfaa2642181c43b8ad4257caa74541c6791461c955d5103255217"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-already-processed-tablet.png",
+      "git_blob": "987d88c5918494ac5ce315da97c5d0148403feb7",
+      "sha256": "035f403127c5260cf4b885793eeb4459d0b13375e565e025a7964dc7016dda92"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-association-review-desktop.png",
+      "git_blob": "bc65d710921a9374daad715977352ae4a1ba01fa",
+      "sha256": "b50058118712bbb2fdffc3ba2839fdf280509e817439294b8d4c92b6f4e634ce"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-association-review-mobile.png",
+      "git_blob": "1296c83e6c57727aedb4b6e31d81990fad57ce32",
+      "sha256": "37ef50d2ba3728561502c09d5e738d4a29ef03c9f0bce44a5dd8b4b0370a21fc"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-association-review-tablet.png",
+      "git_blob": "36b2b33a1a38f64f4b8dd5c9b442c57c8d44a09c",
+      "sha256": "683bd8f45122e865bd7c7bb5796d7a416c9fab0657b5710ede8892bb8fb22434"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-business-match-desktop.png",
+      "git_blob": "74a796bee16b6ee3220b4fbf760e97d3a765a763",
+      "sha256": "0ed5ecc2595641768536ad82395c809c6c6d52c5bf5aa06abbe5884aa1a764c6"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-business-match-mobile.png",
+      "git_blob": "70d56cf5c2f4fec360efb086ba71aba57d7e1f01",
+      "sha256": "3c9a99aeb70c19202167348428b51c9bed449fbbec16d012db18c3a4544c9728"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-business-match-tablet.png",
+      "git_blob": "cdfad3fd10722a5e31356db0b2409ab5cff84712",
+      "sha256": "9ee395b3589c15c83441e3cab5df7003e376a04b57a141891b39cb30902bb302"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-date-overlap-desktop.png",
+      "git_blob": "1e6fd2c8e58b50dfa0b0342185dda9d43ac1637d",
+      "sha256": "0e904375d62fa9db61e93a2fbc898481988186fe9327230dfed5f53091101f2d"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-date-overlap-mobile.png",
+      "git_blob": "a7439f42300bc98598308a6bdd1a31125b2ecc8f",
+      "sha256": "0da556949f8ba9319896d621d94fb8fea3f1e40298179719596bdee192ed4d5a"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-date-overlap-tablet.png",
+      "git_blob": "299fed1146f688140fcf4657f0add95b28a72b6b",
+      "sha256": "8efa46a77abffa87a04d5d844694fe870580322b7bc6a53301f667d597019aab"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-preview-desktop.png",
+      "git_blob": "39ac9fe84b7ce72fbb0702901d6285ecc37bb826",
+      "sha256": "92f046528aeff69959b677d4712434ee0780f05bc9cf831c0dc9b8ad7729dbe1"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-preview-mobile.png",
+      "git_blob": "d204faff9581c7ebc5afc1fd77743aec7088fa5a",
+      "sha256": "ce68a54bc67c1553bfc0915b0ad439a8106db9b00840712359b9afacb69a68ba"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-preview-tablet.png",
+      "git_blob": "7e898d0ed6741e0620c65e7b3f9271e6f8a0dab2",
+      "sha256": "1a469344b6cb19bda91dc2eeffdda8aa39aa3ae1450598581138ac863c441e6f"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-quantity-conflict-desktop.png",
+      "git_blob": "0d764c9e1e4d9136e70f8bf50873bb9eb944dd2f",
+      "sha256": "12bc6e17081b8915e77500cfbbca2906a017d7ca74eeb5b009f292ce16352a52"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-quantity-conflict-mobile.png",
+      "git_blob": "a405bb36b52a66f6ab230375bda248c7e636795f",
+      "sha256": "197eeccbab9271129ec31d072507735ceda07f84f5d9d6df3ddc3d8fddccb198"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-quantity-conflict-tablet.png",
+      "git_blob": "eb43bedb3acd36e2337ba26dc1835be6672ac0b1",
+      "sha256": "44ee20f65a661a54ed8554dff31ed93aa941e7cd7024bb9d309bc1fe1318d81b"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-selected-rows-desktop.png",
+      "git_blob": "4b76a032a0d0c312ce8749829123e65575473503",
+      "sha256": "12bc526fbf31156cf2b8faf9b43d8cbf0e269b646b6b6f005bb14edf1bd338a6"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-selected-rows-mobile.png",
+      "git_blob": "18fa05c99e8fac84ed6cb87a3666de5552c918a3",
+      "sha256": "26dff1436ac5e6c0d6359d89e8829e75d8f7b886ba461562faf4799198486b33"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-selected-rows-tablet.png",
+      "git_blob": "f5361c0c02694e26d46ae7f6ec3114c2e321019c",
+      "sha256": "cd3d67c91a592521a70a81d9f031eee23224d9e3166c2c3dc8a60b7bef49a1d4"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-unknown-result-recovery-desktop.png",
+      "git_blob": "bc65d710921a9374daad715977352ae4a1ba01fa",
+      "sha256": "b50058118712bbb2fdffc3ba2839fdf280509e817439294b8d4c92b6f4e634ce"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-unknown-result-recovery-mobile.png",
+      "git_blob": "1296c83e6c57727aedb4b6e31d81990fad57ce32",
+      "sha256": "37ef50d2ba3728561502c09d5e738d4a29ef03c9f0bce44a5dd8b4b0370a21fc"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-unknown-result-recovery-tablet.png",
+      "git_blob": "36b2b33a1a38f64f4b8dd5c9b442c57c8d44a09c",
+      "sha256": "683bd8f45122e865bd7c7bb5796d7a416c9fab0657b5710ede8892bb8fb22434"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-inbound-followup-desktop.png",
+      "git_blob": "12b3ea90122561196109a54f218a96b119b6d58a",
+      "sha256": "b975bd9a2f1916044bbd2916815fd98090acdee5ef8d681c189d071ba3f1b97c"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-inbound-followup-mobile.png",
+      "git_blob": "bd0ac1577d444f7996f251d3cac8ae8def9c0cc4",
+      "sha256": "05811d2a7a4cfe58633692ede1be94aed7400f3321d9b62d341d6a68543fe7c5"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-inbound-followup-tablet.png",
+      "git_blob": "85e1566b2802a092bcdceb5e9ea6c6d0599fc48a",
+      "sha256": "1efc8602cc62035b66cc956dfbd31c860b8ee8f4cf2fba7ebefd461c76f5be05"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-completed-desktop.png",
+      "git_blob": "82e674ce673f79f17e9f3ed8992795414cac245d",
+      "sha256": "c6a0b64f6746f1799946dd69245bade0d4a57f5fada7c1768292daecc5ae2c53"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-completed-mobile.png",
+      "git_blob": "610d6913c4bf6c6b94a7563c5d4346f2fee21d8b",
+      "sha256": "a00dbcd5fd01825639a15ea8eff570a3ec0b5cca1c6414ab08d76c304a94c907"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-completed-tablet.png",
+      "git_blob": "3089a9ca25236d9d2b34f4c498a2073377dd56ed",
+      "sha256": "a0aeceed530210cdb2e53f857d7670d80e676302b8405dfe40f2296273b4b103"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-date-filter-desktop.png",
+      "git_blob": "c634af11d8381a85fe852cafe2bff3e5a1239b60",
+      "sha256": "806401f4821eb0d627237f83cc7d30e2b1b34a2f914f52059fa987214b70345d"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-date-filter-mobile.png",
+      "git_blob": "99b19cf920be323284bebfc023ea11909b9e8485",
+      "sha256": "b3219ba1b641a6d155d91b09faf1f2fa32b8c8fff33afb504375be97320fd073"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-date-filter-tablet.png",
+      "git_blob": "a0378628ccdecc84de32ff300fd672f071445085",
+      "sha256": "50962090d7bd636d36cd6942ba48627a463abb261de70bd069c130466fe7b21f"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-empty-desktop.png",
+      "git_blob": "82faa0509819aefeb2dcdf1406195322c6455830",
+      "sha256": "9e6eeba0e4888a873012a114912a896edac61047b291b59bb06e1e428bd716ba"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-empty-mobile.png",
+      "git_blob": "262c46a61a78032f68d49c9a58847c103bb58ab4",
+      "sha256": "62f412302a44896e3c78a5caca252eac2d2414ea1bd9290ea4f659b96b5e86bd"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-empty-tablet.png",
+      "git_blob": "bd829c355c078e429c091c4ade4448398940ab95",
+      "sha256": "43c9d77265a85e1511511aa5d887f5518ec2828d9c1b76a05a7a95b1c980c418"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-matrix-desktop.png",
+      "git_blob": "2405ee22b4f64d462492bdcbff8302fd814d47d0",
+      "sha256": "49f54961b8631f7879e93551a6f876ed05872cbe98c72965cc924cf0d06a43d7"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-matrix-mobile.png",
+      "git_blob": "482024fafdbc90920ff310126e8a7ae7c30193b2",
+      "sha256": "7c39c4ab3b55d970d9f85077822cf88770dc667aa34739196fbf1638157ddc46"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-matrix-tablet.png",
+      "git_blob": "4c3c6d9c4dc2d699354236dd8f72c660989f56e1",
+      "sha256": "d78f82ed588be0b9584b9c526faab63330d8c59d3c7abfb58e436964b618661d"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-native-dialog-select-desktop.png",
+      "git_blob": "b81ed3207abd3813e99194fc58a05266d403c74a",
+      "sha256": "2e55f25caa25b8a90c10fe46c6a34877d126cbb87599e98d39159f2fe0a1e17f"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-native-dialog-select-mobile.png",
+      "git_blob": "a5132be5cc69c8449444128905b10f9e621a61b5",
+      "sha256": "cc2d32e49fe978a1922b01270e46d5a11d10a02027f619826a29be4b1f88a8e3"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-native-dialog-select-tablet.png",
+      "git_blob": "0ed968a7b57d8568d3b208f251cfd88299eede50",
+      "sha256": "0c0bb9c52961a867c8c71eb6524ad921f6405030677e2d5a543b9e44c5569314"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-pending-and-overreceived-desktop.png",
+      "git_blob": "e7aa0fec4f10611df70082b00bff32089dc436db",
+      "sha256": "0227d725845db214fcefe8b04b4363d036717138c14ab80b87e73f437ad48c0c"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-pending-and-overreceived-mobile.png",
+      "git_blob": "4aaf8aea496ed1fe1b6dce433502e6965317c0c4",
+      "sha256": "044be3d2e98fa11efbd6a4a5b81599b69730de7135bbb5015dd888101b89af09"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-pending-and-overreceived-tablet.png",
+      "git_blob": "111a0281b15602defad0de0ca611d626d8ec888e",
+      "sha256": "6931e1ba55d61e499eab8f865f216a9e01261ae8696c2e362f669a9ae9bed5e6"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-received-metric-desktop.png",
+      "git_blob": "7a9ae85453bf28d18b3e48e872025b09a79aa893",
+      "sha256": "b58247c4eb1ff3960e9edc283911d651001332f65cd85f41b78105b6e68ebd0a"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-received-metric-mobile.png",
+      "git_blob": "8042ddfdb31f911dfd188085ecdd8e4815713485",
+      "sha256": "da463639dd083e46ea0d3945bbd4efbaa8528538ce577dd9b41ac49e80b3be4a"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-received-metric-tablet.png",
+      "git_blob": "b93bf1c7bac0d7f99f6181b5151cc8ec7ba5e2b1",
+      "sha256": "f5edbce45d403a43df893de3acd9f48a8fd46a2d7ece86460b43668aa296b423"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-sku-records-desktop.png",
+      "git_blob": "cc1250ba5b4eef9c8aa14fd845b83e62b34296fc",
+      "sha256": "d05f7506413b3bf72d21363bb688adb7763cac85369fb6fff4150de7a54daa02"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-sku-records-mobile.png",
+      "git_blob": "6a54f45d90444ce16737ab513c6d070e42973f52",
+      "sha256": "787343a31010a25e265d20ab605ea764019ae7c75bd9521ecae9854547d61391"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-sku-records-tablet.png",
+      "git_blob": "8c38ba0eee2e5cccb620bf22454cffcf53f606fa",
+      "sha256": "f62a1034830f5d2b5614161839c166e7879d14691b1f00ec0cbf0cb08934cf1c"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-unknown-allocation-desktop.png",
+      "git_blob": "ffe4c0b0a9ce875dc828f3785d99d53e12ba66d1",
+      "sha256": "edba209174bc6d3cd7cc6c153de26906f24d4081992805e934e1573dfcc0244c"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-unknown-allocation-mobile.png",
+      "git_blob": "409f502c3c4f12630e8f0ab3ef7927105611330a",
+      "sha256": "19dd82454222095e5438618b0a6f4189fa3841205726815c4ce5f52ec8c6a409"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-unknown-allocation-tablet.png",
+      "git_blob": "a6c2bf5d8d7e4509e53e42df5dfd4e5b2cdbd749",
+      "sha256": "3c89ef36f4399964fa3625c0b0fe7da3288c4f767f817150db07c5809986eb96"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-unknown-and-absent-desktop.png",
+      "git_blob": "d6380d346d1680d198b182d061b7ca782ece1b2e",
+      "sha256": "6ce53cd3c309c8531e342bdcc56eca2ed8c69abbc26df10042fe0194a1078f16"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-unknown-and-absent-mobile.png",
+      "git_blob": "c639a36dfe9d3c2d49d9bb66dcefbe63c2ac0c2c",
+      "sha256": "750eae60ee092441149ccd28ad94307319b2973f84bfdaa0ed1a11e513c9b8b4"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-unknown-and-absent-tablet.png",
+      "git_blob": "82084e5dff9a9ca3e4cd791d4603f39bda8b8da8",
+      "sha256": "d6c0096ddbd8f83e607a11d85c555ad5c65b88505a77e80b983a07bbe3304001"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--finished-goods-receipt-desktop.png",
+      "git_blob": "70d3f9c8ff51ff44f5bbe69d0a78fca1ae622392",
+      "sha256": "aa4fbe8b84e69137287f99cebd5a40c826fb80ce9b7fb69ac59a2fac874b7012"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--finished-goods-receipt-mobile.png",
+      "git_blob": "0d0ac00f4dc6d6d77b037a0e87f62b4ee61ee1ef",
+      "sha256": "a435c16df15f1d1bd357d8120f10da41be57f4d51b7f0a006965faad0e7b1acb"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--finished-goods-receipt-tablet.png",
+      "git_blob": "76bff916ca2f3c56bb0e3cb1f75459d1adc57ed3",
+      "sha256": "28ca9e8e2d74eb7e5d87c98abf279f46f21db0cfdfb4e1b458c8fc347212ea0f"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--finished-goods-review-desktop.png",
+      "git_blob": "9eb7c5cf7e66bd8ce4fcad82dcb2479ed626159c",
+      "sha256": "507b1b901aedaf3b9f71fe881275288d320c42eb4d51670d9989dfc1463789d9"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--finished-goods-review-mobile.png",
+      "git_blob": "67cc86624c4dfd6eb0ad383b60795a1a1258daaa",
+      "sha256": "4e56e1681506cdeb769a37252bb376e56eaae97f694dc8216c4d22da53f72896"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--finished-goods-review-tablet.png",
+      "git_blob": "67570ff6f3bc4ac8420d6a3e9b18bb32069ac6a2",
+      "sha256": "4279563a252d1bb642644f0fc3a07597101f82957c6afa4121a6d653c44865a7"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-desktop.png",
+      "git_blob": "2f9433e08304312b708cae96dbddd4c4197490a9",
+      "sha256": "a76d3092d09cfe30541d49a95870af720b0af4e6f1ddf45882e6d452c4c9b0b0"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-dialog-desktop.png",
+      "git_blob": "264d237d25e07dab60e5a4d6592aec10f525b9a9",
+      "sha256": "a3d65c385818445303a0ad3ec196c7bedf4152cdcc6d3a6390217eca0c076d77"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-dialog-mobile.png",
+      "git_blob": "1f4b26e2ec7b75187157b86309cde5227b49ac5e",
+      "sha256": "c0196d987d73eef8a340beffb7c9cf56f44066b1edabb6e6c8f7d78f516aa3f4"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-dialog-tablet.png",
+      "git_blob": "39c92d06b5b82bd7b4aa3fc87c73ac273736af15",
+      "sha256": "301a0ae8e85c7c3c51a143d65d63ef859ce966864bac9f3bf6c4d0797c728109"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-filled-desktop.png",
+      "git_blob": "fa115e0023e51f25cd88f352a01486563289a457",
+      "sha256": "afb5f981c37054ff826c1df4c274ef1d24bba1377aea804d3a488f86cdc1814b"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-filled-mobile.png",
+      "git_blob": "c4d742099d07f06355b42453c62be8a7c5ce7a76",
+      "sha256": "8db70e7473e3c57c293d571cff35fa06cd406fae8b6081f6b73df60e9aec2e17"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-filled-tablet.png",
+      "git_blob": "5d3d2918fa126fbb4c0e2adc8424f8f1d394bd58",
+      "sha256": "a5f4c245a4f7004f59dfae1820db41d6483760ab78f77a0d332b076ceac6ca2e"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-mobile.png",
+      "git_blob": "e12b0b2aae6eb81ef9c77a4baf38bd95cc40d44e",
+      "sha256": "4a0d60b240eb43b2ebaeb2204e7eaf3959912a98fdb6e6a646467a7e81ffc880"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-tablet.png",
+      "git_blob": "08b1c64c9e3fa4b96afb3ecbce7480319d0aa432",
+      "sha256": "2babb46b9844d6bf77c7b1f51430d54e0439436c0e9ebf19a71f86e7c1da0b47"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--order-followup-compact-desktop.png",
+      "git_blob": "95ac6d668cee8e816ede13fd2186d0408f43b6a5",
+      "sha256": "ab4c6ee70b639c0fb2b2f3c2988eaebfb051bf82f895be80acf6c95e75511301"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--order-followup-compact-mobile.png",
+      "git_blob": "03c7807f4781a6a5a9b6ec2b93beb998b5b962bb",
+      "sha256": "7fadfe43dfb871c001e1c53456675659b0ba2291bf9415004165a41fea3fe088"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--order-followup-compact-tablet.png",
+      "git_blob": "5b131c5228f9ed2ebe074cd7b39b2de5749c5c11",
+      "sha256": "df5261af08e1ee50ee6d71f93a93e557095a70143a9cb19e772e177fcb1045f4"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--order-followup-desktop.png",
+      "git_blob": "b3e4444e10257a6d27c36b038429fecabb9babb7",
+      "sha256": "eb6ef5043e818bdb26bf824b9e0e17787d4b94ce350b19ad67afacfb74256d9a"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--order-followup-mobile.png",
+      "git_blob": "5c41c0f9145893c521e0f486cde9ec5180e00810",
+      "sha256": "2c9716b4da8a24feed9e7ffa84f4d094fe32a5f7db4deed691c7cddb6e78ee77"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--order-followup-tablet.png",
+      "git_blob": "0de954cea56012d01ff63239ee875b1dc0ab5b23",
+      "sha256": "01fdbd69df6fec02be11ab07a4a3077455aac652943f77dec339c1d05841f2b9"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-bulk-desktop.png",
+      "git_blob": "ffb51f62c95d8f0cc349ba9b7f787bfcad925137",
+      "sha256": "1db63e1205919306544eb09f3ab97d2c8da69e5ec9ed59d0c43652fdd4b2072b"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-bulk-mobile.png",
+      "git_blob": "f2c17698f083ba52ccdc8e8725789b86e85aaf13",
+      "sha256": "9cf4882f444e0ec7279f1cbf874dd367a1154c827f514553bb5e304d07567836"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-bulk-tablet.png",
+      "git_blob": "ca6278c49e0e3e680e2cd05b487403f508c02dfd",
+      "sha256": "82f7767252feec57b63974b8f255257d95eb77a2783f846d355f8267b4c54779"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-correction-desktop.png",
+      "git_blob": "cb37a2fc2fbe933f763cd98fd91d5d64ac8bc758",
+      "sha256": "a33fe2cb60336a5a43ab48297c06972b18c1cb98ad66508a18c7c0d68593641a"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-correction-mobile.png",
+      "git_blob": "7504fae1bf3896004770817e1b183ede2f810fc4",
+      "sha256": "29d55375fa64c915e255cce8694883d5720a7b55358924279065f3eea74ec0a0"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-correction-tablet.png",
+      "git_blob": "3e1bdee43fa1fb74546e5a40fd8e4f4f12659f16",
+      "sha256": "5398e57bf9f98a7904f78fe80bae3473597a4cbfd0e0c77b5011fd2d88e855c7"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-desktop.png",
+      "git_blob": "7dfd1d1c1905b80d0bff2b2cf8486531d5dbaea9",
+      "sha256": "aede45b02e6d91ec29c37401776fa137e5b514bed484bc29c7676f61072d0b39"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-mobile.png",
+      "git_blob": "26a9cc62c09e1bba3b07255d65737e47fea0101f",
+      "sha256": "8e05c60f853fb5e9f590c5e1ae47684245c3d831b9f478e1ee83d6eb4a923b49"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-status-select-desktop.png",
+      "git_blob": "352c2e6491dd8dec597fa5a2a99b2dcbaaaedd7f",
+      "sha256": "8ab2b8eaaeecf8c86f9756b37691e9f84f1079d7f8b5405a2a58a59449fb01b3"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-status-select-mobile.png",
+      "git_blob": "79c75920cd22bd0939a0f2dc98fdc55076d79aa9",
+      "sha256": "b8444b754e32429d53654e277acdc1050166f134605d8ca5a6c8ade655dd5872"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-status-select-tablet.png",
+      "git_blob": "81ac6d21ef5f28e7d8bb68dec274f60e2458a2dd",
+      "sha256": "1861791ff7a3e1ff3b102b696477c67232de399880bcb82132253d003614d27e"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-tablet.png",
+      "git_blob": "ede167edfae5bacc683605d60d20e5ec6fd58cb9",
+      "sha256": "c904de527fefe2dfd7142d852c6b3f598e4c253e7a076d255dc8c974dbfbf48b"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--warehouse-center-layout-desktop.png",
+      "git_blob": "e5805c228dda3ea6ce9a69169dbb73bbd8dc8891",
+      "sha256": "2a1e45f9974aa5ad9aec910609d02cb847082aa0fd809a334e89302c619ba35d"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--warehouse-center-layout-mobile.png",
+      "git_blob": "9cef947abbe78fef259b3f7cea9d9d3972422059",
+      "sha256": "086bf2ab1667e3742b0ce2b340c78f7bc40ee6aeb837dd651b209ff0a62a397a"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--warehouse-center-layout-tablet.png",
+      "git_blob": "2536e01ac6b8b098f6e2ee57d8531bc59fb26128",
+      "sha256": "9b092d277beab6c959f008081490f0e59b864a3914e790f1f15202ad0ccfbfe3"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-product-detail--access-denied-desktop.png",
@@ -15778,6 +16303,96 @@
       "sha256": "15a292ee50e45a9b69cb5af48e3059781ba20d5c548bcf90341e9c72c3d3ac42"
     },
     {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--disabled-desktop.png",
+      "git_blob": "5acb0a63808b016f77945de2ceac77cf3b1d8cb5",
+      "sha256": "85ed63de225e2f26b78effa5c543e9827aa76535b7144f0a6caa90c9234fceb4"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--disabled-mobile.png",
+      "git_blob": "11a2df5ca4d14f87bc9264b70b926f559474cfc2",
+      "sha256": "43198fd21c462fb18c009a5563cf438ae4a5fcda0e346c3bcb871b918face934"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--disabled-tablet.png",
+      "git_blob": "c503f452b9151daae3d16f133dbcd71c4b419e33",
+      "sha256": "8caee18d8e909ea716f695206ae3595a1ce69f6913058fa763462637790c6ec3"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--editable-status-desktop.png",
+      "git_blob": "e6538a29fb8556d1d42811cbb605474ea97318a8",
+      "sha256": "ecbc954a477229137dc74677b5828f5885bb78f73cea0d3f6bb7dc4bbd475de6"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--editable-status-mobile.png",
+      "git_blob": "ea57d834cbb882103010f48fe49e69074b657077",
+      "sha256": "54e27311146e7b47024002aab6b792e2e4179ab113e7472ba6621a74ec85d09d"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--editable-status-tablet.png",
+      "git_blob": "1cc9400052ad56b273da92928cc1dcb21cb1ada3",
+      "sha256": "1ada3dc81a775c5e95c1689403d0fa4d134ca89e8a1302f63197b4d1abd8248e"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--empty-desktop.png",
+      "git_blob": "0a9d3781b980ef123129007b0f042a58fbd9f5c4",
+      "sha256": "2e1f51f6a83380ebda206662938ff6faab4d43eb9305038255e3c786a6a2139c"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--empty-mobile.png",
+      "git_blob": "75b25dbae4adb0efeb74447f13ea5f4fb48d30d7",
+      "sha256": "b59d14c7832beab82d9ff419eeb92fb27290f47ae35076f2a2817e248fd0c7aa"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--empty-tablet.png",
+      "git_blob": "dbd3d938a5f9a5497ad4eee41c7395d9ee13853d",
+      "sha256": "262dd4d51dc4029000e075dc4e4e17a1e5399c31d5bf8e4425e4b4169d00c3e5"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--in-dialog-desktop.png",
+      "git_blob": "d4aa0a3bbaff412ed7d81d30321445a02b80f8ac",
+      "sha256": "34447139067ed38cd78a3db47f5db1aacaecf6be685014b78c43b9647e7762ae"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--in-dialog-mobile.png",
+      "git_blob": "bc02f9c0eef40cd8e44fb2c455f0b1ae200d41ad",
+      "sha256": "913646e1a1f341253f0d1b3ebdf7e43e45b59197e72dad0e9e815b15c418bc8e"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--in-dialog-tablet.png",
+      "git_blob": "dc0ce38e1b20eb3e7242786d7433810fadd9c29d",
+      "sha256": "4229d7f15de77cebe1e8ee1e59ed3e80bb22ae1acee252869ff7fa515cc74c34"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--long-labels-desktop.png",
+      "git_blob": "0a9d3781b980ef123129007b0f042a58fbd9f5c4",
+      "sha256": "2e1f51f6a83380ebda206662938ff6faab4d43eb9305038255e3c786a6a2139c"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--long-labels-mobile.png",
+      "git_blob": "75b25dbae4adb0efeb74447f13ea5f4fb48d30d7",
+      "sha256": "b59d14c7832beab82d9ff419eeb92fb27290f47ae35076f2a2817e248fd0c7aa"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--long-labels-tablet.png",
+      "git_blob": "dbd3d938a5f9a5497ad4eee41c7395d9ee13853d",
+      "sha256": "262dd4d51dc4029000e075dc4e4e17a1e5399c31d5bf8e4425e4b4169d00c3e5"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--search-and-choose-desktop.png",
+      "git_blob": "a40a746d5a290ea6cc9bded546cc3dc4d3984ced",
+      "sha256": "c642b00e2c2e47d8e4e9c1de287b9c82f5b492a2a10f45d21215acee7635df03"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--search-and-choose-mobile.png",
+      "git_blob": "e9d78d2b3372640791f708dc913f7c5f8b0d155d",
+      "sha256": "adf0502bdd3936692e05fce5658a2c657c9e6bdd84747dd191c8b0203f5e4036"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/search-select--search-and-choose-tablet.png",
+      "git_blob": "48ad686584e0667dab39b2f5a24ac7de90afd529",
+      "sha256": "1be06abe377fbb0ab610a98b3da7f8a01026643da7cca1469377a91d160d4b0d"
+    },
+    {
       "path": "frontend/tests/storybook/__screenshots__/selection-and-navigation--composite-interactions-desktop.png",
       "git_blob": "c76ef685c976f525c4fc2e997f22ef5be2527f26",
       "sha256": "e9a9dbc5a77a1cf9075a0e62d36090b10f5f3e20c41652657493e4c8e33dce16"
@@ -15869,8 +16484,8 @@
     },
     {
       "path": "frontend/tests/storybook/a11y.spec.ts",
-      "git_blob": "21fa2ad75cec0f86d34386063ae65435c2421eb7",
-      "sha256": "445224b84dd555815a9fca264bbcbafbe4ebd4b22afb2b9eef4fdf2dab3cfe61"
+      "git_blob": "f9a8194f57d7a990474d349477e0e35bf7f8e724",
+      "sha256": "92eaf0b4d8ef4bf539fe28a1233f8864f1f1134eeb183aa64c2690ec4d3aa98d"
     },
     {
       "path": "frontend/tests/storybook/admin-accounts.spec.ts",
@@ -16114,13 +16729,13 @@
     },
     {
       "path": "frontend/tests/storybook/storybookGateManifest.ts",
-      "git_blob": "ab4ae68c3ca71d5b950a3a0b447bef1a2711367f",
-      "sha256": "b2cddac6487d10f33c71ae2e681e6e8ca071b0b4b4ee8bbbe574f1d6b0fe0738"
+      "git_blob": "8ff615fdd8fc3f4c0a630a5a92d2025c8fec561d",
+      "sha256": "46b82df4597c23979d296d3c0dc9a1134c2c0794688369c5b4582ba108a2e77e"
     },
     {
       "path": "frontend/tests/storybook/storybookGateSupport.ts",
-      "git_blob": "de65c0377e62be40afb005c92755f6e6ba047b0f",
-      "sha256": "0f15ee7abc75e3c2758221b084c44d8bdc73aa03e0b8a508ec60bfc41ec8ec55"
+      "git_blob": "0d8503ba591965557464f9ab992c393cc2068b63",
+      "sha256": "4c75ee3b1e306fbb98d99dcabd9c383bbbcb41f7f55ed254f7a27ab1bdf2cf16"
     },
     {
       "path": "frontend/tests/storybook/table-header.spec.ts",
@@ -16144,8 +16759,8 @@
     },
     {
       "path": "frontend/tests/storybook/visual-baseline-approval.json",
-      "git_blob": "3ca6cc4c23d5c1eb8536dcdbbf5d447970e883b7",
-      "sha256": "193f62bf16e8e01bb89b90f8873c0fadec93bac53cd9041fcdce45af8f5dc283"
+      "git_blob": "f3a073c2c28504c1dec7abb978ebd6dbdb4c0891",
+      "sha256": "3c492096bc395142a6239447105ea0428cefd1e8e564338f33d4abcc62ef9496"
     },
     {
       "path": "frontend/tests/storybook/visual.spec.ts",
