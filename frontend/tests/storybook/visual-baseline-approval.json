@@ -945,6 +945,23 @@
       "font": "Noto Sans SC Variable 5.3.0",
       "playwright": "1.62.1",
       "story_filter": "pages-operations-experience--inventory-sheet"
+    },
+    {
+      "approved_by": "Codex（用户授权修复，代理审阅Linux基线；非用户体验确认）",
+      "reason": "修正本轮库存分页及FBA长表误用Windows截图基线，匹配正式Linux Chromium平台，保留数量、布局与原阈值",
+      "generated_at": "2026-12-11T00:23:22.058Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--(inventory-sheet-(first-page|second-page|large-style|all-totals)|fba-shipment-outbound-long) matches",
+      "platform": "linux",
+      "source_sha": "67ae1d1331e7876e3d0c5d37b19423be3b9ade69",
+      "source_run": "48520344062/attempt1",
+      "independent_comparison": "15 passed; original threshold 0.01; zero retries",
+      "review_evidence": [
+        "ci-r2-visual/linux-review.jpg",
+        "ci-r2-visual/before.log",
+        "ci-r2-visual/compare.log"
+      ]
     }
   ]
 }

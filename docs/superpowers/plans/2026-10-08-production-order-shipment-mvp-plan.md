@@ -1218,3 +1218,9 @@ CI沿既有GitHub门禁，Java在实际实现时增加范围明确的Maven构建
 首轮公开CI48510484062失败已结束，私有48510447091/pr-required相应失败：Windows/Ubuntu合同拒绝Java选测入口、前端旧“运单号”测试、FBA长表移动视觉差异。已移除正式runner的选测参数、同步“物流运单号”目标29项通过；长表故事等待字体与表完成后原基线本机复验通过，未盲改该基线。下一轮完整CI仍须实际验证，不把本机结果记为远端通过。
 
 当前development_complete=true、ready_for_user_review=true、user_verified=false、release_validation=not_started、deployed=false（1.4.0）。本机总表：http://127.0.0.1:14801/home?domestic_warehouse_id=1&domestic_owner_id=1&fba_scope_id=1；FBA沿原14801仓3入口，全部为隔离虚构资料。原perf.admin密码沿受限任务文件获取，不进入仓库或公开快照。下一步提交本轮修正并启动新公开完整CI/私有来源检查；用户重新体验及1.4.0其余未闭合项延期范围仍待明确，未经确认不合并/上线。新停写窗口、V23数据守卫与维护503切换控制器适配、最终master正式七门保持。现网1.3.0/306c0aa不变，MCP未开始。详细证据沿原任务runtime/fba-fixes-20261210的bounded-sheet-performance.json、bounded-workers2-performance.json和runtime-resource-decision.json。
+
+**2026-12-11本机体验通过，视觉CI平台修正完成、待新完整CI：** 用户对1.4.0库存款号筛选/分页、全屏、明细及FBA逐票数量/历史接收入口明确回复“体验通过”；user_verified=true仅对应本机67ae1d1的本轮体验范围，不等于生产混合负载或正式发布验收。生产仍1.3.0/306c0aa。用户旧“体验未通过”记录保留，由本次明确确认更新。
+
+第二轮公开CI48520344062已结束：Ubuntu/Windows、MySQL8.4、Java、前端检查/浏览器/构建及全部无障碍成功，仅视觉分片1/2/3失败，共12张（11张库存分页及1张FBA长表）。已查看actual/expected，定位为本轮Windows基线与Linux Chromium的原生日期格式、字形/列宽差异；同源码在已有Linux Playwright1.62.1镜像、原阈值0.01、零重试下精准复现相同12失败/3通过。仅将4个库存分页故事及FBA长表的15张基线在Linux生成，代理逐图核对，独立比较15/15通过，旧基线及review图保存在原任务ci-r2-visual；没有改业务代码、放宽阈值或删测试。上一轮的单纯字体等待未解决平台差异，原失败记录不删除。
+
+最新21项源码hash仍与原开发测量完全一致，故原性能、数量一致性和业务检查结果按验证策略复用；本次新增结论只有上述Linux视觉比较，不重跑性能矩阵。本机原隔离MySQL/Java/Python/前端/网关按task标签恢复，首页及/api/health/ready均200，不重seed、不办理新入库、不操作生产。下一步提交此基线/文档修正并启动新完整CI；不取消活动运行（上轮已结束）。其余001/002/004/005/006/008/009是否在1.4.0延期仍待用户明确；未关闭项、最终master正式七门、V23数据守卫及维护503/2workers+1GiB制品适配、新停写窗口保持，不因体验通过直接合并或切换。
