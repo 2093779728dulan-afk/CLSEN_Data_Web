@@ -90,6 +90,52 @@ class FbaInventoryDatabaseTest {
             });
         }
     }
+    @Test void countRecoveryKeepsFbaScopeAndCorrectedCutoffs() {
+        long recoverySite=SITE+2;
+        var manager=new ProductionContext(recoverySite,1,Set.of("data_manager"),"SIMULATED count recovery");
+        java.util.function.BiFunction<String,JsonNode,JsonNode> execute=(path,input)->json.valueToTree(tx.execute(t->inventory.command(manager,path,input,input.path("operation_token").asText())));
+        tx.executeWithoutResult(t->db.update("INSERT INTO production_warehouse(site_id,id,name,type,country,profile) VALUES(?,2,'SIMULATED count recovery','FBA','US',?)",recoverySite,"{\"seller_account\":\"SIM-RECOVERY\",\"marketplace\":\"amazon_us\"}"));
+        var initialized=execute.apply("fba-scopes",body(Map.ofEntries(Map.entry("warehouse_id","2"),Map.entry("owner_id","1"),Map.entry("owner_name","SIM owner"),Map.entry("seller_account","SIM-RECOVERY"),Map.entry("marketplace","amazon_us"),Map.entry("report_source_scope_id","1"),Map.entry("store_evidence","SIMULATED source"),Map.entry("cutoff_on","2026-09-30"),Map.entry("reason","SIMULATED zero opening"),Map.entry("explicit_zero_opening",true),Map.entry("simulated",true),Map.entry("_fba_scope",Map.of("id","1","seller_account","SIM-RECOVERY","marketplace","amazon_us")),Map.entry("_fba_identities",Map.of("1001",Map.of("seller_sku","TEST-SKU","match",Base64.getEncoder().encodeToString("TEST-SKU".getBytes())))),Map.entry("identities",List.of(Map.of("sku_id","1001","seller_sku","TEST-SKU","fnsku","TEST-FN","asin","TEST-AS","reason","SIMULATED mapping"))))));
+        String recoveryScope=initialized.path("scopes").get(0).path("id").asText();
+        var today=java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"));
+        String closing=today.minusDays(6).toString();
+        java.util.function.BiFunction<String,String,JsonNode> count=(day,units)->{
+            var current=json.valueToTree(tx.execute(t->inventory.read(manager,"fba-state",Map.of("warehouse_id","2"))));
+            return execute.apply("fba-stocktake",body(Map.of("scope_id",recoveryScope,"expected_revision",current.path("scopes").get(0).path("revision").asText(),"business_date",day,"reason","SIMULATED recovery count","lines",List.of(Map.of("sku_id","1001","units",units,"balance_revision",current.path("identities").get(0).path("balance_revision").asText())))));
+        };
+        count.apply(closing,"4");
+        count.apply(today.toString(),"4");
+        long document=db.queryForObject("SELECT MAX(id) FROM inventory_document WHERE site_id=?",Long.class,recoverySite);
+        long balanceRevision=db.queryForObject("SELECT revision FROM inventory_balance WHERE site_id=? AND warehouse_id=2 AND owner_id=1 AND sku_id=1001",Long.class,recoverySite);
+        var fields=new LinkedHashMap<String,Object>(Map.of("expected_revision","2","warehouse_id","2","owner_id","1","business_date",closing,"reason","SIMULATED correct mistaken date","mode","correct","lines",List.of(Map.of("sku_id","1001","quality","QUALIFIED","purpose","COUNT","units","4","counted_on",closing,"evidence","SIMULATED closing evidence","expected_balance_revision",Long.toString(balanceRevision)))));
+        var preview=execute.apply("documents/"+document+"/preview",body(fields));
+        fields.put("preview_hash",preview.path("preview_hash").asText());
+        var correction=body(fields);
+        var corrected=execute.apply("documents/"+document+"/correct",correction);
+        assertEquals(closing,corrected.path("business_date").asText());
+        assertEquals(corrected,execute.apply("documents/"+document+"/correct",correction));
+        var state=json.valueToTree(tx.execute(t->inventory.read(manager,"fba-state",Map.of("warehouse_id","2"))));
+        assertEquals(closing,state.path("snapshot_cutoffs").path(recoveryScope).path("1001:QUALIFIED").asText());
+        assertEquals("4",state.path("identities").get(0).path("sellable").asText());
+        count.apply(today.minusDays(5).toString(),"4");
+        long nextDocument=db.queryForObject("SELECT MAX(id) FROM inventory_document WHERE site_id=?",Long.class,recoverySite);
+        var reverse=body(Map.of("expected_revision","2","warehouse_id","2","owner_id","1","reason","SIMULATED reverse redundant count"));
+        var reversed=execute.apply("documents/"+nextDocument+"/reverse",reverse);
+        assertEquals("REVERSED",reversed.path("status").asText());
+        assertEquals(reversed,execute.apply("documents/"+nextDocument+"/reverse",reverse));
+        count.apply(today.minusDays(5).toString(),"4");
+        var normalLocal=body(Map.of("warehouse_id","2","owner_id","1","kind","IN","business_date",closing,"reason","SIMULATED FBA local bypass rejected","lines",List.of(Map.of("sku_id","1001","quality","QUALIFIED","purpose","RECEIPT","units","1"))));
+        assertEquals("warehouse_not_operational",assertThrows(ProductionError.class,()->execute.apply("documents",normalLocal)).code);
+        var otherOwner=body(Map.of("expected_revision","3","warehouse_id","2","owner_id","2","reason","SIMULATED wrong owner"));
+        assertEquals("fba_scope_conflict",assertThrows(ProductionError.class,()->execute.apply("documents/"+document+"/reverse",otherOwner)).code);
+        execute.apply("fba-actions",body(Map.of("scope_id",recoveryScope,"kind","FULFILLMENT","event_key","SIMULATED-later-fulfillment","occurred_at",today.minusDays(4).atTime(12,0).atZone(java.time.ZoneId.of("America/Los_Angeles")).toOffsetDateTime().toString(),"reason","SIMULATED later actual fulfillment","physical_fact_confirmed",true,"lines",List.of(Map.of("sku_id","1001","units","1")))));
+        var staleFields=new LinkedHashMap<String,Object>(fields);
+        staleFields.put("expected_revision","3");
+        staleFields.put("lines",List.of(Map.of("sku_id","1001","quality","QUALIFIED","purpose","COUNT","units","4","counted_on",closing,"evidence","SIMULATED must not cover later fulfillment","expected_balance_revision",db.queryForObject("SELECT revision FROM inventory_balance WHERE site_id=? AND warehouse_id=2 AND owner_id=1 AND sku_id=1001",String.class,recoverySite))));
+        assertEquals("stocktake_cutoff_stale",assertThrows(ProductionError.class,()->execute.apply("documents/"+document+"/preview",body(staleFields))).code);
+        assertEquals(3,db.queryForObject("SELECT qualified_units FROM inventory_balance WHERE site_id=? AND warehouse_id=2 AND owner_id=1 AND sku_id=1001",Long.class,recoverySite));
+    }
+
     @Test void receiptFulfillmentReturnTransactionsAndAmbiguousOverlap()throws Exception{
         var init=body(Map.ofEntries(Map.entry("warehouse_id","2"),Map.entry("owner_id","1"),Map.entry("owner_name","SIMULATED owner"),Map.entry("seller_account","SIM-ACCOUNT"),Map.entry("marketplace","amazon_us"),Map.entry("report_source_scope_id","1"),Map.entry("store_evidence","SIMULATED source"),Map.entry("cutoff_on","2026-09-30"),Map.entry("reason","SIMULATED explicitly complete zero opening"),Map.entry("explicit_zero_opening",true),Map.entry("simulated",true),Map.entry("_fba_scope",Map.of("id","1","seller_account","SIM-ACCOUNT","marketplace","amazon_us")),Map.entry("_fba_identities",Map.of("1001",Map.of("seller_sku","TEST-SKU","match",Base64.getEncoder().encodeToString("TEST-SKU".getBytes())))),Map.entry("identities",List.of(Map.of("sku_id","1001","seller_sku","TEST-SKU","fnsku","TEST-FN","asin","TEST-AS","reason","SIMULATED explicitly checked mapping")))));
         var initialized=command("fba-scopes",init);scope=initialized.path("scopes").get(0).path("id").asLong();assertEquals(0,events());assertEquals(0,balance("qualified_units"));

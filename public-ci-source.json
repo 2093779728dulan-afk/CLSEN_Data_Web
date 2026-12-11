@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "4e3e5ae6581f3740252e7e09c700d6d31c025ddd",
-  "source_tree": "1b8b92dbbc54b58c81f220896055797b803cad1a",
+  "source_sha": "780c968d7750cc0cf48d6ca783c3d6c7a26ef83a",
+  "source_tree": "bf390b6a13eebec3f86ca8a32ef6b367dd970d68",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -144,8 +144,8 @@
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/InventoryService.java",
-      "git_blob": "10e7c7ded1e16087b83f5a61bc7692b46039896d",
-      "sha256": "afb42fae049438a60cd58966b9eb806f7dd0ed9f3431e6b76d46d97d366c685d"
+      "git_blob": "0d111bdbe1a58fa2327eceacc2024ef88d98ba16",
+      "sha256": "5339f6c588b460e0369f82013901636d3d689f90bc1aa160ee54779eb26d001b"
     },
     {
       "path": "backend-java/src/main/java/com/clsen/dataweb/production/ProductionApplication.java",
@@ -354,8 +354,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaInventoryDatabaseTest.java",
-      "git_blob": "96e97e59880a02ce289a53f3be5c753e6bb5fca3",
-      "sha256": "51598a641a0948f0ee01880a3a5b0ea256517e0ea8b048d56ed30dcd54a38346"
+      "git_blob": "d365bae962c09ffff35697cfadf0287383f611ff",
+      "sha256": "3a0ba50575b3dd478b69df8fbbcad6326bcac621aa3ec050fec4ebf2b9660499"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaUnifiedReceiptsDatabaseTest.java",
