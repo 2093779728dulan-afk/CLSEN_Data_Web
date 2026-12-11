@@ -51,7 +51,7 @@ final class WarehouseTransitStore {
     private List<Map<String,Object>> rows(String sql,Object...args){return db.queryForList(sql,args).stream().map(DestinationReceiptStore::normalized).toList();}
     /** Full site summary, once per stable shipment source. Directional warehouse pages are not summed. */
     Object summary(ProductionContext c,Instant asOf){
-        var sources=rows("""
+        var sources=new ArrayList<Map<String,Object>>(rows("""
             WITH receipts AS (
               SELECT l.binding_id,SUM(l.qualified_units+l.pending_units+l.defective_units) units
               FROM destination_receipt_line l JOIN destination_receipt r ON r.site_id=l.site_id AND r.id=l.receipt_id
@@ -72,12 +72,13 @@ final class WarehouseTransitStore {
                 WHERE t.site_id=s.site_id AND t.shipment_id=s.id ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1),'UNREGISTERED') transport_status
             FROM production_shipment s JOIN production_shipment_source_line x ON x.site_id=s.site_id AND x.shipment_id=s.id AND x.is_active=TRUE
             LEFT JOIN bound b ON b.shipment_id=s.id AND b.source_line_id=x.id
-            WHERE s.site_id=? AND s.status='CONFIRMED' ORDER BY s.id,x.id
-            """,c.site(),c.site(),c.site(),c.site(),c.site());
+            WHERE s.site_id=? AND s.status='CONFIRMED' AND s.destination_type<>'FBA' ORDER BY s.id,x.id
+            """,c.site(),c.site(),c.site(),c.site(),c.site()));
+        sources.addAll((List<Map<String,Object>>)new FbaDispatchPlanStore(db).currentTransitSources(c,null,asOf.atZone(java.time.ZoneId.of("America/Los_Angeles")).toLocalDate()));
         var items=new LinkedHashMap<String,Map<String,Object>>();
         for(var source:sources){
             boolean known=n(source.get("mapped"))==n(source.get("actual_units"));
-            Long remaining=known?Math.subtractExact(n(source.get("actual_units")),n(source.get("received"))):null;
+            Long remaining=known?Math.max(0,Math.subtractExact(n(source.get("actual_units")),n(source.get("received")))):null;
             String status=source.get("transport_status").toString();String stage=classify(remaining,n(source.get("settled")),status,status.equals("DISPATCHED"));
             if(stage.equals("RECEIVED")||stage.equals("SETTLED"))continue;
             long unsettled=known?Math.subtractExact(remaining,n(source.get("settled"))):0;

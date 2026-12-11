@@ -131,6 +131,25 @@ class FbaUnifiedReceiptsDatabaseTest {
         if(sameAllowed){line.put("decision","SAME");line.put("existing_event_id",candidate.path("id").asText());line.put("allocations",List.of());confirm(draft(List.of(line)));assertEquals(40,balance(1001));assertEquals(1,events());}
         else{line.put("independent_occurrence",true);assertThrows(ProductionError.class,()->confirm(draft(List.of(line))));line.put("independent_reason","SIM separate physical arrival checked against receipt document");confirm(draft(List.of(line)));assertEquals(change.equals("quantity")?85:80,balance(1001));}
     }
+    @Test void currentPolicyRegisteredQuantitiesUseConfirmedManifest() {
+        db.update("UPDATE production_shipment SET business_date=? WHERE site_id=? AND id=?",java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")),site,shipment);
+        var store=new WarehouseTransitStore(db,json,inventory);
+        var unknown=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
+        assertEquals(2,unknown.path("totals").path("unknown_sources").asInt());
+        long reference=currentReference();dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
+        var partial=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));assertEquals("60",partial.path("totals").path("unregistered_units").asText());
+        dispatchPlan(reference,"1",List.of(Map.of("binding_id",Long.toString(binding),"units","100"),Map.of("binding_id",Long.toString(secondBinding),"units","20")));
+        var known=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
+        assertEquals(0,known.path("totals").path("unknown_sources").asInt());assertEquals("120",known.path("totals").path("unregistered_units").asText());
+        var source=json.valueToTree(tx.execute(t->new FbaDispatchPlanStore(db).currentTransitSources(actor,Map.of("warehouse_id","2","owner_id","1"),java.time.LocalDate.now())));
+        assertEquals("100",source.get(0).path("registered_units").asText());assertTrue(Set.of("1","true").contains(source.get(0).path("fba_registered").asText()));
+    }
+    @Test void currentPolicyKeepsUnregisteredShipmentsInPendingOnly() {
+        db.update("DELETE FROM fba_reference WHERE site_id=? AND shipment_id=?",site,shipment);
+        assertEquals(0,referenceFollowup().path("items").size());
+        var pending=json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","followup","group","reference","registration","pending","warehouse_id","2","owner_id","1","state","all"))));
+        assertEquals(1,pending.path("items").size());assertTrue(pending.path("items").get(0).path("reference_id").isNull());
+    }
     @Test void businessReviewRechecksTwoDraftsAtConfirmation() {
         var first=variant("SIM-first-draft","original");var second=variant("SIM-second-draft","title");
         var firstDraft=draft(List.of(reportLine(first)));var secondDraft=draft(List.of(reportLine(second)));

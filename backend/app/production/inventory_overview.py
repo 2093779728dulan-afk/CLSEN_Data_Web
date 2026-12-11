@@ -23,7 +23,7 @@ from app.analytics.style_repository import (
 )
 from app.api.errors import ApiError
 from app.production.client import production_request
-from app.production.fba_transit_opening import load_transit_opening, opening_records
+from app.production.fba_transit_opening import load_transit_opening
 from app.production.identity import catalog_for_report_scope, production_skus
 from app.production.inventory_sheet_source import (
     apply_source_row,
@@ -1020,9 +1020,6 @@ def read_sheet(
     transit_opening = load_transit_opening(
         settings, context, engine, catalog, transit_scope
     )
-    opening_by_sku = {
-        row["sku_id"]: row for row in opening_records(transit_opening, as_of)
-    }
     ranges = periods(as_of)
     if facts["report_scope_count"] != 1:
         reports = _unavailable_reports(
@@ -1151,22 +1148,32 @@ def read_sheet(
         records["transit"] = [
             {
                 **row,
+                "actual_units": None
+                if str(row["actual_units"]) == "0" and str(row["mapped"]) == "-1"
+                else row["actual_units"],
                 "remaining_units": str(
-                    int(row["actual_units"])
-                    - int(row["received_units"])
-                    - int(row["settled_units"])
+                    max(
+                        0,
+                        int(row["actual_units"])
+                        - int(row["received_units"])
+                        - int(row["settled_units"]),
+                    )
                 )
                 if row["actual_units"] == row["mapped"]
+                and str(row.get("registered_units", row["actual_units"]))
+                == str(row["actual_units"])
                 else None,
             }
-            for row in transit
+            for row in facts.get("registered_transit", facts["transit"])
+            if str(row["sku_id"]) == sku
+            if str(row.get("fba_registered", "0")).lower() in {"1", "true"}
         ]
         values["transit"] = sum_quantities(
             [
                 quantity(
                     row["remaining_units"],
                     "not_ready" if row["remaining_units"] is None else "ready",
-                    reason="出货binding未完整登记"
+                    reason="FBA货件已发数量或结案分配待核"
                     if row["remaining_units"] is None
                     else "",
                 )
@@ -1185,12 +1192,6 @@ def read_sheet(
             history_from=str(fba["cutoff_on"]),
         )
         records["shipments"] = transit
-        if sku in opening_by_sku:
-            opening = opening_by_sku[sku]
-            records["transit"].append(opening)
-            values["transit"] = sum_quantities(
-                [values["transit"], quantity(opening["remaining_units"])]
-            )
         classification = (
             facts["fba_state"].get("classification_summary", {}).get(str(fba["id"]), {})
         )
@@ -1355,6 +1356,7 @@ def read_sheet(
     # Source revisions and publication membership form the version identity.
     reference = {
         "stock_display_policy": "catalog_missing_stock_zero_v1",
+        "transit_policy": "registered_fba_shipments_excluding_opening_v1",
         "scope": facts["resolved_scope"],
         "report_scope_count": facts["report_scope_count"],
         "catalog": sorted(str(v) for v in catalog_versions),
@@ -1365,6 +1367,7 @@ def read_sheet(
         "fba_stock": facts["fba_state"].get("stock"),
         "production_revisions": facts["production_revisions"],
         "transit": facts["transit"],
+        "registered_transit": facts.get("registered_transit"),
         "transit_opening": transit_opening["digest"] if transit_opening else None,
         "reports": reports.get("provenance"),
         "platform": reports.get("platform"),
@@ -1791,7 +1794,7 @@ def sheet_details(sheet: dict[str, Any], query: dict[str, str]) -> dict[str, Any
         columns = [
             "来源" if has_opening else "出货单",
             "日期" if has_opening else "发货日",
-            "来源行",
+            "FBA货件" if key == "transit" else "来源行",
             "已发",
             "已接收",
             "已结清",
@@ -1805,7 +1808,13 @@ def sheet_details(sheet: dict[str, Any], query: dict[str, str]) -> dict[str, Any
                 "cells": [
                     v["business_number"],
                     v["business_date"],
-                    v["source_line_id"],
+                    (
+                        v.get("reference_number")
+                        or v.get("reference_id")
+                        or v.get("source_line_id")
+                    )
+                    if key == "transit"
+                    else v["source_line_id"],
                     v["actual_units"],
                     v["received_units"],
                     v["settled_units"],

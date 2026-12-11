@@ -314,28 +314,5 @@ def merge_transit_view(
         "warehouse_id": str(scope["warehouse_id"]),
         "owner_id": str(scope["owner_id"]),
     }
-    if resource == "transport-summary":
-        by_sku = {str(row["sku_id"]): row for row in updated["items"]}
-        for row in rows:
-            item = by_sku.get(row["sku_id"])
-            if item is None:
-                item = {
-                    "sku_id": row["sku_id"],
-                    "in_transit_units": "0",
-                    "arrival_check_units": "0",
-                    "exception_units": "0",
-                    "unregistered_units": "0",
-                    "unknown_sources": 0,
-                }
-                updated["items"].append(item)
-                by_sku[row["sku_id"]] = item
-            if item["in_transit_units"] is not None:
-                item["in_transit_units"] = str(
-                    int(item["in_transit_units"]) + int(row["remaining_units"])
-                )
-        current = updated["totals"]["in_transit_units"]
-        if current is not None:
-            updated["totals"]["in_transit_units"] = str(
-                int(current) + sum(int(row["remaining_units"]) for row in rows)
-            )
+    updated["opening_statistics_included"] = False
     return updated

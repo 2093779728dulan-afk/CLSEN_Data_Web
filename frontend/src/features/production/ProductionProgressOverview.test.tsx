@@ -12,16 +12,17 @@ it("keeps transit read errors visible and recovers without a zero balance",async
  mount();expect(await screen.findByText("历史在途读取失败")).toBeVisible();
  expect(screen.queryByRole("region",{name:"历史在途"})).not.toBeInTheDocument();
  fail=false;await userEvent.click(screen.getByRole("button",{name:"重试历史在途"}));
- expect(within(await screen.findByRole("region",{name:"历史在途"})).getByText("151 件")).toBeVisible();
+ expect(within(await screen.findByRole("region",{name:"历史在途"})).getByText("历史待核 151 件")).toBeVisible();
  expect(api.write).not.toHaveBeenCalled();
 });
 it("shows historical transit outside order chains and excludes it from completed chains",async()=>{
  const original=api.read.getMockImplementation()!;
  api.read.mockImplementation((p:string)=>p==="/api/production/inventory/transport-summary"?Promise.resolve({opening_scope:{warehouse_id:"8",owner_id:"1"},opening_balances:[{sku_id:"10",sku_label:"2205-White-M",units:"151",snapshot_on:"2026-11-04",source_filename:"source.csv"}]}):original(p) as Promise<unknown>);
  mount();const opening=await screen.findByRole("region",{name:"历史在途"});
- expect(within(opening).getByText("151 件")).toBeVisible();
+ expect(within(opening).getByText("历史待核 151 件")).toBeVisible();
  expect(within(screen.getByRole("region",{name:"完整业务链路"})).getAllByRole("article")).toHaveLength(5);
  await userEvent.click(within(opening).getByText("历史在途"));
+ await userEvent.click(within(opening).getByText("历史期初在途资料（不计入当前在途）"));
  expect(within(opening).getByRole("table",{name:"期初在途明细"})).toBeVisible();
  await userEvent.click(within(screen.getByRole("group",{name:"总链路完成状态"})).getByRole("button",{name:/已完成/}));
  expect(screen.queryByRole("region",{name:"历史在途"})).not.toBeInTheDocument();

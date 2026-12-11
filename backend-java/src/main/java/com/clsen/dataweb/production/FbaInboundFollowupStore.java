@@ -30,14 +30,14 @@ final class FbaInboundFollowupStore {
             ), refs AS (
              SELECT r.shipment_id,COUNT(*) reference_count,GROUP_CONCAT(CAST(r.reference_key AS CHAR CHARACTER SET utf8mb4) ORDER BY r.id SEPARATOR ', ') reference_numbers
              FROM fba_reference r JOIN fba_scope f ON f.site_id=r.site_id AND f.id=r.scope_id
-             JOIN production_shipment s ON s.site_id=r.site_id AND s.id=r.shipment_id AND s.revision=r.shipment_revision AND s.status='CONFIRMED'
+             JOIN production_shipment s ON s.site_id=r.site_id AND s.id=r.shipment_id AND s.revision=r.shipment_revision AND s.status='CONFIRMED' AND EXISTS(SELECT 1 FROM fba_reference r WHERE r.site_id=s.site_id AND r.shipment_id=s.id AND r.shipment_revision=s.revision)
              WHERE r.site_id=? AND f.warehouse_id=? AND f.owner_id=? GROUP BY r.shipment_id
             ), shipments AS (
              SELECT s.*,w.name source_name,t.estimated_arrival,
               COALESCE((SELECT e.event_kind FROM shipment_transport_event e WHERE e.site_id=t.site_id AND e.transport_id=t.id ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1),CASE WHEN t.id IS NULL THEN 'UNREGISTERED' ELSE 'REGISTERED' END) transport_status
              FROM production_shipment s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id
              LEFT JOIN shipment_transport t ON t.site_id=s.site_id AND t.shipment_id=s.id
-             WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED'
+             WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED' AND EXISTS(SELECT 1 FROM fba_reference r WHERE r.site_id=s.site_id AND r.shipment_id=s.id AND r.shipment_revision=s.revision)
             ), actuals AS (
              SELECT e.shipment_id,e.sku_id,SUM(e.units) received,
               SUM(e.units-COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0)) unassigned
@@ -78,7 +78,7 @@ final class FbaInboundFollowupStore {
              JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id
              LEFT JOIN b ON b.source_line_id=x.id AND (b.allocation_id=a.id OR b.allocation_id IS NULL AND a.units=x.actual_units AND (SELECT COUNT(*) FROM production_shipment_allocation z WHERE z.site_id=x.site_id AND z.source_line_id=x.id AND z.is_active=TRUE)=1)
              LEFT JOIN refs r ON r.shipment_id=s.id
-             WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED'
+             WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED' AND EXISTS(SELECT 1 FROM fba_reference r WHERE r.site_id=s.site_id AND r.shipment_id=s.id AND r.shipment_revision=s.revision)
             """;
         else base+="""
              SELECT s.id,COALESCE(NULLIF(s.business_number,''),s.system_number) label,s.id shipment_id,x.sku_id,
@@ -87,7 +87,7 @@ final class FbaInboundFollowupStore {
              CASE WHEN SUM(COALESCE(b.mapped,0))=x.actual_units THEN SUM(COALESCE(b.settled,0)) ELSE NULL END settled
              FROM shipments s JOIN production_shipment_source_line x ON x.site_id=s.site_id AND x.shipment_id=s.id AND x.is_active=TRUE
              LEFT JOIN b ON b.source_line_id=x.id LEFT JOIN refs r ON r.shipment_id=s.id
-             WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED'
+             WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED' AND EXISTS(SELECT 1 FROM fba_reference r WHERE r.site_id=s.site_id AND r.shipment_id=s.id AND r.shipment_revision=s.revision)
             """;
         args.addAll(List.of(c.site(),warehouse,owner));
         String order=q.getOrDefault("order_id","");

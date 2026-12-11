@@ -126,6 +126,24 @@ def test_summary_read_preserves_history_version_and_details_contract(
             ],
         },
     }
+    facts["registered_transit"] = [
+        {
+            "sku_id": "20",
+            "actual_units": "0",
+            "mapped": "-1",
+            "registered_units": "0",
+            "fba_registered": "1",
+            "received_units": "0",
+            "settled_units": "0",
+            "settlement_history": "0",
+            "business_number": "SIM-FBA",
+            "business_date": "2026-11-01",
+            "reference_id": "12",
+            "reference_number": "FBA-SIM-UNKNOWN",
+            "revision": "1",
+            "transport_status": "UNREGISTERED",
+        }
+    ]
     monkeypatch.setattr(overview, "load_sheet_source", lambda *_: None)
     monkeypatch.setattr(overview, "production_skus", lambda *_: catalog)
     monkeypatch.setattr(overview, "catalog_for_report_scope", lambda *_: catalog)
@@ -155,6 +173,8 @@ def test_summary_read_preserves_history_version_and_details_contract(
     )
     assert sheet_summary(light, compact=True) == sheet_summary(full, compact=True)
     assert full["rows"][0]["records"] and full["daily_rows"]
+    assert full["rows"][0]["records"]["transit"][0]["actual_units"] is None
+    assert full["rows"][0]["values"]["transit"]["value"] is None
     assert not (
         {"records", "stock_explanation", "history_from"} & light["rows"][0].keys()
     )

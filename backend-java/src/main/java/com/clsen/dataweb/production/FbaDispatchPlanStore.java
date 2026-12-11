@@ -137,6 +137,50 @@ final class FbaDispatchPlanStore {
         var result=new LinkedHashMap<String,Object>();result.put("summary",summary);result.put("scope_revision",ctx.get("revision"));result.put("page",page);result.put("page_size",20);result.put("total",styles.size());result.put("as_of",java.time.Instant.now().toString());result.put("view","matrix");result.put("reference_allocation_unknown",!known);result.put("items",selected.stream().filter(row->pageStyles.contains(row.get("style_id").toString())).toList());return result;
     }
 
+    Object currentTransitSources(ProductionContext c,Map<String,Object> scope,java.time.LocalDate asOf) {
+        var args=new ArrayList<Object>(List.of(asOf,c.site(),asOf));
+        String filter="";if(scope!=null){filter=" AND f.warehouse_id=? AND f.owner_id=?";args.add(scope.get("warehouse_id"));args.add(scope.get("owner_id"));}
+        args.add(c.site());args.add(asOf);
+        return rows("""
+            WITH refs AS (
+              SELECT r.id,r.site_id,r.shipment_id,r.shipment_revision,CAST(r.reference_key AS CHAR CHARACTER SET utf8mb4) reference_number,s.business_date,COALESCE(NULLIF(s.business_number,''),s.system_number) business_number,p.revision plan_revision,
+                COALESCE((SELECT e.event_kind FROM shipment_transport t JOIN shipment_transport_event e ON e.site_id=t.site_id AND e.transport_id=t.id WHERE t.site_id=s.site_id AND t.shipment_id=s.id AND LEFT(e.occurred_local,10)<=? ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1),'UNREGISTERED') transport_status
+              FROM fba_reference r JOIN fba_scope f ON f.site_id=r.site_id AND f.id=r.scope_id
+              JOIN production_shipment s ON s.site_id=r.site_id AND s.id=r.shipment_id AND s.revision=r.shipment_revision AND s.status='CONFIRMED' AND s.destination_id=f.warehouse_id AND s.owner_id=f.owner_id
+              LEFT JOIN fba_reference_dispatch p ON p.site_id=r.site_id AND p.reference_id=r.id AND
+            """+CURRENT_PLAN+"""
+              WHERE r.site_id=? AND s.business_date<=?
+            """+filter+"""
+            ), planned AS (
+              SELECT r.id reference_id,b.sku_id,SUM(d.units) units FROM refs r
+              JOIN fba_reference_dispatch_line d ON d.site_id=r.site_id AND d.reference_id=r.id
+              JOIN destination_shipment_binding b ON b.site_id=d.site_id AND b.id=d.binding_id AND b.is_active=TRUE AND b.shipment_revision=r.shipment_revision
+              WHERE r.plan_revision IS NOT NULL GROUP BY r.id,b.sku_id
+            ), actual AS (
+              SELECT e.reference_id,e.sku_id,SUM(e.units) units FROM fba_receipt_event e JOIN refs r ON r.site_id=e.site_id AND r.id=e.reference_id
+              WHERE e.site_id=? AND e.business_date<=? GROUP BY e.reference_id,e.sku_id
+            ), closed AS (
+              SELECT r.id reference_id,b.sku_id,SUM(z.units) units,
+                MAX(d.units<>b.units OR EXISTS(SELECT 1 FROM fba_reference_dispatch_line other WHERE other.site_id=b.site_id AND other.binding_id=b.id AND other.reference_id<>r.id)) ambiguous
+              FROM refs r JOIN fba_reference_dispatch_line d ON d.site_id=r.site_id AND d.reference_id=r.id
+              JOIN destination_shipment_binding b ON b.site_id=d.site_id AND b.id=d.binding_id AND b.is_active=TRUE AND b.shipment_revision=r.shipment_revision
+              JOIN destination_receipt_settlement z ON z.site_id=b.site_id AND z.binding_id=b.id AND z.status='ACTIVE'
+              WHERE r.plan_revision IS NOT NULL GROUP BY r.id,b.sku_id
+            ), sku_keys AS (
+              SELECT r.id reference_id,x.sku_id FROM refs r JOIN production_shipment_source_line x ON x.site_id=r.site_id AND x.shipment_id=r.shipment_id AND x.is_active=TRUE
+              UNION SELECT reference_id,sku_id FROM actual
+            )
+            SELECT r.shipment_id,r.id reference_id,r.business_date,r.business_number,r.shipment_revision revision,r.reference_number,k.sku_id,
+              COALESCE(p.units,0) actual_units,COALESCE(p.units,0) registered_units,
+              CASE WHEN r.plan_revision IS NULL OR COALESCE(z.ambiguous,0)<>0 THEN -1 ELSE COALESCE(p.units,0) END mapped,
+              COALESCE(a.units,0) received,COALESCE(a.units,0) received_units,
+              COALESCE(z.units,0) settled,COALESCE(z.units,0) settled_units,
+              CASE WHEN z.units IS NULL THEN 0 ELSE 1 END settlement_history,TRUE fba_registered,r.transport_status
+            FROM sku_keys k JOIN refs r ON r.id=k.reference_id LEFT JOIN planned p ON p.reference_id=r.id AND p.sku_id=k.sku_id
+            LEFT JOIN actual a ON a.reference_id=r.id AND a.sku_id=k.sku_id LEFT JOIN closed z ON z.reference_id=r.id AND z.sku_id=k.sku_id
+            ORDER BY r.shipment_id,r.id,k.sku_id
+            """,args.toArray());
+    }
     Object followup(ProductionContext c,Map<String,String> q){
         long warehouse=positive(q.get("warehouse_id")),owner=positive(q.get("owner_id")),page=positive(q.getOrDefault("page","1"));
         if(page>1000000)throw new ProductionError(422,"invalid_page","页码无效。");
@@ -204,6 +248,9 @@ final class FbaDispatchPlanStore {
             """;
         if(!node.isBlank()){base+=node.equals("IN_TRANSIT")?" AND transport_status IN ('DISPATCHED','IN_TRANSIT')":" AND transport_status=?";if(!node.equals("IN_TRANSIT"))args.add(node);}
         if(!search.isBlank()){base+=" AND (label LIKE ? OR reference_numbers LIKE ? OR EXISTS(SELECT 1 FROM production_shipment_source_line x WHERE x.site_id=? AND x.shipment_id=grouped.id AND x.is_active=TRUE AND x.sku_label LIKE ?))";args.addAll(List.of("%"+search+"%","%"+search+"%",c.site(),"%"+search+"%"));}
+        String registration=q.getOrDefault("registration","registered");
+        if(!Set.of("registered","pending").contains(registration))throw new ProductionError(422,"invalid_filter","请选择已登记货件或待补资料。");
+        base+=registration.equals("pending")?" AND (reference_id IS NULL OR shipped_units IS NULL)":" AND reference_id IS NOT NULL";
         base+=switch(state){case "active"->" AND (pending_units IS NULL OR pending_units>0 OR overreceived_units>0)";case "pending"->" AND received_units=0";case "partial"->" AND received_units>0 AND (pending_units IS NULL OR pending_units>0)";case "complete"->" AND pending_units=0 AND overreceived_units=0 AND received_units+settled_units=shipped_units";default->"";};base+=") ";
         long total=db.queryForObject(base+"SELECT COUNT(*) FROM selected",Long.class,args.toArray());
         var paging=new ArrayList<Object>(args);paging.add((page-1)*20);

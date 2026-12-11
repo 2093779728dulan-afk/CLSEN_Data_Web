@@ -44,8 +44,9 @@ it("shows historical transit separately from system batches and filters by wareh
  const previous=api.read.getMockImplementation()!;
  api.read.mockImplementation((path:string)=>path==="/api/production/inventory/transport-summary"?Promise.resolve({opening_scope:{warehouse_id:"8",owner_id:"1"},opening_balances:[{sku_id:"10",sku_label:"2205-White-M",units:"11",snapshot_on:"2026-11-04",source_filename:"source.csv"},{sku_id:"20",sku_label:"3104-Black-M",units:"140",snapshot_on:"2026-11-04",source_filename:"source.csv"}]}):previous(path) as Promise<unknown>);
  mount();const opening=await screen.findByRole("region",{name:"历史在途"});
- expect(within(opening).getByText("151 件")).toBeVisible();
+ expect(within(opening).getByText("历史待核 151 件")).toBeVisible();
  await userEvent.click(within(opening).getByText("历史在途"));
+ await userEvent.click(within(opening).getByText("历史期初在途资料（不计入当前在途）"));
  expect(within(opening).getByRole("table",{name:"期初在途明细"})).toBeVisible();
  expect(within(opening).queryByRole("button",{name:/核验|确认/})).not.toBeInTheDocument();
  await userEvent.selectOptions(screen.getByRole("combobox",{name:"仓库"}),"9");
@@ -54,9 +55,20 @@ it("shows historical transit separately from system batches and filters by wareh
  expect(await screen.findByRole("region",{name:"历史在途"})).toBeVisible();
  await userEvent.type(screen.getByRole("textbox",{name:"订单号 / 款号"}),"2205");
  await userEvent.click(screen.getByRole("button",{name:"搜索"}));
- expect(within(screen.getByRole("region",{name:"历史在途"})).getByText("11 件")).toBeVisible();
+ expect(within(screen.getByRole("region",{name:"历史在途"})).getByText("历史待核 11 件")).toBeVisible();
  await userEvent.selectOptions(screen.getByRole("combobox",{name:"生产工厂"}),"1");
  expect(screen.queryByRole("region",{name:"历史在途"})).not.toBeInTheDocument();
+ expect(api.write).not.toHaveBeenCalled();
+});
+
+it("shows only unsettled historical transit in the overview total", async () => {
+ const previous=api.read.getMockImplementation()!;
+ api.read.mockImplementation((path:string)=>path==="/api/production/inventory/transport-summary"?Promise.resolve({opening_scope:{warehouse_id:"8",owner_id:"1"},opening_balances:[{sku_id:"10",sku_label:"SIM-A",units:"18",received_units:"18",remaining_units:"0",snapshot_on:"2026-11-04",source_filename:"SIM.csv"}]}):previous(path) as Promise<unknown>);
+ mount(); const opening=await screen.findByRole("region",{name:"历史在途"});
+ expect(within(opening).getByText("历史待核 0 件")).toBeVisible();
+ await userEvent.click(within(opening).getByText("历史在途"));
+ await userEvent.click(within(opening).getByText("历史期初在途资料（不计入当前在途）"));
+ expect(within(opening).getByRole("table",{name:"期初在途明细"})).toHaveTextContent("18");
  expect(api.write).not.toHaveBeenCalled();
 });
 

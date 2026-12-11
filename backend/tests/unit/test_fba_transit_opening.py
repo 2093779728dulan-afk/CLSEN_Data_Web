@@ -104,7 +104,8 @@ def test_partial_receipt_and_signed_correction_settle_only_the_original_source(
         {},
         date(2026, 11, 21),
     )
-    assert summary["totals"]["in_transit_units"] == "144"
+    assert summary["totals"]["in_transit_units"] == "0"
+    assert summary["opening_statistics_included"] is False
     source["settlements"].append(source["settlements"][0])
     with pytest.raises(ApiError):
         opening_records(source, date(2026, 11, 21))
@@ -151,7 +152,7 @@ def test_other_fba_scope_is_not_given_the_opening(basis: Any) -> None:
     )
 
 
-def test_opening_and_new_shipment_quantities_are_added_without_inventing_batches(
+def test_opening_is_historical_and_never_added_to_current_transit(
     basis: Any,
 ) -> None:
     source = load_transit_opening(*basis)
@@ -163,7 +164,8 @@ def test_opening_and_new_shipment_quantities_are_added_without_inventing_batches
     updated = merge_transit_view(
         original, source, "transport-summary", {}, date(2026, 11, 8)
     )
-    assert updated["totals"]["in_transit_units"] == "191"
+    assert updated["totals"]["in_transit_units"] == "40"
+    assert updated["opening_statistics_included"] is False
     assert updated["opening_scope"] == {"warehouse_id": "2", "owner_id": "1"}
     assert sum(int(row["units"]) for row in updated["opening_balances"]) == 151
     assert original["totals"]["in_transit_units"] == "40"

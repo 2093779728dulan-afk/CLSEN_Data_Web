@@ -57,6 +57,7 @@ final class InventoryOverviewSheetStore {
         result.put("identity_changes", rows("SELECT document_id,operation_kind,after_value FROM production_revision WHERE site_id=? AND document_kind='identity' ORDER BY id", c.site()));
         result.put("occupancy_history", rows("SELECT document_kind,document_id,after_value FROM production_revision WHERE site_id=? AND document_kind IN ('reservation','hold') ORDER BY id", c.site()));
         result.put("transit", new WarehouseTransitStore(db, json, inventory).sheetSources(c, scope, asOf));
+        result.put("registered_transit", new FbaDispatchPlanStore(db).currentTransitSources(c, scope, asOf));
         result.put("settings", new InventoryDisplaySettings(db, json, inventory).read(c));
         result.put("as_of", asOf.toString());
         return result;

@@ -12,6 +12,7 @@ function mount(query:string,owner:string,canWrite=false){render(<MemoryRouter in
 it("shows report-backed opening transit without inventing shipment batches",async()=>{
   api.read.mockImplementation(path=>Promise.resolve(path.includes("/skus?")?{items:[]}:{items:[],page:1,page_size:20,total:0,as_of:"2026-11-08",opening_balances:[{sku_id:"10",sku_label:"SKU-A",units:"11",snapshot_on:"2026-11-04",source_filename:"source.csv"},{sku_id:"20",sku_label:"SKU-B",units:"140",snapshot_on:"2026-11-04",source_filename:"source.csv"}]}));
   mount("","1");
+  await userEvent.click(await screen.findByText("历史期初在途资料（不计入当前在途）"));
   const table=await screen.findByRole("table",{name:"期初在途明细"});
   expect(within(table).getByRole("row",{name:"合计 151 待核 151"})).toBeVisible();
   expect(screen.queryByText("当前范围没有匹配批次")).not.toBeInTheDocument();
