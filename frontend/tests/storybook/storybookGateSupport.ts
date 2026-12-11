@@ -20,6 +20,21 @@ export async function openStory(page: Page, storyId: string): Promise<void> {
 }
 
 export async function prepareInteractiveStory(page: Page, storyId: string): Promise<void> {
+  if (/^pages-operations-experience--fba-(inbound-followup|by-source-orders|choose-reference)$/.test(storyId)) {
+    const table = page.getByRole("table", { name: "FBA到仓进度", exact: true });
+    await expect(table).toBeVisible();
+    if (storyId.endsWith("--fba-by-source-orders")) {
+      await expect(page.getByRole("button", { name: "按来源订单", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(table.getByText("80", { exact: true })).toBeVisible();
+    }
+    if (storyId.endsWith("--fba-choose-reference")) await expect(table.getByRole("combobox", { name: "示例出货-多货件 接收货件", exact: true })).toHaveText("DEMO-FBA-003");
+  }
+  if (storyId === "pages-operations-experience--new-order-filled") {
+    await expect(page.getByRole("textbox", { name: "产品1下单数量", exact: true })).toHaveValue("80");
+    await expect(page.getByRole("textbox", { name: "产品2下单数量", exact: true })).toHaveValue("40");
+    await expect(page.getByText("120 件", { exact: true })).toBeVisible();
+  }
+
   if (storyId.startsWith("patterns-coverage-reconciliation--")) await expect(page.getByRole("region", { name: "六桶指标对账", exact: true })).toBeVisible();
   if (storyId.startsWith("patterns-product-ledger-metric-help--")) {
     await page.getByRole("button", { name: /--(returns|report-date)$/.test(storyId) ? "本期退货量与同期退销比说明" : "销售额与占比说明", exact: true }).click();

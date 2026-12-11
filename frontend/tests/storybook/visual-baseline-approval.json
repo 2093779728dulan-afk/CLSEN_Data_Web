@@ -962,6 +962,14 @@
         "ci-r2-visual/before.log",
         "ci-r2-visual/compare.log"
       ]
+    },
+    {
+      "approved_by": "Codex（用户授权新增样板，代理视觉审阅；非用户体验确认）",
+      "reason": "用户批准1.4.1旧期初历史归档及必要在途修正；代理审阅更新三种FBA跟进示例，待补资料退出默认列表并说明历史不混当前，不修改新订单基线",
+      "generated_at": "2026-12-11T06:15:54.301Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--fba-(inbound-followup|by-source-orders|choose-reference)"
     }
   ]
 }
