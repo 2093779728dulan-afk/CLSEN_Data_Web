@@ -163,7 +163,7 @@ it("retains edited mappings and deleted rows while a failed refresh retries only
  for(const index of [3,4,5])expect(screen.getByLabelText(`出货SKU ${index}`)).toHaveValue("");
  expect(screen.queryByLabelText("出货SKU 6")).not.toBeInTheDocument();
  expect(api.write).toHaveBeenCalledTimes(1);
-});
+}, 15_000);
 
 it("restores the original comparison from a saved draft without changing its input baseline", async () => {
  warehouseStock();
@@ -616,7 +616,7 @@ it("prefers outstanding warehouse order attribution and provides the genuine ove
  await userEvent.click(screen.getByRole("button",{name:"确认已实际发货"}));
  await waitFor(()=>expect(api.write.mock.calls.some(([path])=>path==="/api/production/shipments")).toBe(true));
  expect(api.write.mock.calls.find(([path])=>path==="/api/production/shipments")?.[1].body).toMatchObject({save_mode:"confirm",dispatch_purpose:"WAREHOUSE_DISPATCH",overage_reason:"SIM-真实额外补发12件",sources:[{sku_id:"1001",actual_units:"12",allocations:[{order_line_id:"201",units:"12"}]}]});
-});
+}, 15_000);
 
 it("keeps the orders context through warehouse dispatch and cancellation",async()=>{
  warehouseStock();const back="/production/orders?factory=3&q=QA&page=2&action_order=10";

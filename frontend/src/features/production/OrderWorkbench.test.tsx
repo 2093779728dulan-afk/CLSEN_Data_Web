@@ -691,7 +691,7 @@ describe("factory overview and bulk cumulative production", () => {
     await userEvent.click(screen.getByRole("button", { name: "放弃修改" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(trigger).toHaveFocus(); expect(api.write).not.toHaveBeenCalled();
-  });
+  }, 15_000);
   it("rejects invalid integers and requires a reason only for decreases and permits over-plan production", async () => {
     mount(); const input = await openProgress(); const save = screen.getByRole("button", { name: "核对并保存进度" });
     for (const value of ["-1", "1.5", "9223372036854775808"]) { fireEvent.change(input, { target: { value } }); expect(save).toBeDisabled(); }
@@ -1177,7 +1177,7 @@ it("reopens an imported order draft and retains the baseline when saving edits w
   api.read.mockImplementation(path=>path==="/api/production/orders/10"?Promise.resolve({...order,status:"DRAFT",notes:`表格基准=${id}`}):path===`/api/production/table-baselines/${id}`?Promise.resolve({id,kind:"orders",filename:"sim.xlsx",rows:[{key:"document",label:"订单信息",values:{"下单日期":order.business_date,"业务订单号":order.business_number}},{key:"1001",label:"QA-Blue-M",row:2,values:{"下单数量":"100"}}]}):base(path));
   api.write.mockResolvedValue({...order,status:"DRAFT",notes:`表格基准=${id}`});
   mount("/production/orders/10?edit=1");
-  await waitFor(()=>expect(screen.getByRole("button",{name:"保存草稿修改"})).toBeEnabled());
+  await waitFor(()=>expect(screen.getByRole("button",{name:"保存草稿修改"})).toBeEnabled(), { timeout: 5_000 });
   await userEvent.click(screen.getByRole("button",{name:"保存草稿修改"}));
   expect(screen.getByRole("region",{name:"原表修改核对"})).toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();

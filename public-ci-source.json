@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "5826c2015f03322967eb139356f435b9c4525069",
-  "source_tree": "b33581414d15a1d3d7844dd11c19432ba01bc193",
+  "source_sha": "3b06ca220f4cda4bc7ba13bce461d60da0bd05f2",
+  "source_tree": "9395b8849cf7c8448f18a5fa78667ef875717fa8",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -5984,8 +5984,8 @@
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.test.tsx",
-      "git_blob": "7bee8a78acd94a02890cf6225ff89f9b055cb2ff",
-      "sha256": "d4e2a8a834828d7c313f976fc2e87165be386bdb4e37814175a0244d5482658e"
+      "git_blob": "ecff1d53508483f0fd9127f542a02364c44c3285",
+      "sha256": "96bdc701965da4f9be0cba5d41ac6b78538f6a9a7b45d0c7c06a53b9245446ee"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.tsx",
@@ -6124,8 +6124,8 @@
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.test.tsx",
-      "git_blob": "0a755faa4835f06adcdb4ce58e6a0e182b706beb",
-      "sha256": "cfad830ca09ca4925beb581bf4c8d65a6a764f43d39ff00059b48f9facfa5598"
+      "git_blob": "90b08e066dfa70a0ee61c9da701f5913a1201015",
+      "sha256": "da148b40941a4276d3b1cade16c437ac0dd63ce9b82bc9d5da659468eeb83451"
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.tsx",
@@ -6319,8 +6319,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "b5c7287e050a9ad112d412c46b73e88304e12ed0",
-      "sha256": "be3b3a25e563a87ba80b12c84b207bd4e06c307fab00f7296731f3721d6b6590"
+      "git_blob": "dbddff30a8c9237e92421bcf900650e76b5778b2",
+      "sha256": "1162dc20c010bb982268108d695e3feb3858436cc2cbbf53dec9126339363151"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",

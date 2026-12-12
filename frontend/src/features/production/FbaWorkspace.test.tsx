@@ -77,7 +77,7 @@ it("retains business actions and moves update recovery into More and keeps produ
  await userEvent.click(await screen.findByRole("button",{name:"更多办理"}));
  expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["库存更新","到货验收","销售与退货","FBA 商品管理","操作记录"]);
  await userEvent.click(screen.getByRole("menuitem",{name:"FBA 商品管理"}));
- expect(screen.getByRole("table",{name:"FBA商品列表"})).toBeVisible();
+ expect(await screen.findByRole("table",{name:"FBA商品列表"})).toBeVisible();
  expect(screen.queryByRole("button",{name:"调整可售状态"})).not.toBeInTheDocument();
  expect(screen.getByRole("button",{name:"保存商品设置",hidden:true})).not.toBeVisible();
  await userEvent.click(screen.getByText("停用、恢复或更新商品资料",{selector:"summary"}));
