@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "3b06ca220f4cda4bc7ba13bce461d60da0bd05f2",
-  "source_tree": "9395b8849cf7c8448f18a5fa78667ef875717fa8",
+  "source_sha": "2d3b4442752ad6e6c01a7acdbc522099ff6d48cc",
+  "source_tree": "efa054b001fa4e629bbb39da5f1dcb4e32ddfead",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -1399,8 +1399,8 @@
     },
     {
       "path": "backend/app/maintenance/restore.py",
-      "git_blob": "93c1aaa4d3586f18f4a665ee8242538a5624ece2",
-      "sha256": "fbfb70405be053d75ef2e43fc3fe58e0825c22dbf968db53d3b3e47ab8a38163"
+      "git_blob": "061a500625e78a773219e30cdb318d49c6c8f519",
+      "sha256": "2af034f4758fbfc7653a5fff7d4753e544c6317e19152461318851ad12f881b7"
     },
     {
       "path": "backend/app/maintenance/schema_compatibility.py",
@@ -2314,8 +2314,8 @@
     },
     {
       "path": "backend/tests/integration/test_product_catalog_backup_restore.py",
-      "git_blob": "d276eb88b6955878872eecc6922c67ea891ff943",
-      "sha256": "55e99a285e111d01317fd175aa179ddfad8cdc3f520696f140ef53b1195f20e2"
+      "git_blob": "23aefac7e7dd81c6c1d97225f7c886878d3f6329",
+      "sha256": "56979812441210f282b17aed1437277581f398de41bdcc92abca1943bacdc6bd"
     },
     {
       "path": "backend/tests/integration/test_product_catalog_canary.py",
@@ -2829,8 +2829,8 @@
     },
     {
       "path": "backend/tests/unit/maintenance/test_restore.py",
-      "git_blob": "a7717a7ef0436ab62d54052d7b93298159581f42",
-      "sha256": "c37882aa0bd88d2f086bdd4bbc6b0f202b42cac9241dcb08b92b296892715588"
+      "git_blob": "30c0ae99191b0c97bca03662ecaa7ad9a71fd062",
+      "sha256": "ec8f41e06ae3439f58ccde35193cff9148002132381624ca76e8d1ddd15e6537"
     },
     {
       "path": "backend/tests/unit/maintenance/test_schema_compatibility.py",

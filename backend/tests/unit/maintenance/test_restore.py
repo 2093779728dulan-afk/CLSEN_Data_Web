@@ -12,7 +12,12 @@ from app.maintenance.backup import (
     new_keyring,
     write_keyring,
 )
-from app.maintenance.restore import RestoreSettings, _verify_database, verify_restore
+from app.maintenance.restore import (
+    RestoreError,
+    RestoreSettings,
+    _verify_database,
+    verify_restore,
+)
 
 
 def _database() -> DatabaseSettings:
@@ -144,15 +149,52 @@ def test_restore_rejects_catalogued_ciphertext_tampering(tmp_path: Path) -> None
         )
 
 
+@pytest.mark.parametrize(
+    ("checksum_rows", "expected_checksum", "checksum_error", "expected_calls"),
+    [
+        (["product_styles\t123"], "123", None, 1),
+        (["product_styles\t0"], "0", None, 1),
+        (["", "product_styles\t123"], "123", None, 2),
+        (["", ""], "123", "no semantic checksum row for product_styles", 2),
+        (["", "product_styles\t456"], "123", "expected 123, actual 456", 2),
+        (
+            ["product_styles\t456", "product_styles\t123"],
+            "123",
+            "expected 123, actual 456",
+            1,
+        ),
+        (
+            ["product_styles\tNULL", "product_styles\t123"],
+            "123",
+            "expected 123, actual unavailable",
+            1,
+        ),
+        (
+            ["malformed", "product_styles\t123"],
+            "123",
+            "expected 123, actual unavailable",
+            1,
+        ),
+        ([RestoreError("mysql query failed")], "123", "mysql query failed", 1),
+    ],
+)
 def test_restore_verifies_the_actual_current_site_config_column(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    checksum_rows: list[str | RestoreError],
+    expected_checksum: str,
+    checksum_error: str | None,
+    expected_calls: int,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     settings = _settings(
         tmp_path,
         backup_directory=tmp_path / uuid4().hex,
         keyring_path=tmp_path / "keys.json",
     )
+
+    responses = iter(checksum_rows)
+    calls = []
 
     def run_mysql(
         _settings: RestoreSettings,
@@ -169,26 +211,37 @@ def test_restore_verifies_the_actual_current_site_config_column(
             return "1\t7"
         assert operation == "verify restored semantic checksum"
         assert sql == "CHECKSUM TABLE `product_styles`;"
-        return "product_styles\t123"
+        calls.append(sql)
+        response = next(responses)
+        if isinstance(response, RestoreError):
+            raise response
+        return response
 
     monkeypatch.setattr("app.maintenance.restore._run_mysql", run_mysql)
 
-    _verify_database(
-        settings,
-        f"clsen_restore_{uuid4().hex}",
-        {
-            "schema_revision": "0022",
-            "counts": {
-                "raw_file_count": 2,
-                "publication_count": 1,
-                "version_count": 3,
-                "audit_event_count": 4,
-                "catalog_version_count": 5,
-                "catalog_mapping_count": 6,
-                "return_dedup_snapshot_count": 7,
-                "fact_snapshot_tuple_count": 8,
-            },
-            "site_current_configs": [{"site_id": 1, "site_config_version_id": 7}],
-            "semantic_table_checksums": {"product_styles": "123"},
+    manifest = {
+        "schema_revision": "0022",
+        "counts": {
+            "raw_file_count": 2,
+            "publication_count": 1,
+            "version_count": 3,
+            "audit_event_count": 4,
+            "catalog_version_count": 5,
+            "catalog_mapping_count": 6,
+            "return_dedup_snapshot_count": 7,
+            "fact_snapshot_tuple_count": 8,
         },
-    )
+        "site_current_configs": [{"site_id": 1, "site_config_version_id": 7}],
+        "semantic_table_checksums": {"product_styles": expected_checksum},
+    }
+    database = f"clsen_restore_{uuid4().hex}"
+    if checksum_error is None:
+        _verify_database(settings, database, manifest)
+    else:
+        with pytest.raises(RestoreError, match=checksum_error):
+            _verify_database(settings, database, manifest)
+    assert len(calls) == expected_calls
+    missing_reads = [
+        record for record in caplog.records if "re-reading once" in record.getMessage()
+    ]
+    assert len(missing_reads) == (1 if checksum_rows[0] == "" else 0)
