@@ -8,6 +8,7 @@ export const SEARCH_SELECT_STORY_IDS = [
 ] as const;
 
 export const OPERATIONS_EXPERIENCE_STORY_IDS = [
+  "pages-operations-experience--stocktake-select",
   "pages-operations-experience--inventory-sheet-first-page",
   "pages-operations-experience--inventory-sheet-large-style",
   "pages-operations-experience--inventory-sheet-second-page",

@@ -10,7 +10,7 @@ import { FactoryOrderOverview } from "./FactoryOrderOverview";
 import { OrderProgressDialog } from "./OrderProgressDialog";
 import { ReceiptPanel } from "./WorkbenchOperations";
 import { WarehouseCenter } from "./WarehouseCenter";
-import { resetDispatchPlanDemo, demoOrder, demoSkus, demoStock, demoReceiptScope, demoReceiptState, fictionalOperationsFetch } from "./OperationsExperience.fixtures";
+import { resetDispatchPlanDemo, resetStocktakeDemo, demoOrder, demoSkus, demoStock, demoReceiptScope, demoReceiptState, fictionalOperationsFetch } from "./OperationsExperience.fixtures";
 import { StockDetailWindow } from "./StockDetailWindow";
 import { FbaReceiptDetail } from "./FbaReceiptDetail";
 import { FbaShipmentPlan } from "./FbaShipmentPlan";
@@ -22,11 +22,12 @@ import receiptStyles from "./BatchReceiptPage.module.css";
 import flowStyles from "./ProductionProgressFlow.module.css";
 import styles from "./OperationsExperience.module.css";
 
-type Scenario="inventory-large-style"|"inventory-paged"|"opening-reconciliation"|"fba-import-reference"|"fba-plan"|"fba-plan-long"|"new-order-dialog"|"new-order"|"correct-order"|"demand-change"|"order-cards"|"production-progress"|"receipt"|"warehouse"|"fba"|"fba-import"|"fba-detail"|"fba-detail-complete"|"fba-detail-edge"|"fba-detail-empty"|"fba-detail-dialog"|"fba-detail-overreceived"|"fba-import-business"|"fba-import-quantity"|"fba-import-dates"|"fba-import-unknown";
+type Scenario="stocktake"|"inventory-large-style"|"inventory-paged"|"opening-reconciliation"|"fba-import-reference"|"fba-plan"|"fba-plan-long"|"new-order-dialog"|"new-order"|"correct-order"|"demand-change"|"order-cards"|"production-progress"|"receipt"|"warehouse"|"fba"|"fba-import"|"fba-detail"|"fba-detail-complete"|"fba-detail-edge"|"fba-detail-empty"|"fba-detail-dialog"|"fba-detail-overreceived"|"fba-import-business"|"fba-import-quantity"|"fba-import-dates"|"fba-import-unknown";
 let mounts=0;let realFetch:typeof fetch;
 function FictionalBoundary({children,scenario}:{children:ReactNode;scenario:Scenario}){
  const [ready,setReady]=useState(false);
  useLayoutEffect(()=>{
+  if(scenario==="stocktake")resetStocktakeDemo();
   if(scenario.startsWith("fba-plan"))resetDispatchPlanDemo(scenario==="fba-plan-long");
   if(mounts++===0){realFetch=globalThis.fetch;globalThis.fetch=(input,init)=>{const url=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url,window.location.href);return url.pathname.startsWith("/api/")?fictionalOperationsFetch(input,init,scenario):realFetch(input,init);};setSessionCsrfToken("storybook-fictional-only");}
   setReady(true);return()=>{if(--mounts===0){globalThis.fetch=realFetch;setSessionCsrfToken(undefined);}};
@@ -45,19 +46,29 @@ function OperationsPage({scenario}:{scenario:Scenario}){
   {scenario==="order-cards"&&<FactoryOrderOverview data={{items:[demoOrder,{...demoOrder,id:"102",business_number:"示例订单-同款补单"}],total:2,page:1,page_size:20}} loading={false} catalog={demoSkus} scopes={demoStock.scopes} canWrite query={query} setQuery={setQuery} appliedQuery={query} change={change} filters={null} tools={null} notice="" retry={()=>undefined} saved={done} search={params} blocked={false} onCreate={done} createTrigger={createRef}/>}
   {scenario==="production-progress"&&<OrderProgressDialog order={demoOrder} catalog={demoSkus} returnFocus={null} close={()=>setClosed(true)} saved={done}/>}
   {scenario==="receipt"&&<Dialog open onOpenChange={open=>{if(!open)setClosed(true);}} title="成品入库" presentation="drawer" size="large" contentClassName={`${flowStyles.traceDrawer} ${flowStyles.receiptDrawer}`}><div className={flowStyles.details}><div className={receiptStyles.editor}><ReceiptPanel guided receiptBatch selectBatchOrders order={{...demoOrder,revision:"101:1",lines:demoOrder.lines?.map(line=>({...line,order_id:"101",order_label:demoOrder.business_number,receipt_product_name:line.sku_label,receipt_order_reference:demoOrder.business_number}))}} stock={demoStock} canWrite saved={done} onGuidedClose={()=>setClosed(true)}/></div></div></Dialog>}
-  {(scenario==="warehouse"||scenario==="fba")&&<WarehouseCenter canWrite refresh={0} reload={()=>undefined} edit={done} createRef={createRef}/>}
+  {(scenario==="warehouse"||scenario==="fba"||scenario==="stocktake")&&<WarehouseCenter canWrite refresh={0} reload={()=>undefined} edit={done} createRef={createRef}/>}
   {scenario.startsWith("fba-detail")&&(scenario==="fba-detail-dialog"?<StockDetailWindow open title="验收详情" closeLabel="关闭验收详情" dismissDisabled={false} returnFocus={null} viewKey="fba-receipt-demo" onClose={()=>setClosed(true)}><FbaReceiptDetail warehouse="2" owner="1" shipmentId="201" label="DEMO-FBA-001" refresh={0} references={[{id:"301",reference_number:"DEMO-FBA-001"},{id:"302",reference_number:"DEMO-FBA-002"}]}/></StockDetailWindow>:<FbaReceiptDetail warehouse="2" owner="1" shipmentId="201" label="DEMO-FBA-001" refresh={0} references={[{id:"301",reference_number:"DEMO-FBA-001"},{id:"302",reference_number:"DEMO-FBA-002"}]}/>)}
   {scenario.startsWith("fba-plan")&&<FbaShipmentPlan shipmentId="201" canWrite onGuardChange={()=>undefined}/>}
   {scenario.startsWith("fba-import")&&<FbaUnifiedReceipt data={demoReceiptState} scope={demoReceiptScope} catalog={demoSkus} shipmentId="201" referenceId="301" refresh={0} canWrite saved={done} onReport={()=>undefined} onGuardChange={()=>undefined}/>}
  </main>;
 }
 function OperationsExperience({scenario}:{scenario:Scenario}){
- const [router]=useState(()=>createMemoryRouter([{path:"/production/warehouses/:directoryId",element:<OperationsPage scenario={scenario}/>},{path:"*",element:<OperationsPage scenario={scenario}/>}],{initialEntries:[scenario==="fba"?"/production/warehouses/2?tab=transit":scenario==="warehouse"?"/production/warehouses/1":scenario==="demand-change"?"/production/orders/101?edit=1&mode=demand-changes":"/production/orders/101?edit=1"]}));
+ const [router]=useState(()=>createMemoryRouter([{path:"/production/warehouses/:directoryId",element:<OperationsPage scenario={scenario}/>},{path:"*",element:<OperationsPage scenario={scenario}/>}],{initialEntries:[scenario==="stocktake"?"/production/warehouses/1?owner=1&tab=stock":scenario==="fba"?"/production/warehouses/2?tab=transit":scenario==="warehouse"?"/production/warehouses/1":scenario==="demand-change"?"/production/orders/101?edit=1&mode=demand-changes":"/production/orders/101?edit=1"]}));
  return <FictionalBoundary scenario={scenario}><RouterProvider router={router}/></FictionalBoundary>;
 }
 const meta={title:"Pages/Operations experience",component:OperationsExperience,parameters:{layout:"fullscreen"},args:{scenario:"correct-order"}} satisfies Meta<typeof OperationsExperience>;
 export default meta;type Story=StoryObj<typeof meta>;
 export const CorrectOrder:Story={};
+export const StocktakeSelect:Story={args:{scenario:"stocktake"},play:async({canvasElement})=>{
+ const body=within(canvasElement.ownerDocument.body);
+ await userEvent.click(await body.findByRole("button",{name:/DEMO-1200 黑色 S 库存明细 SKU 1001/}));
+ await userEvent.click(body.getByRole("link",{name:"盘点此规格"}));
+ const dialog=await body.findByRole("dialog",{name:"登记盘点"});
+ await userEvent.click(within(dialog).getByRole("button",{name:"增加商品"}));
+ await userEvent.click(within(dialog).getByRole("combobox",{name:"盘点商品2"}));
+ await userEvent.type(body.getByRole("searchbox",{name:"搜索盘点商品2"}),"DEMO-1200");
+ await expect(body.getByRole("option",{name:"DEMO-1200 · 白色 / M"})).toBeVisible();
+}};
 export const NewOrder:Story={args:{scenario:"new-order"}};
 export const DemandChange:Story={args:{scenario:"demand-change"},play:async({canvasElement})=>{const canvas=within(canvasElement);await userEvent.selectOptions(await canvas.findByRole("combobox",{name:"修改类型"}),"demand-changes");}};
 export const OrderFollowup:Story={args:{scenario:"order-cards"}};

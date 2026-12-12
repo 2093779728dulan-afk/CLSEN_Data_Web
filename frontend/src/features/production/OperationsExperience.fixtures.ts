@@ -17,6 +17,9 @@ const demoReceiptReport:FbaBatch={id:"701",scope_id:"1",filename:"示例收货.c
 let receiptDraft:unknown;
 const simulatedUnknownKeys=new Set<string>();
 let draftLines: {sku_id:string;units:string;quality:string}[] = [];
+let stocktakeDraft: {id:string;revision:string;status:string;lines:typeof draftLines}|undefined;
+const stocktakeUnits=new Map<string,Record<string,string>>();
+export function resetStocktakeDemo(){stocktakeDraft=undefined;stocktakeUnits.clear();}
 
 export const demoDispatchPlan={shipment_id:"201",shipment_revision:"1",scope_id:"7",references:[{id:"301",reference_number:"DEMO-FBA-001",revision:"1"},{id:"302",reference_number:"DEMO-FBA-002",revision:"0"}],bindings:[{id:"401",sku_id:"1001",sku_label:"1101 Black / S",carton_id:"DEMO-CARTON-1",order_number:"DEMO-ORDER-101",units:"80",assigned_units:"50"},{id:"402",sku_id:"1002",sku_label:"1101 Navy / M",carton_id:"DEMO-CARTON-2",order_number:"DEMO-ORDER-102",units:"20",assigned_units:"10"}],lines:[{reference_id:"301",binding_id:"401",units:"50"},{reference_id:"301",binding_id:"402",units:"10"}],transport:{carrier:"示例承运商",tracking_number:"DEMO-FBA-EXISTING"}};
 let dispatchPlanDemo=structuredClone(demoDispatchPlan);
@@ -27,6 +30,25 @@ export async function fictionalOperationsFetch(input: RequestInfo | URL, init?: 
  const path=url.pathname; const method=init?.method || (input instanceof Request?input.method:"GET");
  const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
  const page=(items:unknown[])=>({items,total:items.length,page:1,page_size:50});
+ if(receiptCase==="stocktake"){
+  if(path==="/api/production/inventory/availability")return json({...demoStock,items:demoSkus.slice(0,3).map(sku=>{
+   const quantities={QUALIFIED:"30",PENDING:"0",DEFECTIVE:"0",...stocktakeUnits.get(sku.sku_id)};
+   const total=Object.values(quantities).reduce((sum,value)=>sum+BigInt(value),0n);
+   return {...sku,warehouse_id:"1",owner_id:"1",sku_label:sku.label,state:"ready",qualified_units:quantities.QUALIFIED,pending_units:quantities.PENDING,defective_units:quantities.DEFECTIVE,on_hand_units:total.toString(),free_available_units:(BigInt(quantities.QUALIFIED)>5n?BigInt(quantities.QUALIFIED)-5n:0n).toString(),reserved_units:"5",held_units:"0"};
+  })});
+  if(path==="/api/production/inventory/documents"&&method==="GET")return json(page(stocktakeDraft?[stocktakeDraft]:[]));
+  if(["/api/production/inventory/plans","/api/production/inventory/loans"].includes(path))return json(page([]));
+  if(path==="/api/production/inventory/documents"&&method==="POST"){
+   const body=JSON.parse(typeof init?.body==="string"?init.body:"{}") as {lines:typeof draftLines};
+   stocktakeDraft={...body,id:"701",revision:"1",status:"DRAFT"};return json(stocktakeDraft);
+  }
+  if(path==="/api/production/inventory/documents/701"&&method==="GET")return json(stocktakeDraft);
+  if(path==="/api/production/inventory/documents/701/preview"&&stocktakeDraft)return json({id:"701",revision:stocktakeDraft.revision,preview_hash:"fictional-stocktake-preview",impacts:stocktakeDraft.lines.map(line=>({warehouse_id:"1",sku_id:line.sku_id,on_hand_before:"30",on_hand_after:line.units,free_before:"25",free_after:line.quality==="QUALIFIED"?String(Math.max(0,Number(line.units)-5)):"25"}))});
+  if(path==="/api/production/inventory/documents/701/confirm"&&stocktakeDraft){
+   for(const line of stocktakeDraft.lines)stocktakeUnits.set(line.sku_id,{...stocktakeUnits.get(line.sku_id),[line.quality]:line.units});
+   stocktakeDraft={...stocktakeDraft,status:"POSTED",revision:"2"};return json(stocktakeDraft);
+  }
+ }
  if(path==="/api/production/inventory/warehouse-transit"&&url.searchParams.get("projection")==="dispatch-plan")return json(dispatchPlanDemo);
  if(path==="/api/production/fba/commands/references"&&method==="POST"){
   const body=JSON.parse(typeof init?.body==="string"?init.body:"{}") as {reference_id:string};dispatchPlanDemo.references.push({id:String(301+dispatchPlanDemo.references.length),reference_number:body.reference_id,revision:"0"});return json(dispatchPlanDemo);

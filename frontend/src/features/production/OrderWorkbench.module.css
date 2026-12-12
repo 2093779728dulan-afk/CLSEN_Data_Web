@@ -223,7 +223,7 @@
 }
 .danger { color: var(--color-danger); }
 .operationResult { width: 100%; padding: 28px; overflow: auto; }
-.operationDialog > div:last-child > div { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; min-height: 0; }
+.operationDialog > [data-dialog-body] > div { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; min-height: 0; }
 .operationDialog .readContent { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .operationDialog .readBody { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .operationDialog form { flex: 1; min-height: 0; }

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "780c968d7750cc0cf48d6ca783c3d6c7a26ef83a",
-  "source_tree": "bf390b6a13eebec3f86ca8a32ef6b367dd970d68",
+  "source_sha": "c1d561803bc9ea159ea300208834a6e7ab968904",
+  "source_tree": "98d805fb866bd3fb413069258a8c188ce5df87fc",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -3824,8 +3824,8 @@
     },
     {
       "path": "frontend/playwright.config.ts",
-      "git_blob": "e1fd224f2cd41cfee9fe7356a026bce2d17b5aca",
-      "sha256": "cd28401eeb69f79bbda5b6745c9531e145611d288b636e4343b12eac33b272a6"
+      "git_blob": "d86c1d88728cdeea560b969dbde6f0149dbdc24e",
+      "sha256": "f9cdc7073bfd5fb80681321977029cf726caf25de61fc93caa26ce14e16aa8af"
     },
     {
       "path": "frontend/playwright.storybook.config.ts",
@@ -4159,13 +4159,13 @@
     },
     {
       "path": "frontend/src/design-system/Dialog.test.tsx",
-      "git_blob": "f9e9a10b2c4adbe173dfa7973670e804a34c2926",
-      "sha256": "4cdcad21f456665c14c56acc748329ce5d23c5788b4b70716d68775232b73b6e"
+      "git_blob": "86a1ea34d9c933a72c05a3645f54345663d86900",
+      "sha256": "dd96556d38b5ea159a9b190a27d2275ba3b7e0ce83b9cd7a541d2f8764029c93"
     },
     {
       "path": "frontend/src/design-system/Dialog.tsx",
-      "git_blob": "591f60958d277a989c55bef16b82ad43ed7b3503",
-      "sha256": "4eb5eaa7a825342e297cc0dc6841a90972ab2fe732b55d66df0ef0dca6aee7b9"
+      "git_blob": "0e5d9cf561fc242c1f7f4046a2bd7ed5c728ac72",
+      "sha256": "e149d86650b2d650c385d3014ef6234c9e18b862c61613e835b72e5f556d176e"
     },
     {
       "path": "frontend/src/design-system/Disclosure.module.css",
@@ -5798,9 +5798,14 @@
       "sha256": "181440b7f97b8f269db9d0ae4cbc681d2218f168791018605f3b4aae21302f69"
     },
     {
+      "path": "frontend/src/features/production/CountTable.module.css",
+      "git_blob": "f4c8577baef878be7816836c5b48158cff11ad99",
+      "sha256": "9e3df9561c3138a446ac0c23aaf1932ff2ca9f4b74786ff0af10950ee903965e"
+    },
+    {
       "path": "frontend/src/features/production/CountTable.tsx",
-      "git_blob": "6545b4f9ba49e03eb8abb9284416895505940e27",
-      "sha256": "ee2df15cfbc1af7fc812faa21454e3efa3c6bec33db3c73bf8f892a863080623"
+      "git_blob": "c8816dd2f39474fd13fc8979d0248bfbc2f230e8",
+      "sha256": "0e39f3ef3700ba0762dd56f3c2f0c549452783decc3164ee9ff0affb282f3241"
     },
     {
       "path": "frontend/src/features/production/DestinationReceiptDialog.tsx",
@@ -6064,8 +6069,8 @@
     },
     {
       "path": "frontend/src/features/production/OperationsExperience.fixtures.ts",
-      "git_blob": "bf4a108e6cddbd4c94fd5a0595190be48cc94b8e",
-      "sha256": "d0eb39d49266f3803ee3158debd37ef242033b049e69e48aad8132aa80f498ff"
+      "git_blob": "b7f8a19b5f950da3523b37199c20e868788e9500",
+      "sha256": "51a015ed7103e12e7a86d98f98c7f0b79c19ad95e388c0ff0d45322210b60b45"
     },
     {
       "path": "frontend/src/features/production/OperationsExperience.module.css",
@@ -6074,8 +6079,8 @@
     },
     {
       "path": "frontend/src/features/production/OperationsExperience.stories.tsx",
-      "git_blob": "e27f2adc6bc156ee023b40bb84d83e30578e7fc2",
-      "sha256": "e71fd4cdad95d725d4af19d80db7d2bb796e75273eb74079dd9b53b2fdd19f2d"
+      "git_blob": "4b2aa347506160437d71092a27cb6e7792451dd7",
+      "sha256": "5a45d3c277483ee216cf218f09c9cef37229831bda6238b5aa9b91fe100eb685"
     },
     {
       "path": "frontend/src/features/production/OrderCompletionAction.module.css",
@@ -6114,8 +6119,8 @@
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.module.css",
-      "git_blob": "72535ea82841ed072ccd03a61d6cebca689cb4eb",
-      "sha256": "09420a521496b04227f3796e6440910f7a1e1634c86ff9daf97b95cdea7c5618"
+      "git_blob": "0f2095113b0906b74adbbadebf99b24b1b1c694b",
+      "sha256": "c8f01428a305994f1ee00a27d90e7667dc4ad68c96706937699cdbb72d61a860"
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.test.tsx",
@@ -6264,8 +6269,8 @@
     },
     {
       "path": "frontend/src/features/production/QualityMovementWizard.module.css",
-      "git_blob": "c1d49c216c2ecd48f674db9492c01d41a7ffde42",
-      "sha256": "d886950c0651da47cd21ed7d04d4a424b5cf6a7e5c4186c63e7af5c3f965930e"
+      "git_blob": "a0586001c4904d87fcd4ea6c7974878353579e03",
+      "sha256": "3fb54199e454ac17ec3f062de889af7c55e2f9f4b357b44eb22ec7b589af65ab"
     },
     {
       "path": "frontend/src/features/production/QualityMovementWizard.tsx",
@@ -6384,8 +6389,8 @@
     },
     {
       "path": "frontend/src/features/production/StockOperationWizard.tsx",
-      "git_blob": "a5eaaa48c70ac8ff3192435b4fc14e37fd1ad101",
-      "sha256": "65b3669c2665269f9f3f840124960862da2667a2d15c2de398428d345ca56413"
+      "git_blob": "460b122b1ce99c5890ca9cf5c4916733c48143af",
+      "sha256": "25c9778b172d2d1a002b6d71a874925b0b82d45a0344cca4e6035c8e7fe1515e"
     },
     {
       "path": "frontend/src/features/production/StockQuantityDetail.tsx",
@@ -6404,8 +6409,8 @@
     },
     {
       "path": "frontend/src/features/production/StockWorkspace.tsx",
-      "git_blob": "c720259793711ad28146561e4504b64ff50a3972",
-      "sha256": "9dbf4611d51c1bd42635ff7e3be9602e7be355c37948d4584b6ea955b1fddefc"
+      "git_blob": "daed0501ff0a1584af91c74300d815027ab4328a",
+      "sha256": "c8a58241078ff594a93069676796f12692dd7eb6ba4742cd67fea5fc53b71d39"
     },
     {
       "path": "frontend/src/features/production/TableImportReview.test.tsx",
@@ -7661,6 +7666,11 @@
       "path": "frontend/tests/e2e/version-history-ui.spec.ts",
       "git_blob": "e4c7a70df320263dec223ab89384d31eff7f9701",
       "sha256": "87814f31546e00f9aa0198f26ea28abaecd4626ac4f7d1e98a1feba313264927"
+    },
+    {
+      "path": "frontend/tests/e2e/warehouse-stocktake.spec.ts",
+      "git_blob": "b2434e7ed72f67a0f8db045b3ad498eec1083926",
+      "sha256": "beee94565eeefe5313a06213622ce0a31c96d740f0aab489b1c2ea1f1255b15d"
     },
     {
       "path": "frontend/tests/e2e/workbench-import-context.spec.ts",
@@ -11496,6 +11506,21 @@
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--production-progress-tablet.png",
       "git_blob": "ede167edfae5bacc683605d60d20e5ec6fd58cb9",
       "sha256": "c904de527fefe2dfd7142d852c6b3f598e4c253e7a076d255dc8c974dbfbf48b"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--stocktake-select-desktop.png",
+      "git_blob": "c9b16e90e6776aba7b367b1e636da637fc08452c",
+      "sha256": "206955ebcef99eb859e6730fc12c11f1a5a5f79752755a1e56b945f019057d24"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--stocktake-select-mobile.png",
+      "git_blob": "baacd826d1c2bcf76cb438754e2ae55fb53acff0",
+      "sha256": "e84384bfb33ca2dfc2a0d2cb55d7df79185007f4a0462b89fd547e43a30681d1"
+    },
+    {
+      "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--stocktake-select-tablet.png",
+      "git_blob": "c437ef0665085cf9822a5f5b2dde50120e7908e5",
+      "sha256": "49a058bf3513595cd2f5539967fa03da0ea8b3d31352163b548553b62611c808"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--warehouse-center-layout-desktop.png",
@@ -16889,13 +16914,13 @@
     },
     {
       "path": "frontend/tests/storybook/storybookGateManifest.ts",
-      "git_blob": "dfa406a0794943a54de811c80c7e0368f84be0c9",
-      "sha256": "4190cf660f0ec91c066a64460a7d49e08518f20a01a9fde65f6c931c3efc69fc"
+      "git_blob": "0ce7cac9b884c916a0c1b333856c71cdf6e30d55",
+      "sha256": "a414b620259d32b611073462b705e53fa9e2eba706965004adb4980086b4ea9b"
     },
     {
       "path": "frontend/tests/storybook/storybookGateSupport.ts",
-      "git_blob": "077f0306087ed64139a62bc42b0393c79be1f8d7",
-      "sha256": "002890b1cb45ade53e33caf45a96c1f6f6cf057a456c6eed85d34feac1896403"
+      "git_blob": "21034177c06e536aa5b43e71a82a746328d7b79a",
+      "sha256": "9063b4ef2f7553912daac326964fe2c7ab46ec744fd298e8c92806c52355c0c7"
     },
     {
       "path": "frontend/tests/storybook/table-header.spec.ts",
@@ -16919,8 +16944,8 @@
     },
     {
       "path": "frontend/tests/storybook/visual-baseline-approval.json",
-      "git_blob": "ca4bbc690919a184c80822ef01ec4a461a073dba",
-      "sha256": "aefdc1dc58992346c5e31977dcfda36fc2c5e3d3b83f89a16445a110c9f55fdc"
+      "git_blob": "2ef1b2bf14aea37868c16c104fe3bf8fd954a7d9",
+      "sha256": "abd1ea4c7c0ff2dfb2fdd8c56075797d6c5377de8288708d8b1b2f680340a13b"
     },
     {
       "path": "frontend/tests/storybook/visual.spec.ts",

@@ -26,6 +26,7 @@ export default defineConfig({
     env: {
       ...process.env,
       VITE_PRODUCT_ANALYTICS_SOURCE: process.env.VITE_PRODUCT_ANALYTICS_SOURCE ?? "p0_catalog",
+      VITE_PRODUCTION_ENABLED: process.env.VITE_PRODUCTION_ENABLED ?? "true",
     },
     reuseExistingServer: !process.env.CI && process.env.PLAYWRIGHT_CUTOVER_RUN !== "1",
     timeout: 120_000,

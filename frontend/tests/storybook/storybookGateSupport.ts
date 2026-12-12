@@ -20,6 +20,10 @@ export async function openStory(page: Page, storyId: string): Promise<void> {
 }
 
 export async function prepareInteractiveStory(page: Page, storyId: string): Promise<void> {
+  if (storyId === "pages-operations-experience--stocktake-select") {
+    await expect(page.getByRole("searchbox", { name: "搜索盘点商品2", exact: true })).toHaveValue("DEMO-1200");
+    await expect(page.getByRole("option", { name: "DEMO-1200 · 白色 / M", exact: true })).toBeVisible();
+  }
   if (/^pages-operations-experience--fba-(inbound-followup|by-source-orders|choose-reference)$/.test(storyId)) {
     const table = page.getByRole("table", { name: "FBA到仓进度", exact: true });
     await expect(table).toBeVisible();
