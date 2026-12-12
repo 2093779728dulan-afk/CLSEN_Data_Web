@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from uuid import uuid4
 
@@ -187,6 +188,10 @@ def test_restore_verifies_the_actual_current_site_config_column(
     expected_calls: int,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    restore_logger = logging.getLogger("app.maintenance.restore")
+    monkeypatch.setattr(restore_logger, "handlers", [caplog.handler])
+    caplog.set_level(logging.WARNING, logger=restore_logger.name)
+    monkeypatch.setattr(restore_logger, "propagate", False)
     settings = _settings(
         tmp_path,
         backup_directory=tmp_path / uuid4().hex,

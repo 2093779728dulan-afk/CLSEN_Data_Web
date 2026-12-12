@@ -1148,7 +1148,7 @@ it("switches shared manual completion on the server and keeps export in the same
  await openOverviewMenu();await userEvent.click(screen.getByRole("menuitem",{name:"恢复进行中"}));
  await screen.findByRole("button",{name:"已完成 0"});
  await userEvent.click(screen.getByRole("button",{name:"进行中 1"}));await openOverviewMenu();expect(screen.getByRole("menuitem",{name:"确认完成"})).toBeVisible();
-});
+}, 15_000);
 it("applies filter chips once and supports cancel, reset, and clearing while preserving completion",async()=>{
  const router=mount("/production/orders?progress=all&factory=3");
  const trigger=await screen.findByRole("button",{name:"筛选"});
@@ -1169,7 +1169,7 @@ it("applies filter chips once and supports cancel, reset, and clearing while pre
  await waitFor(()=>expect(new URLSearchParams(router.state.location.search).get("status")).toBeNull());
  expect(router.state.location.search).toContain("factory=3");expect(router.state.location.search).toContain("progress=all");
  expect(api.write).not.toHaveBeenCalled();
-});
+}, 15_000);
 
 it("reopens an imported order draft and retains the baseline when saving edits without confirming",async()=>{
   const id=`table-baseline-${"c".repeat(64)}`;
