@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "c1d561803bc9ea159ea300208834a6e7ab968904",
-  "source_tree": "98d805fb866bd3fb413069258a8c188ce5df87fc",
+  "source_sha": "5826c2015f03322967eb139356f435b9c4525069",
+  "source_tree": "b33581414d15a1d3d7844dd11c19432ba01bc193",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -3824,8 +3824,8 @@
     },
     {
       "path": "frontend/playwright.config.ts",
-      "git_blob": "d86c1d88728cdeea560b969dbde6f0149dbdc24e",
-      "sha256": "f9cdc7073bfd5fb80681321977029cf726caf25de61fc93caa26ce14e16aa8af"
+      "git_blob": "129184bc786a1f86fb28d7111e6c3ea0c62c3e2f",
+      "sha256": "6263aaa32cb69f830868c09a967c30aec9bcbe1857df87967bf0c659fc349dad"
     },
     {
       "path": "frontend/playwright.storybook.config.ts",
