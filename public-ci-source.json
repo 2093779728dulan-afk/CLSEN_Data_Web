@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "fb03160a05256e761154e68586554b3909ee0931",
-  "source_tree": "92618ae368287848bdc1746a34666105986217cc",
+  "source_sha": "9dd8e4231076f2d03a9a41aa3073bbf7a1c30ced",
+  "source_tree": "61c312a0c5dbfac506e939126ee355639a8af024",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -2299,8 +2299,8 @@
     },
     {
       "path": "backend/tests/integration/analytics_load_support.py",
-      "git_blob": "fb0572448d63e2c385dfc1699eaf10d845b2004f",
-      "sha256": "ab1b1cb0d462e77b54aab069ed9ba6b2f4df17e1e47461d9d7b45ea9eb588395"
+      "git_blob": "3bce6adfc2643df90a5fa2299ecbcd89f9ca7a20",
+      "sha256": "8dd9ff0f397a61c660ac362f1f8516c8ca1bc3da744973e5f362034a9ddae654"
     },
     {
       "path": "backend/tests/integration/analytics_mcp_gateway_support.py",
@@ -6499,8 +6499,8 @@
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.test.tsx",
-      "git_blob": "0045231294a5a768f7953718ba9e4a1dc719bf8b",
-      "sha256": "4104b7c1ab323d2fc3b14e507873e5b632ba2c47e46b778293dc9674b4e68e97"
+      "git_blob": "873bceb9aba031642ccb83e350da8effcf8e83b0",
+      "sha256": "4115ff6f4258f5ea7297416dd76cbe5634756cde9189e5b9b7741f0e8e3d4eaa"
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.tsx",
@@ -6959,8 +6959,8 @@
     },
     {
       "path": "frontend/src/features/production/inventory-sheet/InventoryOverviewSheet.test.tsx",
-      "git_blob": "5eb6ebd160d075e8e2a678ba1b2b670f18367c51",
-      "sha256": "e883c34e3118df1c0704b3e122b659bf4ae5dcd4ad19c8331115b8a32e3c2ed2"
+      "git_blob": "cfd3548f63bf85f38d893c20500b43528a314212",
+      "sha256": "625b0677c1fd41106a149da03ad7f4c8fe5552862e0ae1db5b1d2f58a339bda2"
     },
     {
       "path": "frontend/src/features/production/inventory-sheet/InventoryOverviewSheet.tsx",

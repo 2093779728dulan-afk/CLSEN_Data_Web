@@ -5,46 +5,46 @@ import hashlib
 import json
 import math
 import os
+import sys
 from pathlib import Path
 from time import perf_counter, process_time
 from typing import Any
 
 
 def working_set_bytes() -> int | None:
-    if os.name != "nt":
-        return None
-    import ctypes
-    from ctypes import wintypes
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
 
-    class Counters(ctypes.Structure):
-        _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [
-            (name, ctypes.c_size_t)
-            for name in (
-                "peak_working",
-                "working",
-                "peak_paged",
-                "paged",
-                "peak_nonpaged",
-                "nonpaged",
-                "pagefile",
-                "peak_pagefile",
-            )
+        class Counters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [
+                (name, ctypes.c_size_t)
+                for name in (
+                    "peak_working",
+                    "working",
+                    "peak_paged",
+                    "paged",
+                    "peak_nonpaged",
+                    "nonpaged",
+                    "pagefile",
+                    "peak_pagefile",
+                )
+            ]
+
+        counters = Counters()
+        counters.cb = ctypes.sizeof(counters)
+        ctypes.windll.kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        handle = ctypes.windll.kernel32.GetCurrentProcess()
+        ctypes.windll.psapi.GetProcessMemoryInfo.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(Counters),
+            wintypes.DWORD,
         ]
-
-    counters = Counters()
-    counters.cb = ctypes.sizeof(counters)
-    ctypes.windll.kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-    handle = ctypes.windll.kernel32.GetCurrentProcess()
-    ctypes.windll.psapi.GetProcessMemoryInfo.argtypes = [
-        wintypes.HANDLE,
-        ctypes.POINTER(Counters),
-        wintypes.DWORD,
-    ]
-    ctypes.windll.psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
-    if ctypes.windll.psapi.GetProcessMemoryInfo(
-        handle, ctypes.byref(counters), counters.cb
-    ):
-        return int(counters.working)
+        ctypes.windll.psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+        if ctypes.windll.psapi.GetProcessMemoryInfo(
+            handle, ctypes.byref(counters), counters.cb
+        ):
+            return int(counters.working)
     return None
 
 

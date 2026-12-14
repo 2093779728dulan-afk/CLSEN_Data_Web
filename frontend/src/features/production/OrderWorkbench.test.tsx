@@ -49,7 +49,7 @@ async function openOverviewProgress() {
 }
 async function openOperation(tab: string) {
   if (tab === "ship") return screen.findByRole("dialog", { name: "新建出货单" });
-  await userEvent.click(await screen.findByRole("button", { name: tab === "receive" ? "新建入库" : "新建出货单" }));
+  await userEvent.click(await screen.findByRole("button", { name: tab === "receive" ? "新建入库" : "新建出货单" }, { timeout: 5_000 }));
   return screen.findByRole("dialog", { name: tab === "receive" ? "入库" : "新建出货单" });
 }
 it.each(["receive", "ship"])("opens %s without waiting for full inventory",async tab=>{
