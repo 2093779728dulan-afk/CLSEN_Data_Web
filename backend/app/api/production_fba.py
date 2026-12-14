@@ -68,6 +68,7 @@ Command = Literal[
     "batch-save",
     "batch-confirm",
     "batch-abandon",
+    "batch-history",
     "actions",
     "action-reverse",
     "quality",

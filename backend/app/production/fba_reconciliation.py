@@ -173,9 +173,17 @@ def inventory_view(
                 }
             )
     for batch in state.get("batches", []):
-        if str(batch["scope_id"]) == scope_id and batch["status"] in (
-            "DRAFT",
-            "PARTIAL",
+        if (
+            str(batch["scope_id"]) == scope_id
+            and batch["status"]
+            in (
+                "DRAFT",
+                "PARTIAL",
+            )
+            and (
+                batch.get("source_kind") == "MANUAL"
+                or int(batch.get("pending_rows", 1)) > 0
+            )
         ):
             issues.append(
                 {
@@ -234,6 +242,11 @@ def reconcile(state: dict[str, Any], scope_id: str) -> dict[str, Any]:
         reverse=True,
     )
     rows = []
+    ledger_totals = {
+        str(row["sku_id"]): int(row["units"])
+        for row in state.get("ledger_totals", [])
+        if str(row["scope_id"]) == scope_id
+    }
     for identity in identities:
         sku = str(identity["sku_id"])
         stock = next(
@@ -258,7 +271,13 @@ def reconcile(state: dict[str, Any], scope_id: str) -> dict[str, Any]:
             if str(event["scope_id"]) == scope_id and str(event["sku_id"]) == sku
         ]
         counted = sum(int(event["units"]) for event in counts)
-        expected = receipt - fulfilled + returned + counted
+        # Older saved state views lack this projection. Current Java states use
+        # every authoritative ledger event, including opening and reversals.
+        expected = (
+            ledger_totals.get(sku, 0)
+            if "ledger_totals" in state
+            else receipt - fulfilled + returned + counted
+        )
         observation = next(
             (
                 a

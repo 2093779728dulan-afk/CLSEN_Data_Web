@@ -92,6 +92,87 @@ class FbaUnifiedReceiptsDatabaseTest {
     JsonNode confirm(JsonNode draft) {
         return call("fba-unified-confirm",Map.of("batch_id",draft.path("id").asText(),"expected_revision",draft.path("revision").asText()));
     }
+    @Test void ledgerTotalsIncludeOpeningCountAndItsReversal() {
+        tx.executeWithoutResult(t->inventory.recordFbaOpening(actor,new InventoryService.Key(2,1,1001),10,UUID.randomUUID().toString(),"SIM opening","2026-10-01"));
+        var current=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
+        assertEquals("10",current.path("ledger_totals").get(0).path("units").asText());
+        call("fba-stocktake",Map.of("scope_id",Long.toString(scope),"expected_revision",scopeRevision(),"business_date","2026-12-05","reason","SIM closing count","lines",List.of(Map.of("sku_id","1001","units","12","balance_revision",db.queryForObject("SELECT revision FROM inventory_balance WHERE site_id=? AND warehouse_id=2 AND owner_id=1 AND sku_id=1001",String.class,site)))));
+        var counted=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
+        assertEquals("12",counted.path("ledger_totals").get(0).path("units").asText());
+        long document=db.queryForObject("SELECT MAX(id) FROM inventory_document WHERE site_id=?",Long.class,site);
+        call("documents/"+document+"/reverse",Map.of("expected_revision","2","warehouse_id","2","owner_id","1","reason","SIM reverse count"));
+        var reversed=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
+        assertEquals("10",reversed.path("ledger_totals").get(0).path("units").asText());
+        assertEquals(10,balance(1001));
+        for(var total:reversed.path("ledger_totals"))assertEquals(Long.toString(scope),total.path("scope_id").asText());
+    }
+    @Test void historicalReportExcludesOnlyUnprocessedRowsBeforeCutoffAndRetainsFacts() {
+        var originals=new ArrayList<Map<String,Object>>();
+        originals.add(reportRow(2,"10"));originals.add(reportRow(3,"-1"));
+        var sameDay=new LinkedHashMap<>(reportRow(4,"3"));sameDay.put("business_date","2026-12-05");originals.add(sameDay);
+        var later=new LinkedHashMap<>(reportRow(5,"4"));later.put("business_date","2026-12-06");originals.add(later);
+        originals.add(reportRow(6,"2"));
+        var request=Map.of("scope_id",Long.toString(scope),"filename","SIM mixed historical.csv","file_base64",Base64.getEncoder().encodeToString("SIM unchanged original".getBytes()),"_parsed",Map.of("rows",originals,"issues",List.of()));
+        var report=call("fba-uploads",request);
+        var decisions=new ArrayList<Map<String,Object>>();
+        decisions.add(Map.of("source_row","2","decision","NEW","event_key","SIM original receipt","reason","SIM actual physical receipt","allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","10"))));
+        for(int i=3;i<=6;i++)decisions.add(Map.of("source_row",Integer.toString(i),"decision","PENDING"));
+        var saved=call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","decisions",decisions,"reason","SIM partial receipt"));
+        var posted=call("fba-batch-confirm",Map.of("batch_id",saved.path("id").asText(),"expected_revision",saved.path("revision").asText(),"source_rows",List.of("2"),"reason","SIM confirm original receipt"));
+        long beforeEvents=events();
+        var archive=body(Map.of("batch_id",report.path("id").asText(),"expected_revision",posted.path("revision").asText(),"history_before","2026-12-05","reason","SIM user closing baseline; keep previous reports as history"));
+        var result=command("fba-batch-history",archive);
+        assertEquals(result,command("fba-batch-history",archive));
+        assertEquals("PARTIAL",result.path("status").asText());assertEquals("2",result.path("history_rows").asText());assertEquals("2",result.path("pending_rows").asText());
+        assertEquals(1,result.path("resolved").size());assertEquals(beforeEvents,events());assertEquals(10,balance(1001));
+        assertEquals("HISTORY",result.path("rows").get(1).path("posting_block").asText());assertNotEquals("HISTORY",result.path("rows").get(2).path("posting_block").asText());
+        var duplicate=call("fba-uploads",request);assertTrue(duplicate.path("exact_file_duplicate").asBoolean());assertEquals("2",duplicate.path("history_rows").asText());
+        assertEquals("fba_history_read_only",assertThrows(ProductionError.class,()->call("fba-batch-confirm",Map.of("batch_id",report.path("id").asText(),"expected_revision",result.path("revision").asText(),"source_rows",List.of("3"),"reason","SIM cannot receive archived negative row"))).code);
+        var forged=(tools.jackson.databind.node.ArrayNode)result.path("decisions").deepCopy();((tools.jackson.databind.node.ObjectNode)forged.get(1)).put("decision","NEW");
+        assertEquals("fba_history_read_only",assertThrows(ProductionError.class,()->call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision",result.path("revision").asText(),"decisions",forged,"reason","SIM cannot reactivate history"))).code);
+        assertEquals("fba_revision_conflict",assertThrows(ProductionError.class,()->call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision",posted.path("revision").asText(),"history_before","2026-12-05","reason","SIM stale"))).code);
+        var state=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
+        var summary=state.path("batches").get(0);assertEquals("2",summary.path("history_rows").asText());assertEquals("2",summary.path("pending_rows").asText());
+        assertEquals(beforeEvents,events());assertEquals(10,balance(1001));
+    }
+    @ParameterizedTest @CsvSource({"false","true"})
+    void mixedHistoricalReportEndsAfterRemainingRowsAreConfirmed(boolean unified) {
+        var old=new LinkedHashMap<>(reportRow(2,"2"));old.put("business_date","2026-11-02");
+        var report=call("fba-uploads",Map.of("scope_id",scope,"filename","SIM mixed completion.csv","file_base64",Base64.getEncoder().encodeToString("SIM mixed completion".getBytes()),"_parsed",Map.of("rows",List.of(old,reportRow(3,"3")),"issues",List.of())));
+        var archived=call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-11-03","reason","SIM baseline"));
+        assertEquals(0,balance(1001));assertEquals(0,events());
+        if(unified) {
+            var active=line("1",1001,"3",binding);active.put("batch_id",report.path("id").asText());active.put("source_row","3");
+            confirm(draft(List.of(active)));
+        } else {
+            var decisions=(tools.jackson.databind.node.ArrayNode)archived.path("decisions").deepCopy();
+            var active=decisions.addObject();active.put("source_row","3");active.put("decision","NEW");active.put("event_key","SIM active after history");active.put("reason","SIM actual receipt");
+            active.putArray("allocations").addObject().put("binding_id",Long.toString(binding)).put("units","3");
+            var saved=call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision",archived.path("revision").asText(),"decisions",decisions,"reason","SIM keep history and review active row"));
+            call("fba-batch-confirm",Map.of("batch_id",report.path("id").asText(),"expected_revision",saved.path("revision").asText(),"source_rows",List.of("3"),"reason","SIM actual active receipt"));
+        }
+        var state=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
+        JsonNode summary=null;for(var batch:state.path("batches"))if(batch.path("id").asText().equals(report.path("id").asText()))summary=batch;
+        assertNotNull(summary);assertEquals("ABANDONED",summary.path("status").asText());assertEquals("0",summary.path("pending_rows").asText());assertEquals("1",summary.path("history_rows").asText());
+        assertEquals(3,balance(1001));assertEquals(1,events());
+    }
+    @Test void whollyHistoricalReportEndsWithoutAnyReceiptOrBalanceChange() {
+        var report=upload("SIM historical report","4");
+        var result=call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-12-05","reason","SIM closing baseline"));
+        assertEquals("ABANDONED",result.path("status").asText());assertEquals("1",result.path("history_rows").asText());assertEquals("0",result.path("pending_rows").asText());
+        assertTrue(result.path("resolved").isEmpty());assertEquals(0,events());assertEquals(0,balance(1001));
+        assertEquals("HISTORY",result.path("history").get(result.path("history").size()-1).path("operation_kind").asText());
+    }
+    @Test void historyDecisionRequiresWriteRoleOwnSiteAndValidDate() {
+        var report=upload("SIM permission history","4");
+        var request=body(Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-12-05","reason","SIM history permission"));
+        var viewer=new ProductionContext(site,1,Set.of("viewer"),"SIM viewer");
+        assertThrows(ProductionError.class,()->tx.execute(t->inventory.command(viewer,"fba-batch-history",request,request.path("operation_token").asText())));
+        var otherSite=new ProductionContext(site+1,1,Set.of("data_manager"),"SIM other site");
+        assertThrows(ProductionError.class,()->tx.execute(t->inventory.command(otherSite,"fba-batch-history",request,request.path("operation_token").asText())));
+        assertEquals("fba_history_date_invalid",assertThrows(ProductionError.class,()->call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-02-30","reason","SIM invalid date"))).code);
+        assertEquals(0,events());assertEquals(0,balance(1001));
+    }
     void reference() {
         if(db.queryForObject("SELECT COUNT(*) FROM fba_reference WHERE site_id=? AND scope_id=? AND reference_key=?",Long.class,site,scope,"SIM-REF".getBytes())>0)return;
         call("fba-references",Map.of("scope_id",scope,"shipment_id",shipment,"expected_shipment_revision","1","reference_id","SIM-REF","reason","SIM confirmed platform reference"));

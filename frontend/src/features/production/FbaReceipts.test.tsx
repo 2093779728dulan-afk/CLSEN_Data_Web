@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -19,6 +19,35 @@ beforeEach(() => {
     showModal: { configurable: true, value: function(this: HTMLDialogElement) { this.setAttribute("open", ""); } },
     close: { configurable: true, value: function(this: HTMLDialogElement) { this.removeAttribute("open"); } },
   });
+});
+
+it.each([false,true])("moves only pre-cutoff unresolved rows to history without reporting inventory receipt (viewer=%s)",async viewer=>{
+  api.read.mockReset();api.write.mockReset();
+  const scope={id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
+  const original={quantity:"2",fingerprint:"SIM",occurred_at:"2026-11-04T03:00:00-08:00",identity:{sku_id:"11",tracked:true},raw:{MSKU:"SIM-SKU","Event Type":"Receipts"},ledger_kind:"RECEIPT" as const,bindings:[],existing_candidates:[],same_file_candidates:[],business_date:"2026-11-04"};
+  const rows=[{...original,source_row:2},{...original,source_row:3,quantity:"-1",ledger_kind:"CORRECTION" as const},{...original,source_row:4,business_date:"2026-12-05"},{...original,source_row:5,business_date:"2026-12-06"},{...original,source_row:6}];
+  const batch:FbaBatch={id:"7",scope_id:"1",filename:"SIM-history.csv",digest:"a".repeat(64),revision:"3",status:"PARTIAL",source_kind:"REPORT",rows,decisions:rows.map(row=>({source_row:String(row.source_row),decision:"PENDING"})),resolved:[{source_row:"6",event_id:"1",decision:"NEW",evidence:"SIM processed",confirmed_units:"2"}],issues:[],history:[]};
+  const archived:FbaBatch={...batch,revision:"4",history_rows:"2",pending_rows:"2",rows:rows.map(row=>row.source_row<4?{...row,posting_block:"HISTORY",history_before:"2026-12-05"}:row),decisions:batch.decisions.map(row=>Number(row.source_row)<4?{...row,decision:"HISTORY",history_before:"2026-12-05",reason:"SIM updated closing table"}:row)};
+  let current=batch;
+  api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("/batches/7")?current:{items:[]}));
+  api.write.mockImplementation(()=>{current=archived;return Promise.resolve(archived);});
+  const received=vi.fn(),reload=vi.fn();
+  render(<AuthzGenerationProvider boundary={{principalId:1,roles:[viewer?"viewer":"data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=7"]}><FbaReceipts data={{references:[],batches:[batch],events:[]} as unknown as FbaState} scope={scope} catalog={[]} canWrite={!viewer} refresh={0} reload={reload} onReceived={received}/></ReceiptRouter></AuthzGenerationProvider>);
+  await screen.findByRole("heading",{name:"SIM-history.csv"});
+  if(viewer){expect(screen.queryByRole("button",{name:"将旧报告归入历史"})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();return;}
+  await userEvent.click(screen.getByRole("button",{name:"将旧报告归入历史"}));
+  const dialog=screen.getByRole("dialog",{name:"将旧报告归入历史"});
+  fireEvent.change(within(dialog).getByLabelText("库存基准日期",{exact:false}),{target:{value:"2026-12-05"}});
+  await userEvent.type(within(dialog).getByLabelText("历史处理依据",{exact:false}),"SIM updated closing table");
+  expect(within(dialog).getByText("2026-12-05之前的未处理行：2行；当天及之后保留待处理。")).toBeVisible();
+  await userEvent.click(within(dialog).getByRole("button",{name:"确认归入历史 2 行"}));
+  await waitFor(()=>expect(reload).toHaveBeenCalledTimes(1));
+  expect(api.write).toHaveBeenCalledTimes(1);
+  expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/fba/commands/batch-history");
+  expect(api.write.mock.calls[0]?.[1]).toMatchObject({body:{batch_id:"7",expected_revision:"3",history_before:"2026-12-05",reason:"SIM updated closing table"}});
+  expect(received).not.toHaveBeenCalled();
+  expect(await screen.findAllByText("历史忽略 · 2026-12-05之前")).toHaveLength(2);
+  expect(within(screen.getByRole("table",{name:"分类账核对"})).getByText("2026-12-05")).toBeVisible();
 });
 
 it("opens historical reconciliation directly at the original report upload without requiring a live shipment",async()=>{

@@ -2,7 +2,7 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: 153e879669364af04dec93fc1babbe2aee6fa7370c5a7016b8ac44357ec05bc8
+// OpenAPI SHA-256: bf65061ad93a4aa6cd2d3f99bd4ea2025e3d1d8d47033460643c16d95c72f26f
 
 export interface components {
   schemas: {
@@ -2643,7 +2643,7 @@ export interface operations {
   };
   "command_api_production_fba_commands__command__post": {
     security: "SessionCookie";
-    path: { "command": "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
+    path: { "command": "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "batch-history" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
     query: Record<string, never>;
     headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
