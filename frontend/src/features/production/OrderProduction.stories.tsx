@@ -1,9 +1,15 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
 import { ProductionCorrectionDialog, ProductionReceiptPending, type ProductionPendingPage } from "./OrderProduction";
-function Preview({empty=false,review=false,withdrawal=false}:{empty?:boolean;review?:boolean;withdrawal?:boolean}){
+type PreviewProps = {empty?:boolean;review?:boolean;withdrawal?:boolean};
+function Preview(props: PreviewProps){
+  const {empty=false,review=false,withdrawal=false}=props;
+  const router=useMemo(()=>createMemoryRouter([{path:"*",element:<PreviewContent empty={empty} review={review} withdrawal={withdrawal}/>}]),[empty,review,withdrawal]);
+  return <RouterProvider router={router}/>;
+}
+function PreviewContent({empty=false,review=false,withdrawal=false}:PreviewProps){
   const [ready,setReady]=useState(false);
   useLayoutEffect(()=>{
     const original=globalThis.fetch;
@@ -16,7 +22,7 @@ function Preview({empty=false,review=false,withdrawal=false}:{empty?:boolean;rev
     };
     setReady(true);return()=>{globalThis.fetch=original;};
   },[empty,review]);
-  return ready?<AuthzGenerationProvider boundary={{principalId:900,roles:[withdrawal?"data_manager":"viewer"],siteId:review?9903:empty?9902:9901,siteConfigVersionId:1}} onRevoked={()=>undefined}><MemoryRouter>{withdrawal?<ProductionCorrectionDialog intent="WITHDRAW_MISREPORT" search={new URLSearchParams()} returnFocus={null} close={()=>undefined} saved={()=>undefined}/>:<ProductionReceiptPending search={new URLSearchParams({progress:"active"})} canWrite={false} refresh={0}/>}</MemoryRouter></AuthzGenerationProvider>:null;
+  return ready?<AuthzGenerationProvider boundary={{principalId:900,roles:[withdrawal?"data_manager":"viewer"],siteId:review?9903:empty?9902:9901,siteConfigVersionId:1}} onRevoked={()=>undefined}>{withdrawal?<ProductionCorrectionDialog intent="WITHDRAW_MISREPORT" search={new URLSearchParams()} returnFocus={null} close={()=>undefined} saved={()=>undefined}/>:<ProductionReceiptPending search={new URLSearchParams({progress:"active"})} canWrite={false} refresh={0}/>}</AuthzGenerationProvider>:null;
 }
 const meta={title:"Production/Order Pending Receipts",component:Preview,parameters:{layout:"padded"}} satisfies Meta<typeof Preview>;
 export default meta;

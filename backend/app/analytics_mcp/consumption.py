@@ -121,8 +121,7 @@ CONSUMPTION_CONTRACT: dict[str, Any] = {
             "含结构化与文本，不含预算说明/外壳，不是Token；旧调用无任务累计限制。"
         ),
         "stop": (
-            "耗尽/过期说明未读范围，不自动重开引用绕过；"
-            "两个项目分别受各自来源控制。"
+            "耗尽/过期说明未读范围，不自动重开引用绕过；两个项目分别受各自来源控制。"
         ),
         "breakdown_pages": (
             "breakdown_page及breakdown_page_size按周期分组分页，sku_id"

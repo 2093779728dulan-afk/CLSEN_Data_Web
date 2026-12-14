@@ -251,8 +251,12 @@ def test_runtime_can_insert_and_lock_dataset_lock_rows_without_deleting_them() -
     assert "daily_dataset_locks" not in runtime["update"]
     assert runtime["update_columns"] == {
         "analytics_mcp_grants": [
-            "state", "token_sha256", "expires_at", "version",
-            "activated_at", "revoked_at",
+            "state",
+            "token_sha256",
+            "expires_at",
+            "version",
+            "activated_at",
+            "revoked_at",
         ],
         "daily_dataset_locks": ["lock_revision"],
         "report_publication_revisions": [

@@ -12,7 +12,7 @@ from app.analytics.analysis_repository import (
     AnalysisSkuNotFound,
     MySqlSalesAnalysisRepository,
 )
-from app.analytics.analysis_service import quantity_metrics
+from app.analytics.analysis_service import aggregate_totals, quantity_metrics
 from app.analytics.style_models import StyleCardResponse
 from app.analytics.style_repository import (
     MySqlStyleAnalyticsRepository,
@@ -527,7 +527,7 @@ def test_calendar_report_availability_batch_and_snapshot(
         "return_sales_ratio" not in period["facts"] for period in ratio_body["periods"]
     )
     # Notes share the effective return joins, while default reports stay text-free.
-    notes_params = {
+    notes_params: dict[str, Any] = {
         "from_date": REPORT_DATE.isoformat(),
         "to_date": REPORT_DATE.isoformat(),
         "return_basis": "report_date",
@@ -544,7 +544,7 @@ def test_calendar_report_availability_batch_and_snapshot(
         == overview["summary"]["with_comment_records"]
         + overview["summary"]["without_comment_records"]
     )
-    preview_params = notes_params | {
+    preview_params: dict[str, Any] = notes_params | {
         "view": "previews",
         "expected_snapshot": overview["snapshot"],
     }
@@ -565,7 +565,7 @@ def test_calendar_report_availability_batch_and_snapshot(
     )
     assert next_notes.status_code == 200, next_notes.text
     assert next_notes.json()["items"][0]["source_key_id"] != note["source_key_id"]
-    detail_params = notes_params | {
+    detail_params: dict[str, Any] = notes_params | {
         "view": "detail",
         "source_key_id": note["source_key_id"],
         "expected_snapshot": overview["snapshot"],
@@ -612,7 +612,7 @@ def test_calendar_report_availability_batch_and_snapshot(
     from app.analytics.return_comments import REDACTION_PATTERNS
     from app.analytics.return_comments_repository import filtered_comment_expression
 
-    from tests.integration.test_style_analytics_api import _create_user, _login
+    from tests.integration.test_authentication_api import _create_user, _login
 
     expression = filtered_comment_expression().replace(
         "report_rows.customer_comments", ":synthetic_comment"
@@ -789,7 +789,7 @@ def test_calendar_report_availability_batch_and_snapshot(
     import app.analytics.report_repository as report_module
 
     calls: list[None] = []
-    aggregate = report_module.aggregate_totals
+    aggregate = aggregate_totals
 
     def counted(*args: Any, **kwargs: Any) -> Any:
         calls.append(None)
@@ -1377,7 +1377,7 @@ def test_analysis_http_contract_permissions_and_validation(
     style_api_client: TestClient,
 ) -> None:
     client = style_api_client
-    params = {
+    params: dict[str, Any] = {
         "from": REPORT_DATE.isoformat(),
         "to": REPORT_DATE.isoformat(),
         "return_basis": "report_date",
@@ -1620,7 +1620,7 @@ def test_ledger_stable_selection_scope_and_quantities(
     case = cast(
         ApprovedStyleAnalyticsCase, request.getfixturevalue("style_analytics_case")
     )
-    params = {
+    params: dict[str, Any] = {
         "from": REPORT_DATE.isoformat(),
         "to": REPORT_DATE.isoformat(),
         "return_basis": "report_date",

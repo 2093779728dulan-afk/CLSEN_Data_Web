@@ -104,15 +104,11 @@ def error_payload(
     elif code == "read_budget_exhausted":
         action = "stop_current_read"
         message = (
-            "本次读取预算已用完；说明已读及未读范围，"
-            "不自动更换引用或重开预算绕过。"
+            "本次读取预算已用完；说明已读及未读范围，不自动更换引用或重开预算绕过。"
         )
     elif code == "read_budget_expired":
         action = "restart_read"
-        message = (
-            "读取引用已过期或失效；说明未读范围，"
-            "等待操作者明确开启新一轮读取。"
-        )
+        message = "读取引用已过期或失效；说明未读范围，等待操作者明确开启新一轮读取。"
     elif code == "comment_read_budget_exhausted":
         action = "stop_current_read"
         message = (

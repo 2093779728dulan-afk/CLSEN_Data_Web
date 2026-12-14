@@ -73,7 +73,8 @@ def test_pool_environment_preserves_defaults_and_explicit_worker_budget(
         "mysql+pymysql://test_user:synthetic@localhost/clsen_data_test?charset=utf8mb4",
     )
     for key, value in (
-        ("APP_DATABASE_POOL_SIZE", "8"), ("APP_DATABASE_MAX_OVERFLOW", "2"),
+        ("APP_DATABASE_POOL_SIZE", "8"),
+        ("APP_DATABASE_MAX_OVERFLOW", "2"),
     ):
         if configured:
             monkeypatch.setenv(key, value)

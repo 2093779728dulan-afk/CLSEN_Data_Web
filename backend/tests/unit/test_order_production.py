@@ -1,15 +1,19 @@
 """Production correction adapters preserve identity authority and operation keys."""
 
 from types import SimpleNamespace
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from app.api import production as api
 from app.api.errors import ApiError
+from app.site_context import CurrentSiteContext
+from fastapi import Request
 from pydantic import ValidationError
+from sqlalchemy.engine import Engine
 
 
-def correction(**extra):
+def correction(**extra: Any) -> api.ProductionCorrectionInput:
     return api.ProductionCorrectionInput.model_validate(
         {
             "effective_date": "2026-12-12",
@@ -32,7 +36,7 @@ def correction(**extra):
     )
 
 
-def test_model_preserves_explicit_zero_and_rejects_invalid_identities():
+def test_model_preserves_explicit_zero_and_rejects_invalid_identities() -> None:
     assert correction().orders[0].lines[0].produced_units == "0"
     with pytest.raises(ValidationError):
         api.ProductionCorrectionLine(
@@ -44,11 +48,14 @@ def test_model_preserves_explicit_zero_and_rejects_invalid_identities():
         )
 
 
-def test_confirmation_uses_same_key_and_server_catalog(monkeypatch):
-    captured = {}
-    context, engine = object(), object()
-    request = SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(settings=object()))
+def test_confirmation_uses_same_key_and_server_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+    context, engine = cast(CurrentSiteContext, object()), cast(Engine, object())
+    request = cast(
+        Request,
+        SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=object()))),
     )
     monkeypatch.setattr(api, "require_catalog_manager", lambda c: None)
     monkeypatch.setattr(
@@ -56,7 +63,13 @@ def test_confirmation_uses_same_key_and_server_catalog(monkeypatch):
     )
     monkeypatch.setattr(api, "_operation_actor", lambda *args: "SIM operator")
 
-    def send(settings, received_context, method, path, **options):
+    def send(
+        settings: Any,
+        received_context: CurrentSiteContext,
+        method: str,
+        path: str,
+        **options: Any,
+    ) -> dict[str, Any]:
         captured.update(context=received_context, method=method, path=path, **options)
         return {"status": "COMPLETED"}
 
@@ -80,16 +93,22 @@ def test_confirmation_uses_same_key_and_server_catalog(monkeypatch):
         )
 
 
-def test_preview_requires_write_role_and_does_not_send_business_command(monkeypatch):
-    def deny(context):
+def test_preview_requires_write_role_and_does_not_send_business_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def deny(context: CurrentSiteContext) -> None:
         raise ApiError(403, "role_forbidden", "SIM viewer")
 
     monkeypatch.setattr(api, "require_catalog_manager", deny)
     with pytest.raises(ApiError):
-        api.production_correction_preview(object(), object(), correction())
+        api.production_correction_preview(
+            cast(Request, object()), cast(CurrentSiteContext, object()), correction()
+        )
 
 
-def test_withdrawal_mode_keeps_fixed_positive_quantity_and_rejects_mixed_inputs():
+def test_withdrawal_mode_keeps_fixed_positive_quantity_and_rejects_mixed_inputs() -> (
+    None
+):
     order = correction().model_dump(mode="json")["orders"][0]
     order["lines"][0].pop("produced_units")
     order["lines"][0]["withdraw_units"] = "20"
@@ -107,14 +126,23 @@ def test_withdrawal_mode_keeps_fixed_positive_quantity_and_rejects_mixed_inputs(
         correction(intent="WITHDRAW_MISREPORT", orders=[order])
 
 
-def test_withdrawal_preview_preserves_intent_without_any_inventory_command(monkeypatch):
-    captured = {}
-    request = SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(settings=object()))
+def test_withdrawal_preview_preserves_intent_without_any_inventory_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+    request = cast(
+        Request,
+        SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=object()))),
     )
     monkeypatch.setattr(api, "require_catalog_manager", lambda c: None)
 
-    def send(settings, context, method, path, **options):
+    def send(
+        settings: Any,
+        context: CurrentSiteContext,
+        method: str,
+        path: str,
+        **options: Any,
+    ) -> dict[str, Any]:
         captured.update(path=path, **options)
         return {"groups": []}
 
@@ -123,7 +151,9 @@ def test_withdrawal_preview_preserves_intent_without_any_inventory_command(monke
     order["lines"][0].pop("produced_units")
     order["lines"][0]["withdraw_units"] = "12"
     api.production_correction_preview(
-        request, object(), correction(intent="WITHDRAW_MISREPORT", orders=[order])
+        request,
+        cast(CurrentSiteContext, object()),
+        correction(intent="WITHDRAW_MISREPORT", orders=[order]),
     )
     assert captured["path"] == "order-production/corrections/preview"
     assert captured["body"]["intent"] == "WITHDRAW_MISREPORT"

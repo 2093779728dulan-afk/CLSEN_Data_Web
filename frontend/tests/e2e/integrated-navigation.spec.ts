@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { reportFixture, briefFixture, calendarFixture } from "./salesReportTestFixture";
 import { detailFixture } from "../../src/features/products/ProductDetailAnalysisView.fixtures";
 import { ledgerCategories, ledgerFixture } from "../../src/features/products/ProductLedgerView.fixtures";
 import { parseProductDetailSearch } from "../../src/features/products/productDetailState";
@@ -19,6 +20,11 @@ async function install(page: Page, role: "viewer" | "data_manager" = "viewer") {
     const failure = () => route.fulfill({ status: 503, json: { error: { code: "fictional_failure", message: "虚构跨页读取失败" } } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: `synthetic-navigation-${role}`, display_name: "虚构串联账号", roles: [role] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构美国站点", site_config_version_id: 2, source_timezone: "America/Los_Angeles", reporting_timezone: "America/Los_Angeles", currency_code: "USD" } });
+    if (path === "/api/dashboard/sales-report") return route.fulfill({ json: url.searchParams.get("view") === "calendar" ? calendarFixture() : url.searchParams.get("view") === "brief" ? briefFixture() : reportFixture() });
+    if (path === "/api/dashboard/sales-records") {
+      if (state.detailFailure) return failure();
+      return route.fulfill({ json: { schema_version: "clsen-sales-records-v1", site_id: "1", site_code: "US", report_source_scope_id: "1", snapshot: "e".repeat(64), observations: [{ report_date: url.searchParams.get("from"), report_type: "business_report", style_code: "10001", sku_id: "11", standard_color: "Red", standard_size: "S", source_key_id: "1", version_id: "2", values: { sku: "DEMO-RED-S", child_asin: "DEMO-ASIN", units_ordered: 12 } }], page: 1, has_more: false, next_page: null, unmapped_sku_count: 0, platform_identity_state: "confirmed", source_report_coverage: { days: [] }, provenance: ledgerFixture().provenance } });
+    }
     if (path === "/api/catalog/categories") return route.fulfill({ json: { categories: ledgerCategories } });
     if (path === "/api/dashboard/styles/501/card") {
       if (state.detailFailure) return failure();
@@ -82,47 +88,35 @@ async function primaryNavigation(page: Page, width: number, label: string) {
 }
 
 for (const width of [1280, 390]) {
-  test(`ledger to detail retains URL, stable identity, recovery and return focus at ${width}px`, async ({ page }, testInfo) => {
+  test(`ledger to records retains URL, stable identity, recovery and browser history at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    if (width === 390) await page.emulateMedia({ reducedMotion: "reduce" });
     const fixture = await install(page);
     await page.goto("/products?from=2026-08-22&to=2026-08-24");
-    await page.getByRole("combobox", { name: "筛选主分类", exact: true }).selectOption("1");
-    await page.getByRole("combobox", { name: "筛选细分类", exact: true }).selectOption("2");
-    await page.getByRole("textbox", { name: "款号或标准名称", exact: true }).fill("10001");
-    await page.getByRole("button", { name: "应用筛选", exact: true }).click();
-    await page.getByRole("button", { name: "销售贡献", exact: true }).click();
-    await page.getByRole("combobox", { name: "退货日期", exact: true }).selectOption("report_date");
-    await expect(page).toHaveURL(/return_basis=report_date/);
-    // BrowserRouter updates the address before React commits the controlled field.
-    await expect(page.getByRole("combobox", { name: "退货日期", exact: true })).toHaveValue("report_date");
-    await page.getByRole("combobox", { name: "事实版本", exact: true }).selectOption("catalog_snapshot");
-    await expect(page).toHaveURL(/fact_basis=catalog_snapshot/);
-    await expect(page.getByRole("combobox", { name: "退货日期", exact: true })).toHaveValue("report_date");
-    await expect(page.getByRole("combobox", { name: "筛选细分类", exact: true })).toHaveValue("2");
-    await expect(page).toHaveURL(/category_id=2&search=10001&sort=sales/);
-    const trigger = page.getByRole("button", { name: "查看款号 10001 商品信息", exact: true });
-    await expect(trigger).toBeEnabled(); const ledgerUrl = page.url();
-    await trigger.focus(); await page.keyboard.press("Enter");
-    await expect(page.getByRole("link", { name: "进入款式详情" })).toHaveAttribute("href", /return_basis=report_date&fact_basis=catalog_snapshot/);
-    await page.getByRole("link", { name: "进入款式详情" }).click();
-    await expect(page).toHaveURL(/\/products\/501\?/);
-    await expect(page.getByRole("heading", { name: "标准轻量夹克", exact: true })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "报表日期", exact: true })).toBeChecked();
-    fixture.state.detailFailure = true;
-    await page.getByRole("radio", { name: "销售额", exact: true }).click();
-    await expect(page.getByRole("alert")).toContainText("产品详情读取失败");
+    await page.getByRole("button", { name: "查找款式", exact: true }).click();
+    const locator = page.getByRole("dialog", { name: "查找款式", exact: true });
+    await locator.getByRole("combobox", { name: "筛选主分类", exact: true }).selectOption("1");
+    await locator.getByRole("combobox", { name: "筛选细分类", exact: true }).selectOption("2");
+    await locator.getByRole("textbox", { name: "款号或标准名称", exact: true }).fill("10001");
+    await locator.getByRole("button", { name: "查找", exact: true }).click();
+    await expect(page).toHaveURL(/search=10001/);
+    const ledgerUrl = page.url();
+    await page.getByRole("button", { name: "查看款号 10001 商品信息", exact: true }).click();
+    await expect(page.getByRole("link", { name: "查看日报记录", exact: true })).toHaveAttribute("href", /style_ids=501/);
+    await page.getByRole("link", { name: "查看日报记录", exact: true }).click();
+    await expect(page).toHaveURL(/\/products\/daily\?.*style_ids=501/);
+    const records = page.getByRole("table", { name: "日报源记录", exact: true });
+    await expect(records).toContainText("DEMO-RED-S");
+    fixture.state.detailFailure = true; await page.reload();
+    await expect(page.getByRole("alert")).toContainText("日报记录读取失败");
     fixture.state.detailFailure = false;
-    await page.getByRole("button", { name: "按原条件重试", exact: true }).click();
-    await expect(page.getByRole("img", { name: /产品每日趋势.*销售额/ })).toBeVisible();
-    await page.reload(); await expect(page.getByRole("heading", { name: "标准轻量夹克", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "产品总表", exact: true }).click();
-    await expect(page).toHaveURL(ledgerUrl); await expect(trigger).toBeFocused();
-    await expect(page.getByRole("textbox", { name: "款号或标准名称", exact: true })).toHaveValue("10001");
-    await expect(page.getByRole("combobox", { name: "筛选细分类", exact: true })).toHaveValue("2");
-    await page.goBack(); await expect(page.getByRole("heading", { name: "标准轻量夹克", exact: true })).toBeVisible();
-    await page.goForward(); await expect(page).toHaveURL(ledgerUrl); await expect(trigger).toBeFocused();
+    await page.getByRole("button", { name: "重新读取第一页", exact: true }).click();
+    await expect(records).toContainText("DEMO-RED-S");
+    await page.goBack(); await expect(page).toHaveURL(ledgerUrl);
+    await expect(locator.getByRole("textbox", { name: "款号或标准名称", exact: true })).toHaveValue("10001");
+    await expect(locator.getByRole("combobox", { name: "筛选细分类", exact: true })).toHaveValue("2");
+    await page.goForward(); await expect(records).toContainText("DEMO-RED-S");
     await page.screenshot({ path: testInfo.outputPath(`integrated-ledger-${width}.png`), fullPage: true });
+    expect(fixture.reads.some(url => url.pathname.endsWith("sales-records") && url.searchParams.getAll("style_ids").includes("501"))).toBe(true);
     expect(fixture.errors).toEqual([]); expect(fixture.unexpected).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -140,7 +134,7 @@ for (const width of [1280, 390]) {
     await expect(page.getByText("系统永久身份 STYLE #701", { exact: false })).toBeVisible();
     await page.getByRole("link", { name: "返回商品主档", exact: true }).click();
     await expect(search).toHaveValue("同名示例商品"); await expect(links).toHaveCount(2);
-    await primaryNavigation(page, width, "产品分析"); await expect(page.getByRole("heading", { name: "产品总表", exact: true })).toBeVisible();
+    await primaryNavigation(page, width, "产品分析"); await expect(page.getByRole("heading", { name: "经营数据核对", exact: true })).toBeVisible();
     await primaryNavigation(page, width, "商品主档"); await expect(search).toHaveValue("同名示例商品");
     await primaryNavigation(page, width, "版本记录"); await expect(page.getByRole("heading", { name: "版本记录", exact: true })).toBeVisible();
     await page.goBack(); await expect(search).toHaveValue("同名示例商品");
@@ -172,7 +166,7 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole("combobox", { name: "日期状态", exact: true })).toHaveValue("partial");
     await page.goBack(); await expect(page.getByRole("region", { name: "单日只读发布详情", exact: true })).toBeVisible();
     await page.goForward(); await expect(table.getByRole("row")).toHaveCount(2);
-    await primaryNavigation(page, width, "产品分析"); await expect(page.getByRole("heading", { name: "产品总表", exact: true })).toBeVisible();
+    await primaryNavigation(page, width, "产品分析"); await expect(page.getByRole("heading", { name: "经营数据核对", exact: true })).toBeVisible();
     await page.goBack(); await expect(page.getByRole("combobox", { name: "日期状态", exact: true })).toHaveValue("partial");
     await page.reload(); await expect(row).toContainText("2026-09-12");
     if (width === 390) await page.getByRole("button", { name: "打开主导航", exact: true }).click();

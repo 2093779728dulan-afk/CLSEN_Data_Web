@@ -169,7 +169,7 @@ def test_optional_manual_tables_allow_only_previous_core_schema(
             None,
         ),
         ((("0021",),), SchemaCompatibilityCode.REVISION_OLDER, "0021"),
-        ((("0038",),), SchemaCompatibilityCode.REVISION_NEWER, "0038"),
+        ((("0040",),), SchemaCompatibilityCode.REVISION_NEWER, "0040"),
         ((("branch-head",),), SchemaCompatibilityCode.REVISION_UNKNOWN, "branch-head"),
         (((None,),), SchemaCompatibilityCode.REVISION_UNKNOWN, None),
     ),

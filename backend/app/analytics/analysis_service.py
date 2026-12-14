@@ -210,16 +210,22 @@ def aggregate_totals(
 
 
 def aggregate_period(
-    from_date: date, to_date: date,
+    from_date: date,
+    to_date: date,
     business_rows: Sequence[Mapping[str, Any]],
     return_rows: Sequence[Mapping[str, Any]],
-    members: Sequence[PublicationDay], return_basis: Any, unresolved_return_rows: int,
+    members: Sequence[PublicationDay],
+    return_basis: Any,
+    unresolved_return_rows: int,
 ) -> AnalysisPeriod:
     return aggregate_totals(
-        from_date, to_date,
+        from_date,
+        to_date,
         [r for r in business_rows if from_date <= r["metric_date"] <= to_date],
         [r for r in return_rows if from_date <= r["metric_date"] <= to_date],
-        members, return_basis, unresolved_return_rows,
+        members,
+        return_basis,
+        unresolved_return_rows,
     )
 
 

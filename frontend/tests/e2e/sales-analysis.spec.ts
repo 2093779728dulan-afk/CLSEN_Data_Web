@@ -10,6 +10,7 @@ test("quantity reconciliation completes weekly preview, breakdown, sources and r
     const url = new URL(route.request().url());
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 1, username: "synthetic-viewer", display_name: "合成查看员", roles: ["viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "美国站", site_config_version_id: 1, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
+    if (url.pathname === "/api/dashboard/sales-records") return route.fulfill({ json: { site_id: "1", site_code: "US", report_source_scope_id: "1", snapshot: "f".repeat(64), page: 1, observations: [], has_more: false, unmapped_sku_count: 0, platform_identity_state: "not_checked", source_report_coverage: { days: [] }, provenance: ledgerFixture().provenance } });
     if (url.pathname === "/api/catalog/categories") return route.fulfill({ json: { categories: [] } });
     if (url.pathname.endsWith("/style-ledger")) return route.fulfill({ json: ledgerFixture("partial") });
     if (url.pathname.endsWith("/analysis-fields")) return route.fulfill({ json: { fields: [{ report_type: "business_report", key: "sku", source_header: "SKU", access: "readable", source_type: "text", unit: null }] } });
@@ -34,10 +35,12 @@ test("quantity reconciliation completes weekly preview, breakdown, sources and r
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/products?from=2026-11-23&to=2026-11-29&search=10001");
-  await expect(page.getByRole("heading", { name: "经营数据核对", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "查找款式", exact: true })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: /销售额|平均单价/ })).toHaveCount(0);
   await page.getByRole("button", { name: "查看款号 10001 商品信息" }).click();
-  await page.getByRole("link", { name: "进入款式详情" }).click();
+  await page.getByRole("button", { name: "关闭商品信息" }).click();
+  await page.getByRole("dialog", { name: "查找款式" }).getByRole("button", { name: "关闭对话框", exact: true }).click();
+  await page.goto("/products/501?from=2026-11-23&to=2026-11-29");
   await expect(page.getByRole("button", { name: "按原条件重试" })).toBeVisible();
   failOnce = false;
   await page.getByRole("button", { name: "按原条件重试" }).click();
@@ -49,8 +52,8 @@ test("quantity reconciliation completes weekly preview, breakdown, sources and r
   const reasons = page.getByRole("region", { name: "退货原因汇总" });
   await expect(reasons.getByRole("row")).toHaveCount(4);
   await expect(reasons.getByRole("row").filter({ hasText: "尺码偏小" }).getByRole("cell", { name: "5", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "预览 Agent 实际结果" }).click();
-  const preview = page.getByRole("region", { name: "Agent 结果预览" });
+  await page.getByRole("button", { name: "查看 Agent 可读取的数据" }).click();
+  const preview = page.getByRole("region", { name: "Agent 可读取的数据" });
   await expect(preview.locator("pre")).toContainText('"result_view": "summary"');
   const data = JSON.parse(await preview.locator("pre").innerText()) as Record<string, unknown>;
   expect(data).not.toHaveProperty("periods"); expect(data).not.toHaveProperty("variants");
@@ -80,7 +83,8 @@ test("quantity reconciliation completes weekly preview, breakdown, sources and r
   await expect(page.getByRole("combobox", { name: "趋势分组" })).toHaveValue("month");
   await expect(page.getByRole("combobox", { name: "拆分维度" })).toHaveValue("sku");
   await page.getByRole("link", { name: "经营数据核对", exact: true }).click();
-  await expect(page.getByPlaceholder("输入款号或标准名称")).toHaveValue("10001");
-  await expect(page.getByRole("button", { name: "查看款号 10001 商品信息" })).toBeFocused();
+  await expect(page).toHaveURL(/\/products\?from=2026-11-23&to=2026-11-29/);
+  await page.getByRole("button", { name: "查找款式", exact: true }).click();
+  await expect(page.getByRole("button", { name: "查看款号 10001 商品信息" })).toBeVisible();
   expect(requests.some(url => url.pathname.endsWith("/card"))).toBe(false);
 });

@@ -935,7 +935,7 @@ def overview_sheet(
     from app.production.inventory_overview import read_sheet, sheet_summary
 
     query = dict(request.query_params)
-    if query.get("totals_only") == "1":
+    if query.get("totals_only") == "1" or query.get("style_overview") == "1":
         query.pop("style_page", None)
     sheet = read_sheet(
         request.app.state.settings,
@@ -950,7 +950,11 @@ def overview_sheet(
         # The summary contract already contains JSON scalars, lists and mappings.
         # Avoid FastAPI recursively copying every SKU/metric before encoding it.
         return JSONResponse(
-            sheet_summary(sheet, compact=request.query_params.get("compact") == "1")
+            sheet_summary(
+                sheet,
+                compact=request.query_params.get("compact") == "1",
+                styles_only=query.get("style_overview") == "1",
+            )
         )
     return sheet
 

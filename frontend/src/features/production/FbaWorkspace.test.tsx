@@ -654,7 +654,7 @@ it("opens real snapshot without marking it simulated",async()=>{
 it("opens the existing inventory report from the workspace without posting stock", async () => {
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await openView("亚马逊库存报告");
- expect(await screen.findByRole("heading",{name:"亚马逊库存报告",exact:true})).toBeVisible();
+ expect(await screen.findByRole("heading",{name:"亚马逊库存报告"})).toBeVisible();
  expect(screen.getByText("尚未提供当前库存报告")).toBeVisible();
  expect(api.read.mock.calls.some(([path])=>path==="/api/production/fba/inventory-reports?scope_id=7")).toBe(true);
  expect(api.write).not.toHaveBeenCalled();

@@ -313,6 +313,7 @@ def test_official_http_mcp_reads_with_real_grant_and_stops_after_revoke(
                         paged.structuredContent["schema_version"]
                         == "clsen-sales-breakdown-page-v1"
                     )
+                    assert paged.meta is not None
                     assert paged.meta["read_budget"]["calls_used"] == 2
                     if paged.structuredContent["has_more"]:
                         second = await session.call_tool(
@@ -334,6 +335,7 @@ def test_official_http_mcp_reads_with_real_grant_and_stops_after_revoke(
                         )
                         assert (
                             not second.isError
+                            and second.meta is not None
                             and second.meta["read_budget"]["calls_used"] == 3
                         )
                     assert "periods" not in result.structuredContent
@@ -943,8 +945,11 @@ def _verify_https_gateway(
                 assert held.container_name.startswith("clsen-mcp-gateway-test-")
                 subprocess.run(
                     [
-                        "docker", "exec", held.container_name,
-                        "touch", "/tmp/clsen-maintenance",
+                        "docker",
+                        "exec",
+                        held.container_name,
+                        "touch",
+                        "/tmp/clsen-maintenance",
                     ],
                     check=True,
                     capture_output=True,
@@ -958,8 +963,11 @@ def _verify_https_gateway(
                 finally:
                     subprocess.run(
                         [
-                            "docker", "exec", held.container_name,
-                            "rm", "/tmp/clsen-maintenance",
+                            "docker",
+                            "exec",
+                            held.container_name,
+                            "rm",
+                            "/tmp/clsen-maintenance",
                         ],
                         check=True,
                         capture_output=True,

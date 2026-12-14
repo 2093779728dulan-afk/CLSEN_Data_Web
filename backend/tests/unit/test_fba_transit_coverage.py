@@ -1,11 +1,14 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from app.api import production, production_fba
 from app.production import fba_transit_opening
+from app.site_context import CurrentSiteContext
+from fastapi import Request
+from sqlalchemy.engine import Engine
 
 
 def test_transit_coverage_uses_reporting_day_for_preview_and_related_views(
@@ -50,7 +53,7 @@ def test_transit_coverage_uses_reporting_day_for_preview_and_related_views(
         app=SimpleNamespace(state=SimpleNamespace(settings=object()))
     )
     context: Any = SimpleNamespace(reporting_timezone="America/Los_Angeles")
-    result = production_fba.transit_opening(request, context, object(), 2)
+    result = production_fba.transit_opening(request, context, cast(Engine, object()), 2)
     assert result["business_today"] == "2026-12-10"
     assert result["rows"][0]["remaining_units"] == "4"
 
@@ -64,20 +67,21 @@ def test_transit_commands_reverify_source_and_do_not_set_up_or_post_stock(
     monkeypatch.setattr(
         production_fba, "transit_opening", lambda *args: {"source_id": "verified"}
     )
-    monkeypatch.setattr(
-        production,
-        "_stock_command",
-        lambda *args: sent.append(args) or {"inventory_delta": "0"},
-    )
+
+    def stock_command(*args: Any) -> dict[str, str]:
+        sent.append(args)
+        return {"inventory_delta": "0"}
+
+    monkeypatch.setattr(production, "_stock_command", stock_command)
     monkeypatch.setattr(
         production_fba,
         "receipt_product_setup",
         lambda *args: pytest.fail("must not set up stock"),
     )
     result = production_fba.send(
-        object(),
-        object(),
-        object(),
+        cast(Request, object()),
+        cast(CurrentSiteContext, object()),
+        cast(Engine, object()),
         command,
         {"scope_id": "2", "_verified_historical_source": "forged"},
         uuid4(),

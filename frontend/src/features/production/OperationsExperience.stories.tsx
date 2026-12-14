@@ -53,7 +53,7 @@ function OperationsPage({scenario}:{scenario:Scenario}){
  </main>;
 }
 function OperationsExperience({scenario}:{scenario:Scenario}){
- const [router]=useState(()=>createMemoryRouter([{path:"/production/warehouses/:directoryId",element:<OperationsPage scenario={scenario}/>},{path:"*",element:<OperationsPage scenario={scenario}/>}],{initialEntries:[scenario==="stocktake"?"/production/warehouses/1?owner=1&tab=stock":scenario==="fba"?"/production/warehouses/2?tab=transit":scenario==="warehouse"?"/production/warehouses/1":scenario==="demand-change"?"/production/orders/101?edit=1&mode=demand-changes":"/production/orders/101?edit=1"]}));
+ const [router]=useState(()=>createMemoryRouter([{path:"/production/warehouses/:directoryId",element:<OperationsPage scenario={scenario}/>},{path:"*",element:<OperationsPage scenario={scenario}/>}],{initialEntries:[scenario.startsWith('inventory-')?'/home?sheet_view=skus':scenario==="stocktake"?"/production/warehouses/1?owner=1&tab=stock":scenario==="fba"?"/production/warehouses/2?tab=transit":scenario==="warehouse"?"/production/warehouses/1":scenario==="demand-change"?"/production/orders/101?edit=1&mode=demand-changes":"/production/orders/101?edit=1"]}));
  return <FictionalBoundary scenario={scenario}><RouterProvider router={router}/></FictionalBoundary>;
 }
 const meta={title:"Pages/Operations experience",component:OperationsExperience,parameters:{layout:"fullscreen"},args:{scenario:"correct-order"}} satisfies Meta<typeof OperationsExperience>;

@@ -686,12 +686,12 @@ def test_windows_smoke_path_boundary_is_exact() -> None:
         for node in nodes
         if "/test_project_optimization_baseline_runner.py::" not in node
     ]
-    assert len(non_stage0_nodes) == 458
-    assert len(set(non_stage0_nodes)) == 458
-    assert len({node.casefold() for node in non_stage0_nodes}) == 457
-    assert len(nodes) == 472
-    assert len(set(nodes)) == 472
-    assert len({node.casefold() for node in nodes}) == 471
+    assert len(non_stage0_nodes) == 469
+    assert len(set(non_stage0_nodes)) == 469
+    assert len({node.casefold() for node in non_stage0_nodes}) == 468
+    assert len(nodes) == 483
+    assert len(set(nodes)) == 483
+    assert len({node.casefold() for node in nodes}) == 482
     runner = PROFILE_RUNNER.read_text(encoding="utf-8")
     assert "[StringComparer]::Ordinal" in runner
     assert "Sort-Object -Unique" not in runner

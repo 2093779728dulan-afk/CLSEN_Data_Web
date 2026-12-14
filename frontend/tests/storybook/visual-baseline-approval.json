@@ -1014,6 +1014,17 @@
       "font": "Noto Sans SC Variable 5.3.0",
       "playwright": "1.62.1",
       "story_filter": "production-fba-historical-receipt-tracking--|pages-operations-experience--(stocktake-select|new-order-dialog|finished-goods-receipt|production-progress-status-select|fba-receipt-native-dialog-select|fba-shipment-outbound-long)|pages-workspace-shell--navigation"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Review the integrated dialog inset and scroll containment, AI navigation and daily locator, historical stock-neutral receipt explanation, and user-verified inventory sheet toolbar across desktop, tablet and mobile. Preserve earlier baseline and user acceptance records.",
+      "generated_at": "2026-12-14T07:20:36.447Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "patterns-row-review--|patterns-field-review--|pages-workspace-shell--|pages-catalog-product-list--quick-view|pages-operations-experience--(opening-transit-reconciliation|finished-goods-review|inventory-sheet)",
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:/CLSEN_Analysis/stocktake-picker-20261212/three-dialog-integration-20261214/ci-close-20261214/visual-review-scope.json"
     }
   ]
 }

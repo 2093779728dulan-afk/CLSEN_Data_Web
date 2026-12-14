@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 from time import perf_counter, process_time
@@ -35,7 +36,9 @@ def working_set_bytes() -> int | None:
     ctypes.windll.kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     handle = ctypes.windll.kernel32.GetCurrentProcess()
     ctypes.windll.psapi.GetProcessMemoryInfo.argtypes = [
-        wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD
+        wintypes.HANDLE,
+        ctypes.POINTER(Counters),
+        wintypes.DWORD,
     ]
     ctypes.windll.psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
     if ctypes.windll.psapi.GetProcessMemoryInfo(
@@ -61,7 +64,7 @@ async def run_mixed_load(
         "trend_periods": 1,
     }
     summary = period | {"style_id": style_id}
-    cases = {
+    cases: dict[str, tuple[str, dict[str, Any]]] = {
         "mcp_summary": ("get_sales_analysis", summary),
         "mcp_sku_page": (
             "get_sales_analysis",
@@ -125,6 +128,7 @@ async def run_mixed_load(
             )
             tool_calls += 1
             if response.isError:
+                assert response.structuredContent is not None
                 code = response.structuredContent.get("error", {}).get(
                     "code", "tool_error"
                 )
@@ -170,12 +174,10 @@ async def run_mixed_load(
     }
 
     def stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
-        ordered = sorted(row["ms"] for row in rows)
+        ordered = sorted(float(row["ms"]) for row in rows)
 
         def percentile(p: float) -> float:
-            return round(
-                ordered[max(0, __import__("math").ceil(len(ordered) * p) - 1)], 3
-            )
+            return round(ordered[max(0, math.ceil(len(ordered) * p) - 1)], 3)
 
         return {
             "n": len(rows),

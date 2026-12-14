@@ -1,5 +1,6 @@
 import asyncio
 import copy
+from typing import Any
 
 import httpx
 import pytest
@@ -43,7 +44,7 @@ def test_budget_counts_attempts_binds_actor_and_caps_bytes() -> None:
 
 
 def test_breakdown_pages_conserve_groups_identities_and_bind_page_size() -> None:
-    value = {
+    value: dict[str, Any] = {
         "snapshot": "a" * 64,
         "periods": [],
         "sku_identities": [{"sku_id": "1"}, {"sku_id": "2"}],
@@ -117,6 +118,7 @@ def test_official_sdk_budget_reference_and_paged_breakdown() -> None:
                 paged.structuredContent["schema_version"]
                 == "clsen-sales-breakdown-page-v1"
             )
+            assert paged.meta is not None
             assert paged.meta["read_budget"]["calls_used"] == 2
             for _ in range(CALL_LIMIT - 2):
                 result = await session.call_tool(
@@ -128,6 +130,7 @@ def test_official_sdk_budget_reference_and_paged_breakdown() -> None:
             )
             assert (
                 blocked.isError
+                and blocked.structuredContent is not None
                 and blocked.structuredContent["error"]["code"]
                 == "read_budget_exhausted"
             )
@@ -165,7 +168,8 @@ def test_concurrent_sdk_calls_cannot_overdraw_a_shared_attempt_budget() -> None:
             )
             assert sum(not result.isError for result in results) == CALL_LIMIT - 1
             assert all(
-                result.structuredContent["error"]["code"] == "read_budget_exhausted"
+                result.structuredContent is not None
+                and result.structuredContent["error"]["code"] == "read_budget_exhausted"
                 for result in results
                 if result.isError
             )

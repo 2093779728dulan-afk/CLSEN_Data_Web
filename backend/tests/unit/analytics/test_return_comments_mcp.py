@@ -12,6 +12,7 @@ from app.analytics.return_comments import (
 from app.analytics_mcp.client import AnalyticsClient, ReadError
 from app.analytics_mcp.server import create_server
 from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.types import TextContent
 
 
 def notes(
@@ -126,6 +127,7 @@ def test_sdk_metadata_explicit_text_and_five_read_budget() -> None:
                     )
                     assert not result.isError, result
                     assert result.structuredContent is not None
+                    assert isinstance(result.content[0], TextContent)
                     assert (
                         json.loads(result.content[0].text) == result.structuredContent
                     )
