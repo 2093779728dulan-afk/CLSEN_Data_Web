@@ -435,9 +435,9 @@ it('prepares the previous period while idle and promotes the same request when c
     const date = new URL(url, 'http://localhost').searchParams.get('as_of')!;
     return date === options.today ? Promise.resolve(sheet(date, '21')) : new Promise(resolve => { finish = resolve; });
   });
-  await act(async () => { open(); });
+  await act(async () => { open(); await Promise.resolve(); });
   await screen.findByRole('button', { name: '展开款号1202' });
-  await act(async () => { idle.at(-1)!(); });
+  await act(async () => { idle.at(-1)!(); await Promise.resolve(); });
   await waitFor(() => expect(vi.mocked(requestApi).mock.calls.some(([url]) => url.includes('as_of=2026-11-08'))).toBe(true));
   await userEvent.click(screen.getByRole('button', { name: '上一周' }));
   expect(vi.mocked(requestApi).mock.calls.filter(([url]) => url.includes('as_of=2026-11-08'))).toHaveLength(1);
