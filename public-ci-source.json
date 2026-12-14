@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "9dd8e4231076f2d03a9a41aa3073bbf7a1c30ced",
-  "source_tree": "61c312a0c5dbfac506e939126ee355639a8af024",
+  "source_sha": "9f126dd2d980228f283e20647bc0339e4f8a1a9d",
+  "source_tree": "c4904b0d3e969a24b942616cf0542390fcba2895",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -6959,8 +6959,8 @@
     },
     {
       "path": "frontend/src/features/production/inventory-sheet/InventoryOverviewSheet.test.tsx",
-      "git_blob": "cfd3548f63bf85f38d893c20500b43528a314212",
-      "sha256": "625b0677c1fd41106a149da03ad7f4c8fe5552862e0ae1db5b1d2f58a339bda2"
+      "git_blob": "8c1b5bd5f334a0d844597a4acd09772f3977a7f5",
+      "sha256": "62178c209435cc492ed5802ef9003cda4e4ef35caeac6c706a9be205cb7a0049"
     },
     {
       "path": "frontend/src/features/production/inventory-sheet/InventoryOverviewSheet.tsx",
