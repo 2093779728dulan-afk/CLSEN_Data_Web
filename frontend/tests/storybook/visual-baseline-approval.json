@@ -986,6 +986,14 @@
       "font": "Noto Sans SC Variable 5.3.0",
       "playwright": "1.62.1",
       "story_filter": "pages-operations-experience--stocktake-select"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Register the new historical-report dialog and add only its three viewport baselines; preserve all previous images and acceptance states.",
+      "generated_at": "2026-12-14T03:04:06.077Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-fba-report-history--historical-report"
     }
   ]
 }

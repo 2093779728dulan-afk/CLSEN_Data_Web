@@ -20,6 +20,12 @@ export async function openStory(page: Page, storyId: string): Promise<void> {
 }
 
 export async function prepareInteractiveStory(page: Page, storyId: string): Promise<void> {
+  if (storyId === "pages-fba-report-history--historical-report") {
+    await page.getByRole("button", { name: "将旧报告归入历史", exact: true }).click();
+    await page.getByLabel("库存基准日期", { exact: false }).fill("2026-12-05");
+    await page.getByRole("textbox", { name: "历史处理依据", exact: true }).fill("虚构日终库存已更新，旧报告仅保留历史");
+    await expect(page.getByRole("button", { name: "确认归入历史 2 行", exact: true })).toBeEnabled();
+  }
   if (storyId === "pages-operations-experience--stocktake-select") {
     await expect(page.getByRole("searchbox", { name: "搜索盘点商品2", exact: true })).toHaveValue("DEMO-1200");
     await expect(page.getByRole("option", { name: "DEMO-1200 · 白色 / M", exact: true })).toBeVisible();
