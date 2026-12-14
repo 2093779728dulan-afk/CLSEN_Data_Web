@@ -27,7 +27,7 @@ import { ReceiptQuantityPreview } from "./ReceiptQuantityPreview";
 import styles from "./OrderWorkbench.module.css";
 import wizardStyles from "./QualityMovementWizard.module.css";
 
-type Props = { order: Document; stock?: WorkbenchStock; stockError?: string; canWrite: boolean; saved: () => void; scopeLocked?: boolean; guided?: boolean; onGuidedClose?: () => void; onDraftSaved?: (id: string) => void; resumeDraftId?: string; receiptBatch?: boolean; receiptOrderReferences?: string[]; selectBatchOrders?: boolean };
+type Props = { focusLine?: string; order: Document; stock?: WorkbenchStock; stockError?: string; canWrite: boolean; saved: () => void; scopeLocked?: boolean; guided?: boolean; onGuidedClose?: () => void; onDraftSaved?: (id: string) => void; resumeDraftId?: string; receiptBatch?: boolean; receiptOrderReferences?: string[]; selectBatchOrders?: boolean };
 const qualities = { QUALIFIED: "合格", PENDING: "待检", DEFECTIVE: "次品" } as const;
 const quantity = (value: string) => /^(0|[1-9][0-9]*)$/.test(value) ? BigInt(value) : 0n;
 type StockDocument = { id: string; revision: string; status: string; preview_hash?: string; impacts?: StockImpacts };
@@ -60,6 +60,7 @@ function orderTotals(order: Document) {
 }
 function BusinessReference({ kind, order, receiptBatch = false, receiptOrderReferences, orderSelector }: { kind: "receipt" | "shipment"; order: Document; receiptBatch?: boolean; receiptOrderReferences?: string[]; orderSelector?: ReactNode }) {
   const totals = orderTotals(order);
+  const receiptReferences = receiptOrderReferences || [order.business_number || order.system_number];
   const shipmentPending = order.difference_units ?? nonNegativeDifference(totals.expected, totals.shipped);
   const receiptPlan = sumKnown((order.lines || []).map(line => line.planned_production_units ?? line.expected_units));
   const facts = kind === "receipt" ? [
@@ -74,8 +75,8 @@ function BusinessReference({ kind, order, receiptBatch = false, receiptOrderRefe
     ["计划目的地", order.destination || "未登记"],
   ];
   return <section className={`${styles.businessReference} ${kind === "receipt" ? styles.receiptReference : ""}`} aria-label={kind === "receipt" ? "入库业务参照" : "出货业务参照"}>
-    {!orderSelector && <header><div><span>{receiptBatch ? "来源订单" : "生产工厂"}</span><h3>{receiptBatch ? receiptOrderReferences ? `${receiptOrderReferences.length} 笔订单` : "本批来源订单" : order.factory_name || "未登记"}</h3></div>{!orderSelector && <p>订单累计参照 · 未含本次</p>}</header>}
-    {orderSelector || receiptBatch&&<Disclosure className={styles.sourceOrders}><summary>查看完整订单编号</summary><ul>{(receiptOrderReferences||[order.business_number]).map(reference=><li key={reference} title={reference}>{reference}</li>)}</ul></Disclosure>}
+    {!orderSelector && <header><div><span>{kind === "receipt" ? "来源订单" : "生产工厂"}</span><h3>{kind === "receipt" ? receiptReferences.length === 1 ? receiptReferences[0] : `${receiptReferences.length} 笔订单` : order.factory_name || "未登记"}</h3></div></header>}
+    {orderSelector || receiptBatch && receiptReferences.length > 1 && <Disclosure className={styles.sourceOrders}><summary>查看完整订单编号</summary><ul>{receiptReferences.map(reference=><li key={reference} title={reference}>{reference}</li>)}</ul></Disclosure>}
     {(!orderSelector || !!order.lines?.length) && <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
 
   </section>;
@@ -94,7 +95,7 @@ function ShipmentLineReference({ line, current }: { line: OrderLine; current: st
   </div>;
 }
 
-export function ReceiptPanel(props: Props & { compact?: boolean }) {
+export function ReceiptPanel(props: Props & { compact?: boolean; focusLine?: string }) {
   const [completed, setCompleted] = useState<string>();
   const [resumeId, setResumeId] = useState(props.resumeDraftId);
   const restored = useLoad<ReceiptDraft>(`/api/production/inventory/documents/${resumeId}`, 0, !!resumeId);
@@ -107,11 +108,11 @@ export function ReceiptPanel(props: Props & { compact?: boolean }) {
   if (!postedId && initial && !props.stock?.scopes.some(scope => scope.warehouse_id === initial.warehouse_id && scope.owner_id === initial.owner_id && scope.warehouse_status === "ACTIVE" && ["OWN", "FACTORY", "THIRD_PARTY"].includes(scope.warehouse_type || ""))) return <StatusMessage kind="warning" title="该草稿不能使用普通生产入库">FBA请使用到仓核验中的接收报告流程；草稿原仓库与内容保留。<LinkButton variant="secondary" to={`/production/stock/movements/${initial.id}`}>查看原入库草稿</LinkButton></StatusMessage>;
   return postedId ? <div className={props.guided ? styles.operationResult : undefined}>{!props.compact && !props.guided && <h2>入库</h2>}<StatusMessage kind="success" title="本批入库已确认">入库单 {postedId} 已确认，请核对本单累计实收和仓库库存。原批次不会再次提交。</StatusMessage><div className={styles.actions}><LinkButton variant="secondary" to={`/production/stock/movements/${postedId}`}>查看本批入库记录</LinkButton><Button variant="secondary" onClick={() => { setCompleted(undefined); setResumeId(undefined); props.onDraftSaved?.(""); }}>登记下一批入库</Button>{props.guided && <Button variant="primary" onClick={props.onGuidedClose}>完成</Button>}</div></div> : <ReceiptEditor key={resumeId || "new"} {...props} initial={initial} posted={id => { setCompleted(id); props.onDraftSaved?.(""); props.saved(); }} />;
 }
-function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compact = false, guided = false, onGuidedClose, onDraftSaved, posted, initial, receiptBatch = false, receiptOrderReferences: sourceReferences, selectBatchOrders = false }: Props & { compact?: boolean; posted: (id: string) => void; initial?: ReceiptDraft }) {
+function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compact = false, guided = false, onGuidedClose, onDraftSaved, posted, initial, receiptBatch = false, receiptOrderReferences: sourceReferences, selectBatchOrders = false, focusLine }: Props & { compact?: boolean; posted: (id: string) => void; initial?: ReceiptDraft }) {
   const groups = selectBatchOrders ? receiptOrderGroups((sourceOrder.lines || []) as ReceiptSourceLine[]) : [];
   const [selectedOrders, setSelectedOrders] = useState<string[]>(() => groups.filter(group => initial ? initial.lines.some(line => line.production_allocations?.some(allocation => sourceOrder.lines?.some(source => source.id === allocation.order_line_id && (source as ReceiptSourceLine).order_id === group.id))) : !group.complete).map(group => group.id));
   const selectedLines = selectBatchOrders ? sourceOrder.lines?.filter(line => selectedOrders.includes((line as ReceiptSourceLine).order_id)) : sourceOrder.lines;
-  const order = selectBatchOrders ? { ...sourceOrder, lines: selectedLines, revision: sourceOrder.revision.split(",").filter(part => selectedOrders.includes(part.split(":")[0]!)).join(","), expected_units: selectedLines?.length ? sumKnown(selectedLines.map(line => line.expected_units)) : "0", received_units: selectedLines?.length ? sumKnown(selectedLines.map(line => line.received_units)) : "0" } : sourceOrder;
+  const order = selectBatchOrders ? { ...sourceOrder, lines: selectedLines, revision: sourceOrder.revision.split(",").filter(part => selectedOrders.includes(part.split(":")[0]!)).join(","), expected_units: selectedLines?.length ? sumKnown(selectedLines.map(line => line.expected_units)) : "0", received_units: selectedLines?.length ? sumKnown(selectedLines.map(line => line.received_units)) : "0" } : focusLine&&!initial ? {...sourceOrder,lines:sourceOrder.lines?.filter(line=>line.id===focusLine)} : sourceOrder;
   const hasReceiptRows = !!order.lines?.length;
   const receiptOrderReferences = selectBatchOrders ? groups.filter(group => selectedOrders.includes(group.id)).map(group => group.label) : sourceReferences;
   const [warehouse, setWarehouse] = useState(initial ? `${initial.warehouse_id}:${initial.owner_id}` : order.receipt_warehouse_id ? `${order.receipt_warehouse_id}:${order.receipt_owner_id || "1"}` : "");

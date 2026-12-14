@@ -994,6 +994,26 @@
       "font": "Noto Sans SC Variable 5.3.0",
       "playwright": "1.62.1",
       "story_filter": "pages-fba-report-history--historical-report"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Review the combined web analysis and production pending paths across three viewports; retain all historical baseline records and user confirmation boundaries.",
+      "generated_at": "2026-12-14T04:11:57.254Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "production-order-pending-receipts--|pages-product-detail--|pages-product-ledger--|patterns-coverage-reconciliation--|patterns-product-trend-chart--",
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:\\CLSEN_Analysis\\stocktake-picker-20261212\\three-dialog-integration-20261214",
+      "scope": "combined web analytics and production pending receipts; preserves earlier acceptance records"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Review the combined web analysis and production pending paths across three viewports; retain all historical baseline records and user confirmation boundaries.",
+      "generated_at": "2026-12-14T05:09:32.782Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "production-fba-historical-receipt-tracking--|pages-operations-experience--(stocktake-select|new-order-dialog|finished-goods-receipt|production-progress-status-select|fba-receipt-native-dialog-select|fba-shipment-outbound-long)|pages-workspace-shell--navigation"
     }
   ]
 }

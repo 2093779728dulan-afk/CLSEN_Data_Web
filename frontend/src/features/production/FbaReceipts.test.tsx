@@ -51,7 +51,7 @@ it.each([false,true])("moves only pre-cutoff unresolved rows to history without 
 });
 
 it("opens historical reconciliation directly at the original report upload without requiring a live shipment",async()=>{
- api.read.mockResolvedValue({items:[]});api.write.mockReset();
+ api.read.mockImplementation((path: string) => Promise.resolve(path.includes("/transit-opening?") ? {scope_id:"1", source_id:"SIM", business_today:"2026-12-10", rows:[], history:[]} : {items:[]}));api.write.mockReset();
  const data={references:[],batches:[],events:[],identities:[]} as unknown as FbaState;
  const scope={id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
  render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_history=1"]}><FbaReceipts data={data} scope={scope} catalog={[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);

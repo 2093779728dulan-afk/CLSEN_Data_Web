@@ -134,6 +134,9 @@ def _build_app(
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
+    from app.analytics.read_budget import configured_read_budget
+
+    application.state.analytics_read_budget = configured_read_budget()
     application.state.session_factory = session_factory
     application.state.database_engine = None
     application.state.login_rate_limiter = LoginRateLimiter(
@@ -275,6 +278,7 @@ def _build_app(
 
     from app.api.admin import router as admin_router
     from app.api.admin_management import router as admin_management_router
+    from app.api.analytics_access import router as analytics_access_router
     from app.api.auth import router as auth_router
     from app.api.batch_reviews import router as batch_reviews_router
     from app.api.catalog_admin import router as catalog_admin_router
@@ -299,6 +303,9 @@ def _build_app(
     from app.api.raw_files import router as raw_files_router
     from app.api.review import router as review_router
     from app.api.review_workspace import router as review_workspace_router
+    from app.api.sales_identity_links import router as sales_identity_links_router
+    from app.api.sales_reports import router as sales_reports_router
+    from app.api.style_analysis import router as style_analysis_router
     from app.api.style_analytics import router as style_analytics_router
     from app.api.validation_runs import router as validation_runs_router
     from app.api.versions import router as versions_router
@@ -332,6 +339,10 @@ def _build_app(
     application.include_router(review_router)
     application.include_router(review_workspace_router)
     application.include_router(style_analytics_router)
+    application.include_router(style_analysis_router)
+    application.include_router(analytics_access_router)
+    application.include_router(sales_identity_links_router)
+    application.include_router(sales_reports_router)
     application.include_router(validation_runs_router)
     application.include_router(versions_router)
     application.include_router(workbench_router)

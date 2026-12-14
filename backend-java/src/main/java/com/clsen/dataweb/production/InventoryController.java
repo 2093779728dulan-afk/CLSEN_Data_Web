@@ -16,6 +16,7 @@ public class InventoryController {
     @GetMapping("/documents/{id}") public Object detail(HttpServletRequest r,@PathVariable long id){return service.read(context(r),"documents/"+id,Map.of());}
     @GetMapping("/destination-receipts/{id}") public Object destinationReceipt(HttpServletRequest r,@PathVariable long id){return service.read(context(r),"destination-receipts/"+id,Map.of());}
     @GetMapping("/fba-batches/{id}") public Object fbaBatch(HttpServletRequest r,@PathVariable long id){return service.read(context(r),"fba-batches/"+id,Map.of());}
+    @GetMapping("/fba-inventory-reports/{id}") public Object fbaInventoryReports(HttpServletRequest r,@PathVariable long id){return service.read(context(r),"fba-inventory-reports/"+id,Map.of());}
     @GetMapping("/fba-scopes/{id}") public Object fbaScope(HttpServletRequest r,@PathVariable long id){return service.read(context(r),"fba-scopes/"+id,Map.of());}
     @GetMapping(value="/fba-batches/{id}/original",produces="text/csv") public byte[] fbaOriginal(HttpServletRequest r,@PathVariable long id){return service.fbaOriginal(context(r),id);}
     @GetMapping(value="/destination-uploads/{id}/original",produces="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") public byte[] destinationOriginal(HttpServletRequest r,@PathVariable String id){return service.destinationOriginal(context(r),id);}

@@ -48,11 +48,13 @@ it("shows imported evidence with unknown opening and preserves negative receipt 
  expect(api.write).not.toHaveBeenCalled();
 });
 function mount(element:React.ReactNode,canWrite=true,entry="/production/warehouses/2"){return render(<AuthzGenerationProvider boundary={{principalId:1,roles:[canWrite?"data_manager":"viewer"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><RouterProvider router={createMemoryRouter([{path:"*",element}],{initialEntries:[entry]})}/></AuthzGenerationProvider>);}
-beforeEach(()=>{api.read.mockReset();api.write.mockReset();api.read.mockImplementation((path:string)=>{if(path.includes("catalog-products"))return Promise.resolve({identities:[],issues:[],store:"SIM scope",catalog_version:"1:1"});if(path.includes("fba/state"))return Promise.resolve(state);if(path.includes("skus"))return Promise.resolve({items:[{sku_id:"11",style_id:"4",style_code:"1112",label:"SIM S",code:"SIM-S",catalog_version:"1:1"},{sku_id:"12",style_id:"4",style_code:"1112",label:"SIM M",code:"SIM-M",catalog_version:"1:1"}]});if(path.includes("source-scope"))return Promise.resolve({report_source_scope_id:3,seller_account_display_name:"SIM scope"});throw new Error(path);});api.write.mockResolvedValue(state);});
+beforeEach(()=>{api.read.mockReset();api.write.mockReset();api.read.mockImplementation((path:string)=>{if(path.includes("inventory-reports"))return Promise.resolve({latest:null,history:[]});if(path.includes("catalog-products"))return Promise.resolve({identities:[],issues:[],store:"SIM scope",catalog_version:"1:1"});if(path.includes("fba/state"))return Promise.resolve(state);if(path.includes("skus"))return Promise.resolve({items:[{sku_id:"11",style_id:"4",style_code:"1112",label:"SIM S",code:"SIM-S",catalog_version:"1:1"},{sku_id:"12",style_id:"4",style_code:"1112",label:"SIM M",code:"SIM-M",catalog_version:"1:1"}]});if(path.includes("source-scope"))return Promise.resolve({report_source_scope_id:3,seller_account_display_name:"SIM scope"});throw new Error(path);});api.write.mockResolvedValue(state);});
 it("uses the existing report entry without offering a second daily upload", async () => {
   mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={() => undefined} />);
   expect(await screen.findByRole("button", { name: "调整可售状态" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "更新今日库存" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "亚马逊库存报告" })).not.toBeInTheDocument();
+  expect(api.read.mock.calls.some(([path]) => path.includes("inventory-reports"))).toBe(false);
   expect(screen.queryByLabelText("上传运营日报或退货日报")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "发布总表" })).toHaveAttribute("href", "/");
   expect(api.write).not.toHaveBeenCalled();
@@ -75,7 +77,7 @@ it("reads the selected FBA shop catalog and omits other-shop zero balances", asy
 it("retains business actions and moves update recovery into More and keeps product stop and restore settings collapsed", async () => {
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await userEvent.click(await screen.findByRole("button",{name:"更多办理"}));
- expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["库存更新","到货验收","销售与退货","FBA 商品管理","操作记录"]);
+ expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["库存更新","亚马逊库存报告","到货验收","销售与退货","FBA 商品管理","操作记录"]);
  await userEvent.click(screen.getByRole("menuitem",{name:"FBA 商品管理"}));
  expect(await screen.findByRole("table",{name:"FBA商品列表"})).toBeVisible();
  expect(screen.queryByRole("button",{name:"调整可售状态"})).not.toBeInTheDocument();
@@ -99,7 +101,7 @@ it("groups manual sales and returns below the existing daily report flow", async
 
 it("shows product setting history with readable operations and expandable reasons", async () => {
  const historyState = {...state,history:[{document_kind:"FBA_SCOPE",document_id:"7",operation_kind:"TRACKING",actor_name:"模拟管理员",reason:"恢复本批商品",created_at:"2026-11-06T10:00:00Z"}]};
- api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?historyState:{items:[]}));
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?historyState:path.includes("inventory-reports")?{latest:null,history:[]}:{items:[]}));
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await openView("操作记录");
  const table=await screen.findByRole("table",{name:"FBA操作记录"});
@@ -506,7 +508,7 @@ it("lets viewers read cause details without exposing correction or quality write
 
 it("keeps report sales on their report date and directs corrections to the report", async () => {
  const reportState: FbaState = {...state, actions:[{...state.actions[0]!, id:"99", occurred_at:"2026-10-30T06:59:59Z", payload:{reason:"经营日报发布后自动扣减销售数量", report_sales_key:"report-sales:2026-10-29:11", report_sales:{business_date:"2026-10-29"}, lines:[{sku_id:"11",units:"1"}]}}]};
- api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?reportState:{items:[]}));
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?reportState:path.includes("inventory-reports")?{latest:null,history:[]}:{items:[]}));
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await openView("操作记录");
  await userEvent.click(screen.getByText("查看或撤销收发记录",{selector:"summary"}));
@@ -647,4 +649,13 @@ it("opens real snapshot without marking it simulated",async()=>{
  await userEvent.upload(screen.getByLabelText("亚马逊物流库存CSV"),new File(["original report"],"inventory.csv",{type:"text/csv"}));await userEvent.click(screen.getByRole("button",{name:"读取库存快照"}));await screen.findByText("可售 10");await userEvent.click(screen.getByText("1 条待核"));expect(screen.getByRole("table",{name:"库存快照待核记录"})).toHaveTextContent("OUTSIDE");
  await userEvent.type(screen.getByLabelText(/^货主编号/),"1");await userEvent.type(screen.getByLabelText(/^货主名称/),"Owner");await userEvent.click(screen.getByRole("checkbox",{name:"按快照登记，未列规格按0计"}));await userEvent.click(screen.getByRole("button",{name:"确认快照并启用"}));
  await waitFor(()=>expect(api.write.mock.calls.length).toBe(2));expect(api.write.mock.calls[1]?.[1]?.body).toMatchObject({opening_mode:"snapshot",simulated:false,cutoff_on:"2026-11-04",missing_skus_zero_confirmed:true,snapshot_source:{source_id:"a".repeat(64),report_source_scope_id:"3"},identity_mode:"catalog"});
+});
+
+it("opens the existing inventory report from the workspace without posting stock", async () => {
+ mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
+ await openView("亚马逊库存报告");
+ expect(await screen.findByRole("heading",{name:"亚马逊库存报告",exact:true})).toBeVisible();
+ expect(screen.getByText("尚未提供当前库存报告")).toBeVisible();
+ expect(api.read.mock.calls.some(([path])=>path==="/api/production/fba/inventory-reports?scope_id=7")).toBe(true);
+ expect(api.write).not.toHaveBeenCalled();
 });

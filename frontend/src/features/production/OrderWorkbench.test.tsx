@@ -21,6 +21,7 @@ beforeEach(() => {
   api.read.mockImplementation(async (path: string) => {
     await Promise.resolve();
     if (path === "/api/production/workbench") return { version: 1 };
+    if(path.startsWith("/api/production/order-production/receipt-pending?"))return {summary:{order_count:"0",line_count:"0",pending_units:"0",review_line_count:"0"},items:[],total:0,page:1,page_size:5};
     if (path.startsWith("/api/production/warehouses?")) return {items:[{id:"900",name:"虚构仓900",type:"FACTORY",status:"ACTIVE"}],total:1,page:1,page_size:50};
     if (path.startsWith("/api/production/factories?")) return { items: [{ id: "3", name: "青禾示例厂", order_count: "1" }], total: 1 };
     if (path.startsWith("/api/production/orders?")) return { items: [order], page: 1, page_size: 20, total: 1 };
@@ -387,7 +388,7 @@ describe("unified production workbench", () => {
     await waitFor(() => expect(api.write).toHaveBeenCalled());
     const [path, options] = api.write.mock.calls[0]!;
     expect(path).toBe("/api/production/orders/10/production-progress");
-    expect(options.body).toMatchObject({ expected_revision: "2", lines: [{ order_line_id: "101", produced_units: "90" }], operation_token: options.operationKey });
+    expect(options.body).toMatchObject({ expected_revision: "2", progress_intent:"REPORT", lines: [{ order_line_id: "101", produced_units: "90" }], operation_token: options.operationKey });
   });
   it("filters factories on the server, before paging", async () => {
     mount(); await screen.findByRole("heading", { name: /虚构工作台订单/ });
@@ -548,7 +549,7 @@ it("keeps remaining work per SKU, preserves unknown production and excludes clos
     { ...first, id: "103", expected_units: "8", produced_units: null, received_units: "0", actual_units: "0", tracking_state: "CLOSED" },
   ] };
   expect(orderPending(mixed, "produced_units")).toBe("10");
-  expect(orderPending(mixed, "received_units")).toBe("10");
+  expect(orderPending(mixed, "received_units")).toBe("0");
   expect(orderPending(mixed, "actual_units")).toBe("10");
   expect(orderPending({ ...order, lines: [{ ...first, produced_units: null }] }, "produced_units")).toBe("待登记");
   expect(orderPending({ ...order, lines: undefined }, "actual_units")).toBe("待核");
@@ -1138,6 +1139,7 @@ it("switches shared manual completion on the server and keeps export in the same
  expect(await screen.findByRole("button",{name:"进行中 1"})).toHaveAttribute("aria-pressed","true");
  await openOverviewMenu();expect(screen.getByRole("menuitem",{name:"确认完成"})).toBeVisible();expect(api.write).not.toHaveBeenCalled();
  await userEvent.click(screen.getByRole("menuitem",{name:"确认完成"}));
+ await userEvent.type(screen.getByLabelText("结束 / 恢复原因"),"SIM final production");await userEvent.click(screen.getByRole("button",{name:"确认本单生产已完成"}));
  await screen.findByRole("button",{name:"进行中 0"});expect(screen.queryByRole("article")).not.toBeInTheDocument();
  await userEvent.click(screen.getByRole("button",{name:"已完成 1"}));
  await openOverviewMenu();expect(screen.getByRole("menuitem",{name:"恢复进行中"})).toBeVisible();expect(router.state.location.search).toContain("progress=completed");
@@ -1145,7 +1147,7 @@ it("switches shared manual completion on the server and keeps export in the same
  await userEvent.click(screen.getByRole("button",{name:"更多"}));
  expect(screen.getByRole("menuitem",{name:"导出订单"})).toHaveAttribute("href",expect.stringContaining("progress=completed"));
  await userEvent.keyboard("{Escape}");
- await openOverviewMenu();await userEvent.click(screen.getByRole("menuitem",{name:"恢复进行中"}));
+ await openOverviewMenu();await userEvent.click(screen.getByRole("menuitem",{name:"恢复进行中"}));await userEvent.click(screen.getByRole("button",{name:"确认恢复生产"}));
  await screen.findByRole("button",{name:"已完成 0"});
  await userEvent.click(screen.getByRole("button",{name:"进行中 1"}));await openOverviewMenu();expect(screen.getByRole("menuitem",{name:"确认完成"})).toBeVisible();
 }, 15_000);
@@ -1302,8 +1304,8 @@ it("keeps viewer operations read-only in the simplified card menu",async()=>{
 
 it("locks simplified card menu actions while completion is uncertain and replays the same operation",async()=>{
  const original=api.read.getMockImplementation()!;api.read.mockImplementation(path=>path.startsWith("/api/production/orders?")?Promise.resolve({items:[{...order,production_completion_state:"OPEN",production_completion_ready:true}],page:1,page_size:20,total:1}):original(path));
- api.write.mockRejectedValueOnce(new TypeError("SIM connection lost")).mockResolvedValueOnce(order);mount("/production/orders");await openOverviewMenu();await userEvent.click(screen.getByRole("menuitem",{name:"确认完成"}));await screen.findByText("保存结果待核实，已锁定当前输入");
- await openOverviewMenu();for(const label of ["确认完成","更新生产进度","订单详情"])expect(screen.getByRole("menuitem",{name:label})).toHaveAttribute("data-disabled");await userEvent.keyboard("{Escape}");
+ api.write.mockRejectedValueOnce(new TypeError("SIM connection lost")).mockResolvedValueOnce(order);mount("/production/orders");await openOverviewMenu();await userEvent.click(screen.getByRole("menuitem",{name:"确认完成"}));await userEvent.type(screen.getByLabelText("结束 / 恢复原因"),"SIM final production");await userEvent.click(screen.getByRole("button",{name:"确认本单生产已完成"}));await screen.findByText("保存结果待核实，已锁定当前输入");
+ await userEvent.keyboard("{Escape}");expect(screen.getByRole("dialog",{name:"确认生产完成"})).toBeVisible();expect(screen.getByRole("button",{name:"确认本单生产已完成"})).toBeDisabled();
  await userEvent.click(screen.getByRole("button",{name:"重发原操作"}));await waitFor(()=>expect(api.write).toHaveBeenCalledTimes(2));expect(api.write.mock.calls[1]![1].operationKey).toBe(api.write.mock.calls[0]![1].operationKey);
 });
 

@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 export async function openStory(page: Page, storyId: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  if (storyId.startsWith("pages-operations-experience--")) await page.clock.setFixedTime(new Date("2026-12-10T12:00:00+08:00"));
+  if (storyId.startsWith("pages-operations-experience--") || storyId.startsWith("production-order-pending-receipts--")) await page.clock.setFixedTime(new Date("2026-12-10T12:00:00+08:00"));
   await page.goto(`/iframe.html?id=${storyId}&viewMode=story`);
   // The first story can still be compiling after the Vite server responds.
   await expect(page.locator('#storybook-root, [role="dialog"]').filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
@@ -20,6 +20,10 @@ export async function openStory(page: Page, storyId: string): Promise<void> {
 }
 
 export async function prepareInteractiveStory(page: Page, storyId: string): Promise<void> {
+  if (storyId.startsWith("production-fba-historical-receipt-tracking--")) {
+    await page.getByRole("button", { name: /^SIM-HISTORY-ONLY/ }).click();
+    await expect(page.getByRole("table", { name: "历史货件逐SKU汇总", exact: true })).toBeVisible();
+  }
   if (storyId === "pages-fba-report-history--historical-report") {
     await page.getByRole("button", { name: "将旧报告归入历史", exact: true }).click();
     await page.getByLabel("库存基准日期", { exact: false }).fill("2026-12-05");
@@ -58,10 +62,8 @@ export async function prepareInteractiveStory(page: Page, storyId: string): Prom
   if (storyId.startsWith("patterns-metric-value--")) await expect(page.getByRole("list", { name: "经营指标示例", exact: true })).toBeVisible();
   if (storyId.startsWith("patterns-safe-source-reference--")) await expect(page.getByRole("list", { name: "来源引用示例", exact: true })).toBeVisible();
   if (storyId === "pages-product-detail--reference" || storyId === "pages-product-detail--read-only") {
-    const alias = page.locator("summary").filter({ hasText: /个来源别名/ }).first();
-    await expect(alias).toBeVisible();
-    await alias.click();
-    await expect(alias.locator("..").locator(".safe-source-ref").first()).toBeVisible();
+    await expect(page.getByRole("form", { name: "款式数据范围", exact: true })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "分析范围", exact: true })).toBeVisible();
   }
   if (storyId.startsWith("patterns-table-header--")) await expect(page.getByRole("table", { name: "虚构报表", exact: true })).toBeVisible();
   if (storyId === "pages-published-detail-ledger--column-settings") await page.getByRole("button", { name: "列设置", exact: true }).click();

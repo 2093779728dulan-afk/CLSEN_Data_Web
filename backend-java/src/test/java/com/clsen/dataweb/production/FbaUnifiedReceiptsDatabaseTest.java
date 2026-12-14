@@ -51,6 +51,84 @@ class FbaUnifiedReceiptsDatabaseTest {
         call("fba-tracking",Map.of("scope_id",scope,"expected_revision","1","sku_ids",List.of("1001","1002"),"reason","SIM tracked"));
         reference();
     }
+    Map<String,Object> currentReportBody(String source,String day,String expected) {
+        var row=new LinkedHashMap<String,Object>();row.put("sku_id","1001");row.put("seller_sku","SIM-BLACK-L");row.put("source_row","2");row.put("available","17");row.put("on_hand",null);row.put("reserved",null);row.put("unsellable",null);
+        return Map.of("scope_id",scope,"source_id",source,"expected_latest_id",expected,"report_confirmed",true,"reason","SIM dated inventory report, not another receipt","_verified_current_inventory",Map.of("source_id",source,"scope_id",Long.toString(scope),"snapshot_on",day,"catalog_version","DEMO_LOCAL_ONLY-v1","rows",List.of(row),"excluded_rows",List.of()));
+    }
+    @Test void currentPolicyReportsNeverPostStockAndChooseLatestReportDate() {
+        var original=db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site);long count=events();
+        var input=body(currentReportBody("b".repeat(64),"2026-11-21","0"));var saved=command("fba-inventory-report",input);assertEquals(saved,command("fba-inventory-report",input));
+        String latest=saved.path("latest").path("id").asText();assertEquals("17",saved.path("latest").path("rows").get(0).path("available").asText());assertTrue(saved.path("latest").path("rows").get(0).path("on_hand").isNull());
+        var older=call("fba-inventory-report",currentReportBody("c".repeat(64),"2026-11-20",latest));assertEquals(latest,older.path("latest").path("id").asText());assertEquals(2,older.path("history").size());
+        assertEquals(2,call("fba-inventory-report",currentReportBody("c".repeat(64),"2026-11-20",latest)).path("history").size());
+        assertEquals("fba_inventory_report_conflict",assertThrows(ProductionError.class,()->call("fba-inventory-report",currentReportBody("d".repeat(64),"2026-11-22","0"))).code);
+        var forged=new HashMap<String,Object>(currentReportBody("d".repeat(64),"2026-11-22",latest));forged.remove("_verified_current_inventory");assertThrows(ProductionError.class,()->call("fba-inventory-report",forged));
+        assertEquals(original,db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site));assertEquals(count,events());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM fba_receipt_event WHERE site_id=?",Long.class,site));
+    }
+    @Test void currentPolicyRegisteredQuantitiesUseConfirmedManifest() {
+        db.update("UPDATE production_shipment SET business_date=? WHERE site_id=? AND id=?",java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")),site,shipment);
+        var store=new WarehouseTransitStore(db,json,inventory);
+        var unknown=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
+        assertEquals(2,unknown.path("totals").path("unknown_sources").asInt());
+        long reference=currentReference();dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
+        var partial=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));assertEquals("60",partial.path("totals").path("unregistered_units").asText());
+        dispatchPlan(reference,"1",List.of(Map.of("binding_id",Long.toString(binding),"units","100"),Map.of("binding_id",Long.toString(secondBinding),"units","20")));
+        var known=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
+        assertEquals(0,known.path("totals").path("unknown_sources").asInt());assertEquals("120",known.path("totals").path("unregistered_units").asText());
+        var source=json.valueToTree(tx.execute(t->new FbaDispatchPlanStore(db).currentTransitSources(actor,Map.of("warehouse_id","2","owner_id","1"),java.time.LocalDate.now())));
+        assertEquals("100",source.get(0).path("registered_units").asText());assertTrue(Set.of("1","true").contains(source.get(0).path("fba_registered").asText()));
+    }
+    @Test void currentPolicyKeepsUnregisteredShipmentsInPendingOnly() {
+        db.update("DELETE FROM fba_reference WHERE site_id=? AND shipment_id=?",site,shipment);
+        assertEquals(0,referenceFollowup().path("items").size());
+        var pending=json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","followup","group","reference","registration","pending","warehouse_id","2","owner_id","1","state","all"))));
+        assertEquals(1,pending.path("items").size());assertTrue(pending.path("items").get(0).path("reference_id").isNull());
+    }
+    void transitCoverageFixture() {
+        var source=Map.of("source_kind","REAL_SOURCE","source_id","a".repeat(64),"snapshot_on","2026-10-01","rows",List.of(Map.of("sku_id","1001","source_row","2","transit_units","10"),Map.of("sku_id","1002","source_row","3","transit_units","8")));
+        db.update("UPDATE inventory_scope SET opening_metadata=? WHERE site_id=? AND warehouse_id=2 AND owner_id=1",json.writeValueAsString(Map.of("quantity_basis","FBA_REAL_SNAPSHOT","snapshot",source)),site);
+    }
+    Map<String,Object> transitCoverageBody(long amount,long expected) {
+        return Map.of("scope_id",scope,"source_id","a".repeat(64),"_verified_historical_source","a".repeat(64),"business_date","2026-11-21","included_confirmed",true,"reason","SIM inventory already includes these units","lines",List.of(Map.of("sku_id","1001","source_row","2","units",Long.toString(amount),"expected_settled",Long.toString(expected))));
+    }
+    long transitNet() {return json.valueToTree(tx.execute(t->inventory.read(actor,"fba-scopes/"+scope,Map.of()))).path("transit_receipts").valueStream().mapToLong(v->v.path("units").asLong()).sum();}
+    @Test void transitCoverageDoesNotChangeStockAndCanBeReversed() {
+        transitCoverageFixture();var stock=db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site);long events=db.queryForObject("SELECT COUNT(*) FROM inventory_event WHERE site_id=?",Long.class,site);
+        var input=body(transitCoverageBody(6,0));var first=command("fba-transit-settle",input);
+        assertEquals("0",first.path("inventory_delta").asText());assertEquals(first,command("fba-transit-settle",input));assertEquals(6,transitNet());
+        assertEquals("fba_transit_revision_conflict",assertThrows(ProductionError.class,()->call("fba-transit-settle",transitCoverageBody(6,0))).code);
+        assertEquals("fba_historical_quantity_conflict",assertThrows(ProductionError.class,()->call("fba-transit-settle",transitCoverageBody(5,6))).code);
+        var reverse=new HashMap<String,Object>(transitCoverageBody(6,6));reverse.put("reversal_confirmed",true);reverse.put("lines",List.of(Map.of("sku_id","1001","source_row","2","units","6","expected_settled","6","coverage_id",first.path("lines").get(0).path("id").asText())));
+        call("fba-transit-reverse",reverse);assertEquals(0,transitNet());
+        var repeated=new HashMap<String,Object>(reverse);repeated.put("lines",List.of(Map.of("sku_id","1001","source_row","2","units","6","expected_settled","0","coverage_id",first.path("lines").get(0).path("id").asText())));
+        assertEquals("fba_transit_reversal_conflict",assertThrows(ProductionError.class,()->call("fba-transit-reverse",repeated)).code);
+        call("fba-transit-settle",transitCoverageBody(10,0));assertEquals(10,transitNet());
+        assertEquals(stock,db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site));assertEquals(events,db.queryForObject("SELECT COUNT(*) FROM inventory_event WHERE site_id=?",Long.class,site));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM fba_receipt_event WHERE site_id=?",Long.class,site));
+    }
+    @Test void transitCoverageChecksScopeIdentityAndRollsBackWholeCommand() throws Exception {
+        transitCoverageFixture();
+        var future=new HashMap<String,Object>(transitCoverageBody(1,0));future.put("business_date",java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")).plusDays(1).toString());
+        assertEquals("fba_transit_date_invalid",assertThrows(ProductionError.class,()->call("fba-transit-settle",future)).code);
+        var missing=new HashMap<String,Object>(transitCoverageBody(1,0));missing.put("included_confirmed",false);
+        assertEquals("fba_transit_confirmation_required",assertThrows(ProductionError.class,()->call("fba-transit-settle",missing)).code);
+        var forged=new HashMap<String,Object>(transitCoverageBody(1,0));forged.put("_verified_historical_source","wrong");
+        assertEquals("fba_historical_source_conflict",assertThrows(ProductionError.class,()->call("fba-transit-settle",forged)).code);
+        var atomic=new HashMap<String,Object>(transitCoverageBody(1,0));atomic.put("lines",List.of(Map.of("sku_id","1001","source_row","2","units","1","expected_settled","0"),Map.of("sku_id","1002","source_row","wrong","units","1","expected_settled","0")));
+        assertThrows(ProductionError.class,()->call("fba-transit-settle",atomic));assertEquals(0,transitNet());
+        var stale=(tools.jackson.databind.node.ObjectNode)body(transitCoverageBody(1,0));((tools.jackson.databind.node.ObjectNode)stale.path("_catalog").path("1001")).put("status","inactive");
+        assertThrows(ProductionError.class,()->command("fba-transit-settle",stale));
+        var viewer=new ProductionContext(site,2,Set.of("viewer"),"SIM viewer");var input=body(transitCoverageBody(1,0));
+        assertThrows(ProductionError.class,()->tx.execute(t->inventory.command(viewer,"fba-transit-settle",input,input.path("operation_token").asText())));
+        var foreign=new HashMap<String,Object>(transitCoverageBody(1,0));foreign.put("scope_id",scope+999999);
+        assertThrows(ProductionError.class,()->call("fba-transit-settle",foreign));
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var results=pool.invokeAll(List.of(()->{try{call("fba-transit-settle",transitCoverageBody(6,0));return "ok";}catch(ProductionError e){return e.code;}},()->{try{call("fba-transit-settle",transitCoverageBody(6,0));return "ok";}catch(ProductionError e){return e.code;}}));
+            assertEquals(Set.of("ok","fba_transit_revision_conflict"),Set.of(results.get(0).get(),results.get(1).get()));assertEquals(6,transitNet());
+        } finally {pool.shutdownNow();}
+    }
     long last() {
         return db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
     }
@@ -212,25 +290,8 @@ class FbaUnifiedReceiptsDatabaseTest {
         if(sameAllowed){line.put("decision","SAME");line.put("existing_event_id",candidate.path("id").asText());line.put("allocations",List.of());confirm(draft(List.of(line)));assertEquals(40,balance(1001));assertEquals(1,events());}
         else{line.put("independent_occurrence",true);assertThrows(ProductionError.class,()->confirm(draft(List.of(line))));line.put("independent_reason","SIM separate physical arrival checked against receipt document");confirm(draft(List.of(line)));assertEquals(change.equals("quantity")?85:80,balance(1001));}
     }
-    @Test void currentPolicyRegisteredQuantitiesUseConfirmedManifest() {
-        db.update("UPDATE production_shipment SET business_date=? WHERE site_id=? AND id=?",java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")),site,shipment);
-        var store=new WarehouseTransitStore(db,json,inventory);
-        var unknown=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
-        assertEquals(2,unknown.path("totals").path("unknown_sources").asInt());
-        long reference=currentReference();dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
-        var partial=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));assertEquals("60",partial.path("totals").path("unregistered_units").asText());
-        dispatchPlan(reference,"1",List.of(Map.of("binding_id",Long.toString(binding),"units","100"),Map.of("binding_id",Long.toString(secondBinding),"units","20")));
-        var known=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
-        assertEquals(0,known.path("totals").path("unknown_sources").asInt());assertEquals("120",known.path("totals").path("unregistered_units").asText());
-        var source=json.valueToTree(tx.execute(t->new FbaDispatchPlanStore(db).currentTransitSources(actor,Map.of("warehouse_id","2","owner_id","1"),java.time.LocalDate.now())));
-        assertEquals("100",source.get(0).path("registered_units").asText());assertTrue(Set.of("1","true").contains(source.get(0).path("fba_registered").asText()));
-    }
-    @Test void currentPolicyKeepsUnregisteredShipmentsInPendingOnly() {
-        db.update("DELETE FROM fba_reference WHERE site_id=? AND shipment_id=?",site,shipment);
-        assertEquals(0,referenceFollowup().path("items").size());
-        var pending=json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","followup","group","reference","registration","pending","warehouse_id","2","owner_id","1","state","all"))));
-        assertEquals(1,pending.path("items").size());assertTrue(pending.path("items").get(0).path("reference_id").isNull());
-    }
+
+
     @Test void businessReviewRechecksTwoDraftsAtConfirmation() {
         var first=variant("SIM-first-draft","original");var second=variant("SIM-second-draft","title");
         var firstDraft=draft(List.of(reportLine(first)));var secondDraft=draft(List.of(reportLine(second)));

@@ -61,3 +61,28 @@ def test_missing_database_environment_contract_fails_loudly(
 
     with pytest.raises(ValueError, match="APP_TEST_DATABASE_URL"):
         DatabaseSettings.from_env("APP_TEST_DATABASE_URL")
+
+
+@pytest.mark.parametrize("configured", [False, True])
+@pytest.mark.parametrize("explicit_worker", [False, True])
+def test_pool_environment_preserves_defaults_and_explicit_worker_budget(
+    monkeypatch: pytest.MonkeyPatch, configured: bool, explicit_worker: bool
+) -> None:
+    monkeypatch.setenv(
+        "APP_TEST_DATABASE_URL",
+        "mysql+pymysql://test_user:synthetic@localhost/clsen_data_test?charset=utf8mb4",
+    )
+    for key, value in (
+        ("APP_DATABASE_POOL_SIZE", "8"), ("APP_DATABASE_MAX_OVERFLOW", "2"),
+    ):
+        if configured:
+            monkeypatch.setenv(key, value)
+        else:
+            monkeypatch.delenv(key, raising=False)
+    settings = (
+        DatabaseSettings.from_env("APP_TEST_DATABASE_URL", pool_size=2, max_overflow=0)
+        if explicit_worker
+        else DatabaseSettings.from_env("APP_TEST_DATABASE_URL")
+    )
+    expected = (2, 0) if explicit_worker else (8, 2) if configured else (10, 20)
+    assert (settings.pool_size, settings.max_overflow) == expected

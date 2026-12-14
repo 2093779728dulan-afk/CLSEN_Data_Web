@@ -5,10 +5,11 @@ import base64
 import hashlib
 import logging
 from collections.abc import Collection
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import unquote
 from uuid import UUID, uuid4, uuid5
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, Header, Query, Request
 from fastapi.responses import Response
@@ -58,6 +59,14 @@ def child_stock_key(key: UUID, stage: str) -> UUID:
 
 
 Command = Literal[
+    "receipt-track-create",
+    "receipt-track-record",
+    "receipt-track-import",
+    "receipt-track-review",
+    "receipt-track-reverse",
+    "inventory-report",
+    "transit-settle",
+    "transit-reverse",
     "scopes",
     "extend-identities",
     "tracking",
@@ -149,6 +158,38 @@ def send(
             read(request, context, f"fba-batches/{int(payload.get('batch_id', 0))}"),
         )
         payload["scope_id"] = batch["scope_id"]
+    if command == "inventory-report":
+        scope_id = str(payload.get("scope_id", ""))
+        if (
+            not scope_id.isascii()
+            or not scope_id.isdecimal()
+            or not 0 < int(scope_id) <= 9223372036854775807
+        ):
+            raise ApiError(422, "invalid_scope", "请选择有效的FBA范围。")
+        scope = read(request, context, f"fba-scopes/{scope_id}")
+        raw = read_identity_source(
+            request.app.state.settings.production_inventory_source_root,
+            context.site_id,
+            context.principal_user_id,
+            int(scope["report_source_scope_id"]),
+            str(payload.get("source_id", "")),
+        )
+        report = prepare_current_inventory(request, context, engine, scope, raw)
+        payload["_verified_current_inventory"] = {
+            **report,
+            "source_id": payload["source_id"],
+            "scope_id": scope_id,
+        }
+    if command in {"transit-settle", "transit-reverse"}:
+        scope_id = str(payload.get("scope_id", ""))
+        if (
+            not scope_id.isascii()
+            or not scope_id.isdecimal()
+            or not 0 < int(scope_id) <= 9223372036854775807
+        ):
+            raise ApiError(422, "invalid_scope", "请选择有效的FBA范围。")
+        opening = transit_opening(request, context, engine, int(scope_id))
+        payload["_verified_historical_source"] = opening["source_id"]
     if command in {"batch-save", "batch-confirm"}:
         decisions = (
             payload.get("decisions", [])
@@ -751,6 +792,20 @@ def batch(batch_id: int, request: Request, context: CatalogReadContext) -> Any:
     return read(request, context, f"fba-batches/{batch_id}")
 
 
+@router.get("/receipt-tracking")
+def receipt_tracking(
+    request: Request,
+    context: CatalogReadContext,
+    scope_id: Annotated[int, Query(gt=0)],
+    tracking_id: Annotated[int | None, Query(gt=0)] = None,
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
+) -> Any:
+    query = [("scope_id", str(scope_id)), ("page", str(page))]
+    if tracking_id is not None:
+        query.append(("tracking_id", str(tracking_id)))
+    return read(request, context, "fba-receipt-tracking", query)
+
+
 @router.get("/classifications")
 def classifications(
     request: Request,
@@ -1180,6 +1235,124 @@ def identity_original(
             "Content-Disposition": 'attachment; filename="fba-identity-source.csv"',
         },
     )
+
+
+def prepare_current_inventory(
+    request: Request,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    scope: dict[str, Any],
+    raw: bytes,
+) -> Any:
+    from app.production.fba_current_inventory import (
+        parse_current_inventory,
+        validate_report_day,
+    )
+    from app.production.fba_snapshot import snapshot_products
+
+    report_scope = int(scope["report_source_scope_id"])
+    products = approved_products(request, context, engine, report_scope)
+    catalog = catalog_for_report_scope(
+        engine,
+        context,
+        production_skus(request.app.state.settings, context, engine),
+        report_scope,
+    )
+    products = snapshot_products(raw, products, catalog)
+    result = parse_current_inventory(raw, products)
+    validate_report_day(
+        result, datetime.now(ZoneInfo(context.reporting_timezone)).date()
+    )
+    return result
+
+
+@router.post("/inventory-report-preview")
+async def inventory_report_preview(
+    request: Request,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    scope_id: Annotated[int, Query(gt=0)],
+) -> Any:
+    require_catalog_manager(context)
+    scope = read(request, context, f"fba-scopes/{scope_id}")
+    raw = await upload_bytes(request)
+    report = prepare_current_inventory(request, context, engine, scope, raw)
+    source_id = retain_identity_source(
+        request.app.state.settings.production_inventory_source_root,
+        context.site_id,
+        context.principal_user_id,
+        int(scope["report_source_scope_id"]),
+        raw,
+    )
+    return {**report, "source_id": source_id, "scope_id": str(scope_id)}
+
+
+@router.get("/inventory-reports")
+def inventory_reports(
+    request: Request, context: CatalogReadContext, scope_id: Annotated[int, Query(gt=0)]
+) -> Any:
+    return read(request, context, f"fba-inventory-reports/{scope_id}")
+
+
+@router.get("/inventory-reports/{scope_id}/{report_id}/original")
+def inventory_report_original(
+    request: Request, context: CatalogReadContext, scope_id: int, report_id: int
+) -> Response:
+    scope = read(request, context, f"fba-scopes/{scope_id}")
+    history = read(request, context, f"fba-inventory-reports/{scope_id}")["history"]
+    report = next((item for item in history if str(item["id"]) == str(report_id)), None)
+    if report is None:
+        raise ApiError(404, "not_found", "库存报告不存在或不属于当前范围。")
+    raw = read_identity_source(
+        request.app.state.settings.production_inventory_source_root,
+        context.site_id,
+        int(report["source_actor_id"]),
+        int(scope["report_source_scope_id"]),
+        report["source_id"],
+    )
+    return Response(
+        raw,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="fba-inventory-report.csv"'
+        },
+    )
+
+
+@router.get("/transit-opening")
+def transit_opening(
+    request: Request,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    scope_id: Annotated[int, Query(gt=0, le=9223372036854775807)],
+) -> Any:
+    from app.production.fba_transit_opening import load_transit_opening, opening_records
+
+    scope = read(request, context, f"fba-scopes/{scope_id}")
+    catalog = catalog_for_report_scope(
+        engine,
+        context,
+        production_skus(request.app.state.settings, context, engine),
+        int(scope["report_source_scope_id"]),
+    )
+    opening = load_transit_opening(
+        request.app.state.settings, context, engine, catalog, scope
+    )
+    if opening is None:
+        raise ApiError(
+            409, "fba_historical_source_conflict", "没有已核实的期初在途原件。"
+        )
+    return {
+        "scope_id": str(scope_id),
+        "source_id": opening["digest"],
+        "business_today": datetime.now(ZoneInfo(context.reporting_timezone))
+        .date()
+        .isoformat(),
+        "rows": opening_records(
+            opening, datetime.now(ZoneInfo(context.reporting_timezone)).date()
+        ),
+        "history": scope.get("transit_coverage", []),
+    }
 
 
 @router.post("/commands/{command}")

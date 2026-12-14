@@ -1,23 +1,19 @@
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
+import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ProductDetailAnalysisView } from "./ProductDetailAnalysisView";
-import { detailFixture } from "./ProductDetailAnalysisView.fixtures";
-import { parseProductDetailSearch, serializeProductDetailSearch, updateProductDetailView } from "./productDetailState";
+import { analysisFixture } from "./ProductDetailAnalysisView.fixtures";
+import type { AnalysisQuery } from "./salesAnalysisApi";
 
 type Scenario = "reference" | "read-only" | "partial" | "no-reports" | "empty-variants" | "loading" | "refreshing" | "read-failure" | "access-denied" | "color-failure";
 function DetailStory({ scenario }: { scenario: Scenario }) {
-  const [view, setView] = useState(parseProductDetailSearch(new URLSearchParams(`from=2026-08-22&to=2026-08-24${scenario === "color-failure" ? "&dimension=size&color_key=red-key" : ""}`), "2026-08-24"));
-  const [failed, setFailed] = useState(scenario === "read-failure");
-  const [colorFailed, setColorFailed] = useState(scenario === "color-failure");
-  const data = detailFixture(view, scenario);
-  const colors = detailFixture({ ...view, dimension: "color", series: [] }).available_series;
+  const [query, setQuery] = useState<AnalysisQuery>({ from: "2026-11-23", to: "2026-11-29", grain: "week", dimension: scenario === "color-failure" ? "color" : "total", return_basis: "event_date" });
+  const [failed, setFailed] = useState(scenario === "read-failure" || scenario === "color-failure");
+  const data = analysisFixture(query, scenario);
   const failure = failed ? { message: "示例读取失败，请按原条件重试。", retry: true } : scenario === "access-denied" ? { message: "当前账号没有读取此商品分析的权限。", retry: false } : undefined;
-  return <MemoryRouter><ProductDetailAnalysisView view={view} displayedView={view} canonical={serializeProductDetailSearch(view).toString()} styleId="501" listTarget="/products?search=10001" response={scenario === "loading" || failure ? undefined : data} failure={failure}
-    loading={scenario === "loading" || scenario === "refreshing"} refreshing={scenario === "refreshing"} labels={new Map(data.available_series.map(item => [item.key, item.label]))} selected={view.series.length ? view.series : data.series.map(item => item.key)}
-    colorOptions={colorFailed ? [] : colors} colorError={colorFailed ? "颜色选项读取失败" : undefined} onColorRetry={() => setColorFailed(false)}
-    update={change => setView(current => updateProductDetailView(current, change))} switchDimension={dimension => setView(current => updateProductDetailView(current, { dimension, color_key: dimension === "size" ? colors[0]?.key : null, series: [] }))} onRetry={() => setFailed(false)} />
-  </MemoryRouter>;
+  return <AuthzGenerationProvider boundary={{ principalId: 900, roles: ["viewer"], siteId: 1, siteConfigVersionId: 1 }} onRevoked={() => undefined}><MemoryRouter><ProductDetailAnalysisView query={query} today="2026-12-02" styleId="501" listTarget="/products?search=10001" response={scenario === "loading" || failure ? undefined : data} skuOptions={data.variants} failure={failure}
+    loading={scenario === "loading" || scenario === "refreshing"} onUpdate={change => setQuery(current => ({ ...current, ...change }))} onRetry={() => setFailed(false)} /></MemoryRouter></AuthzGenerationProvider>;
 }
 const meta = { title: "Pages/Product Detail", component: DetailStory, parameters: { layout: "fullscreen" }, args: { scenario: "reference" } } satisfies Meta<typeof DetailStory>;
 export default meta;
@@ -31,4 +27,6 @@ export const Loading: Story = { args: { scenario: "loading" } };
 export const Refreshing: Story = { args: { scenario: "refreshing" } };
 export const ReadFailure: Story = { args: { scenario: "read-failure" } };
 export const AccessDenied: Story = { args: { scenario: "access-denied" } };
+
+// Color grouping is now part of the analysis request, using its shared retry path.
 export const ColorFailure: Story = { args: { scenario: "color-failure" } };

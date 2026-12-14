@@ -1,0 +1,12 @@
+{
+  "bundle_content_sha256": "e83e6fc93ea4d6141d03c25723973f343a0ec24b935533fc142dca60574b8985",
+  "bundle_version": "1.0.0-rc.1",
+  "common_contract_version": "1.0.0-rc.1",
+  "contract_id": "clsen-mcp-consumption",
+  "files": {
+    "bundle": "304467ed3845d81fec6eb339b71701f733cfb75979de37b8ae8d41b2ceb8510c",
+    "runtime": "4b8d45487470f6749019a195782daa7f050d902970463ed94b51cae9c9f8bee4",
+    "sync_script": "5114ff2aa8f2d8b89304daae3034e125abdb2b5a173bba364e2fae67e466e6f6"
+  },
+  "source": "CLSEN_Rag/docs/contracts/clsen-mcp-contract.md"
+}

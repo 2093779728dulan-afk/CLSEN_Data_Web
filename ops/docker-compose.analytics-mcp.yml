@@ -1,0 +1,64 @@
+# Opt-in preparation; combine with base and, when applicable, production overlay.
+# No automatic migrations, user creation, external ports or usable credentials.
+services:
+  analytics-mcp-storage-init:
+    image: alpine:3.22
+    command: [sh, -ec, "chown 10001:10001 /activity && chmod 0700 /activity"]
+    volumes: [analytics_mcp_activity:/activity]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  analytics-mcp:
+    build: {context: .., dockerfile: backend/Dockerfile}
+    command: [analytics-mcp]
+    environment:
+      APP_DEPLOYMENT_DATABASE: ${APP_DEPLOYMENT_DATABASE:-clsen_data}
+      CLSEN_ANALYTICS_SITE_ID: ${CLSEN_ANALYTICS_SITE_ID:?explicit MCP site is required}
+      CLSEN_ANALYTICS_MCP_PUBLIC_URL: ${CLSEN_ANALYTICS_MCP_PUBLIC_URL:?MCP HTTPS URL is required}
+      CLSEN_ANALYTICS_MCP_ACTIVITY_DB: /var/lib/clsen/mcp/activity.sqlite3
+      CLSEN_ANALYTICS_MCP_DB_POOL_SIZE: "4"
+      CLSEN_ANALYTICS_MCP_DB_MAX_OVERFLOW: "0"
+      CLSEN_ANALYTICS_READ_CONCURRENCY: "2"
+    secrets: [mysql_app_password, mysql_ca_certificate]
+    volumes: [analytics_mcp_activity:/var/lib/clsen/mcp]
+    depends_on:
+      mysql: {condition: service_healthy}
+      analytics-mcp-storage-init: {condition: service_completed_successfully}
+    networks: [edge, data]
+    read_only: true
+    tmpfs: [/tmp:size=64m,mode=1777]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      # An unauthenticated real HTTP request must reach the protected endpoint.
+      test: [CMD, python, -c, "import http.client; c=http.client.HTTPConnection('127.0.0.1',24390,timeout=3); c.request('POST','/mcp'); r=c.getresponse(); raise SystemExit(0 if r.status == 401 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  backend:
+    environment:
+      APP_DATABASE_POOL_SIZE: "8"
+      APP_DATABASE_MAX_OVERFLOW: "2"
+      APP_ANALYTICS_READ_CONCURRENCY: "2"
+      CLSEN_ANALYTICS_MCP_PUBLIC_URL: ${CLSEN_ANALYTICS_MCP_PUBLIC_URL:?MCP HTTPS URL is required}
+      CLSEN_ANALYTICS_MCP_ACTIVITY_DB: /var/lib/clsen/mcp/activity.sqlite3
+    volumes: [analytics_mcp_activity:/var/lib/clsen/mcp:ro]
+    depends_on:
+      analytics-mcp-storage-init: {condition: service_completed_successfully}
+
+  nginx:
+    volumes:
+      - ./nginx/analytics-mcp-http.conf:/etc/nginx/analytics-mcp-http/limits.conf:ro
+      - ./nginx/analytics-mcp-location.conf:/etc/nginx/analytics-mcp-location/route.conf:ro
+    depends_on:
+      analytics-mcp: {condition: service_healthy}
+
+volumes:
+  analytics_mcp_activity:

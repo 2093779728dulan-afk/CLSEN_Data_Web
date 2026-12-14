@@ -250,6 +250,10 @@ def test_runtime_can_insert_and_lock_dataset_lock_rows_without_deleting_them() -
     assert "daily_dataset_locks" in runtime["mutable_insert"]
     assert "daily_dataset_locks" not in runtime["update"]
     assert runtime["update_columns"] == {
+        "analytics_mcp_grants": [
+            "state", "token_sha256", "expires_at", "version",
+            "activated_at", "revoked_at",
+        ],
         "daily_dataset_locks": ["lock_revision"],
         "report_publication_revisions": [
             "publication_revision",
@@ -331,7 +335,10 @@ def test_every_migration_table_has_exactly_one_insert_classification() -> None:
     )
     created_tables = _migration_created_table_names()
     assert created_tables == classified_tables
-    assert len(created_tables) == 122
+    assert len(created_tables) == 124
+    assert "analytics_mcp_grants" in mutable_insert
+    assert "analytics_mcp_grants" not in runtime["update"]
+    assert "analytics_mcp_grants" not in runtime["delete"]
     assert "production_inventory_reviews" in mutable_insert
     assert "production_inventory_reviews" in runtime["update"]
     assert "production_inventory_reviews" not in runtime["delete"]

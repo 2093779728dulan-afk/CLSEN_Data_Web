@@ -1,15 +1,15 @@
-import type { FormEvent, ReactNode } from "react";
-import { Button, Checkbox, EmptyState, FormField, Input, Pagination, Select, Skeleton, StatusBadge, StatusMessage, Table } from "../../design-system";
+import { SalesIconButton } from "./SalesIconAction";
+import { Eraser, FileSearch, Search, Shirt } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Button, Checkbox, Dialog, EmptyState, FormField, Input, Pagination, Select, Skeleton, StatusMessage, Table } from "../../design-system";
 import { AnalyticsErrorState } from "./AnalyticsErrorState";
 import type { AnalyticsFailure } from "./analyticsError";
-import { LedgerMetricHelp, type LedgerHelpKey } from "./LedgerMetricHelp";
-import { averagePrice, salesShare, returnSalesRatio } from "./ledgerInsights";
 import { ProductIdentityCell } from "./ProductIdentityCell";
 import { CoverageReconciliation } from "./CoverageReconciliation";
-import { MetricValueView, type MetricKind } from "./MetricValueView";
 import type { CatalogCategory } from "../catalog/catalogApi";
 import type { StyleLedgerResponse } from "./productAnalyticsTypes";
 import type { ProductLedgerView as LedgerFilters } from "./productLedgerState";
+import { SalesCenterHeader } from "./SalesCenterHeader";
 import css from "./ProductLedgerView.module.css";
 
 type Props = {
@@ -24,83 +24,58 @@ type Props = {
   refreshing: boolean;
   showNames: boolean;
   setupContent?: ReactNode;
+  recordsContent?: ReactNode;
+  returnAction?: ReactNode;
   onDraftChange: (change: Partial<Props["draft"]>) => void;
   onShowNamesChange: (show: boolean) => void;
   onSubmit: (event: FormEvent) => void;
   onUpdate: (change: Partial<LedgerFilters>) => void;
   onRetry: () => void;
 };
-const metricColumns: Array<{ key: MetricKind; label: string }> = [
-  { key: "units", label: "销量" }, { key: "sales", label: "销售额 US$" },
-  { key: "returns", label: "本期退货量" }, { key: "sessions", label: "会话" }, { key: "conversion", label: "转化率" },
-];
-
-export function ProductLedgerView({ today, view, canonical, categories, draft, response, failure, loading, refreshing, showNames, setupContent, onDraftChange, onShowNamesChange, onSubmit, onUpdate, onRetry }: Props) {
+export function ProductLedgerView({ today, view, canonical, categories, draft, response, failure, loading, refreshing, showNames, setupContent, recordsContent, returnAction, onDraftChange, onShowNamesChange, onSubmit, onUpdate, onRetry }: Props) {
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [locatorOpen, setLocatorOpen] = useState(Boolean(view.search || view.category_id));
   const selectedCategory = categories.find(item => item.category_id === view.category_id);
   const rootCategory = selectedCategory?.parent_category_id ?? view.category_id;
-  const error = failure?.message;
-  const sortLabels: Record<LedgerFilters["sort"], string> = { style_code: "款号", standard_name: "标准名称", units: "销量", sales: "销售额", returns: "本期退货量", sessions: "会话", conversion: "转化率" };
-  const sortDescription = response ? `${sortLabels[response.sort]} · ${response.direction === "desc" ? "从高到低" : "从低到高"}` : "";
-  const returnsView = response?.sort === "returns" && response.direction === "desc";
-  const metricHelp = (metric: LedgerHelpKey) => response && <LedgerMetricHelp metric={metric} from={view.from} to={view.to} returnBasis={view.return_basis} factBasis={view.fact_basis} catalogVersion={response.provenance.catalog_version} />;
   const pageCount = response ? Math.max(1, Math.ceil(response.total_rows / response.page_size)) : 1;
-
+  function recordTarget(id: string) {
+    const next = new URLSearchParams(canonical);
+    for (const key of ["style_ids", "sku_ids", "search", "category_id"]) next.delete(key);
+    next.set("style_ids", id);
+    return `/products/daily?${next}`;
+  }
   return <main className={css.workspace} id="main-content">
-    <header className={css.heading}>
-      <div><StatusBadge label="稳定款式分析" tone="quiet" /><h1>产品总表</h1>
-        <p>按稳定款式比较销量、销售额、退货、会话与转化率。标准名称来自已批准商品主档。</p></div>
-      {response && <dl className={css.provenance}><div><dt>身份来源</dt><dd>P0 商品主档</dd></div>
-        <div><dt>目录版本</dt><dd>{response.provenance.catalog_version}</dd></div>
-        <div><dt>事实口径</dt><dd>{response.provenance.fact_basis === "current" ? "当前事实" : "目录快照"}</dd></div>
-        <div><dt>一致时间</dt><dd>{response.provenance.consistent_as_of}</dd></div>
-        <div><dt>报告时区</dt><dd>{response.provenance.reporting_timezone}</dd></div></dl>}
-    </header>
-
+    <SalesCenterHeader title="经营数据核对" actions={returnAction} />
     <form aria-label="产品总表筛选" className={css.filters} onSubmit={onSubmit}>
-      <FormField label="开始日期" required><Input max={today} onChange={(event) => onDraftChange({ from: event.target.value })} required type="date" value={draft.from} /></FormField>
-      <FormField label="结束日期" required><Input min={draft.from} max={today} onChange={(event) => onDraftChange({ to: event.target.value })} required type="date" value={draft.to} /></FormField>
-      <FormField label="主分类"><Select aria-label="筛选主分类" value={rootCategory ?? ""} onChange={(event) => onUpdate({ category_id: Number(event.target.value) || null })}><option value="">全部分类</option>{categories.filter((item) => !item.parent_category_id).map((item) => <option key={item.category_id} value={item.category_id}>{item.display_name}</option>)}</Select></FormField>
-      {rootCategory && <FormField label="细分类"><Select aria-label="筛选细分类" value={selectedCategory?.parent_category_id ? (view.category_id ?? "") : ""} onChange={(event) => onUpdate({ category_id: Number(event.target.value) || rootCategory })}><option value="">全部细分类（含仅主分类商品）</option>{categories.filter((item) => item.parent_category_id === rootCategory).map((item) => <option key={item.category_id} value={item.category_id}>{item.display_name}</option>)}</Select></FormField>}
-      <FormField className={css.search} label="款号或标准名称"><Input maxLength={100} onChange={(event) => onDraftChange({ search: event.target.value })} placeholder="输入款号或标准名称" value={draft.search} /></FormField>
-      <FormField label="退货日期"><Select onChange={(event) => onUpdate({ return_basis: event.target.value as LedgerFilters["return_basis"] })} value={view.return_basis}><option value="event_date">事件日期</option><option value="report_date">报表日期</option></Select></FormField>
-      <FormField label="事实版本"><Select onChange={(event) => onUpdate({ fact_basis: event.target.value as LedgerFilters["fact_basis"] })} value={view.fact_basis}><option value="current">当前事实</option><option value="catalog_snapshot">目录快照</option></Select></FormField>
-      <Button variant="primary" type="submit">应用筛选</Button>
+      <FormField label="开始日期" required><Input max={today} onChange={event => onDraftChange({ from: event.target.value })} required type="date" value={draft.from} /></FormField>
+      <FormField label="结束日期" required><Input min={draft.from} max={today} onChange={event => onDraftChange({ to: event.target.value })} required type="date" value={draft.to} /></FormField>
+      <FormField label="退货日期"><Select onChange={event => onUpdate({ return_basis: event.target.value as LedgerFilters["return_basis"] })} value={view.return_basis}><option value="event_date">事件日期</option><option value="report_date">报表日期</option></Select></FormField>
+      <FormField label="事实版本"><Select onChange={event => onUpdate({ fact_basis: event.target.value as LedgerFilters["fact_basis"] })} value={view.fact_basis}><option value="current">当前事实</option><option value="catalog_snapshot">目录快照</option></Select></FormField>
+      <div className={css.locatorFilters}><SalesIconButton label="应用筛选" icon={<Search />} variant="primary" type="submit" />
+      <SalesIconButton label="查找款式" icon={<Shirt />} onClick={() => setLocatorOpen(true)} />
+      <SalesIconButton label="数据核对" icon={<FileSearch />} disabled={!response} onClick={() => setAuditOpen(true)} /></div>
     </form>
-
-    <p className={css.live} aria-live="polite">{loading ? response ? "正在更新排序，暂时显示上次结果。" : "正在读取产品总表，旧结果已隐藏。" : error ? error : response ? `已读取 ${response.total_rows} 个稳定款式。` : ""}</p>
-    {loading && !response && <section aria-busy="true" aria-label="正在读取产品总表"><Skeleton lines={3} /></section>}
-    {failure && <AnalyticsErrorState title="产品总表读取失败" failure={failure} onRetry={() => onRetry()} />}
+    {(view.style_ids?.length || view.sku_ids?.length) ? <div className={css.selection}><span>{view.style_ids?.length ? `${view.style_ids.length} 款` : ""}{view.sku_ids?.length ? `${view.style_ids?.length ? " · " : ""}${view.sku_ids.length} 个指定 SKU` : ""}</span><SalesIconButton label="清除对象筛选" icon={<Eraser />} variant="quiet" onClick={() => onUpdate({ style_ids: undefined, sku_ids: undefined })} /></div> : null}
+    {loading && !response && <section role="status" aria-label="正在读取数据范围"><Skeleton lines={2} /></section>}
+    {failure && <AnalyticsErrorState title="产品总表读取失败" failure={failure} onRetry={onRetry} />}
     {failure?.setup && setupContent}
-
-
-    {response && <>
-      {response.platform_identity_review && <StatusMessage kind={response.platform_identity_review.state === "pending" ? "warning" : "info"} title="平台身份核对">{response.platform_identity_review.message}{response.platform_identity_review.pending_metrics && <p>关联待核：经营{response.platform_identity_review.pending_metrics.business_rows}行／{response.platform_identity_review.pending_metrics.units}件，退货{response.platform_identity_review.pending_metrics.return_rows}行／{response.platform_identity_review.pending_metrics.returns}件；这些记录保留在来源总量中。待核数量已包含在未匹配总量中，请勿重复相加。</p>}</StatusMessage>}
-      {response.coverage.business.published_days === 0 && response.coverage.returns.published_days === 0 && <EmptyState title="所选日期没有已发布报表" description="请调整日期或到每日数据查看已有报表；缺失数据不代表销量为零。" />}
-      <section className={css.ledger} aria-labelledby="product-ledger-title">
-        <div className={css.sectionHeading}><div><p className={css.count}>{response.total_rows.toLocaleString("zh-CN")} STYLES</p><h2 id="product-ledger-title">稳定款式</h2></div>
-          <Checkbox checked={showNames} onChange={event => onShowNamesChange(event.target.checked)} label="显示商品名称" />
-          <FormField label="每页"><Select onChange={(event) => onUpdate({ page_size: Number(event.target.value) })} value={view.page_size}><option value="25">25</option><option value="50">50</option><option value="100">100</option></Select></FormField></div>
-        <div className={css.shortcuts} role="group" aria-label="经营快捷视图">
-          <Button aria-pressed={response.sort === "sales" && response.direction === "desc"} onClick={() => onUpdate({ sort: "sales", direction: "desc" })}>销售贡献</Button>
-          <Button aria-pressed={returnsView} onClick={() => onUpdate({ sort: "returns", direction: "desc" })}>退货关注</Button>
-          <span className={css.sortStatus} aria-live="polite">当前排序：<strong>{sortDescription}</strong>{refreshing ? " · 正在更新…" : " · 点击表头切换顺序"}</span>
-        </div>
-        <p className={css.basis}>分类筛选以所选已批准目录的分类路径为准。 本期退货按{view.return_basis === "event_date" ? "事件日期" : "报表日期"}统计；可能来自此前订单。{returnsView && "同期退销比 = 本期退货量 ÷ 本期销量，不代表订单退货率。"} 平均单价 = 销售额 ÷ 销量。{response.coverage.business.missing_days > 0 && "销售报表有缺失，占比和单价仅反映已发布数据。"}</p>
-        {response.rows.length === 0 ? <EmptyState title="没有匹配的稳定款式" description="调整日期或搜索条件；未归类来源不会伪造成款式。" /> :
-          <div className={css.tableRegion} role="region" aria-label="产品总表，可横向滚动" tabIndex={0}><Table aria-label="稳定款式指标" aria-busy={refreshing} inert={refreshing} className={css.table}><thead><tr>
-            <th aria-sort={response.sort === "style_code" ? response.direction === "asc" ? "ascending" : "descending" : "none"} scope="col"><div className={css.columnHeading}><Button variant="quiet" disabled={refreshing} onClick={() => onUpdate({ sort: "style_code", direction: view.sort === "style_code" && view.direction === "asc" ? "desc" : "asc" })} type="button" title="点击按款号排序，再次点击切换顺序">款号</Button>{metricHelp("identity")}</div></th>
-            <th scope="col"><div className={css.columnHeading}>实际变体{metricHelp("variants")}</div></th>{metricColumns.map((column) => <th aria-sort={response.sort === column.key ? response.direction === "asc" ? "ascending" : "descending" : "none"} key={column.key} scope="col"><div className={css.columnHeading}><Button variant="quiet" disabled={refreshing} onClick={() => onUpdate({ sort: column.key, direction: view.sort === column.key && view.direction === "desc" ? "asc" : "desc" })} type="button" title={`点击按${column.label}排序，再次点击切换顺序`}>{column.label}</Button>{metricHelp(column.key)}</div></th>)}<th scope="col"><div className={css.columnHeading}>平均单价 US${metricHelp("average")}</div></th>
-          </tr></thead><tbody>{response.rows.map((row) => <tr id={`style-${row.style_id}`} key={row.style_id}>
-            <th scope="row"><ProductIdentityCell row={row} showName={showNames} ledgerUrl={`?${canonical}`} detailUrl={`/products/${encodeURIComponent(row.style_id)}?from=${view.from}&to=${view.to}&return_basis=${view.return_basis}&fact_basis=${view.fact_basis}${view.fact_basis === "catalog_snapshot" ? `&catalog_version=${encodeURIComponent(response.provenance.catalog_version_id)}` : ""}`} /></th>
-            <td><strong>{row.sku_count}</strong><small>{row.color_count} 色 · {row.size_count} 码</small></td>
-            {metricColumns.map((column) => <td key={column.key}><MetricValueView compact percentage kind={column.key} metric={row.metrics[column.key]} />
-              {column.key === "sales" && <small>占比 {salesShare(row.metrics.sales, response.filtered_sales_total)}</small>}
-              {column.key === "returns" && returnsView && <small>同期退销比 {returnSalesRatio(row.metrics.returns, row.metrics.units)}{(row.metrics.returns.is_partial || row.metrics.units.is_partial) && " · 部分数据"}</small>}</td>)}
-            <td>{averagePrice(row.metrics.sales, row.metrics.units)}{(row.metrics.sales.is_partial || row.metrics.units.is_partial) && <small>部分数据</small>}</td>
-          </tr>)}</tbody></Table></div>}
-        <div className={css.pagination}><Pagination itemLabel="款式" loading={loading} onPageChange={(page) => onUpdate({ page })} page={response.page} totalItems={response.total_rows} totalPages={pageCount} /></div>
-      </section>
-      <div className={css.coverage}><CoverageReconciliation coverage={response.coverage} reconciliation={response.reconciliation} from={view.from} to={view.to} returnBasis={view.return_basis} /></div>
-    </>}
+    {response && <>{recordsContent}{!recordsContent && !loading && response.coverage.business.published_days === 0 && response.coverage.returns.published_days === 0 && <EmptyState title="所选日期没有已发布报表" description="缺失数据不代表销量为零。" />}</>}
+    <Dialog open={locatorOpen} onOpenChange={setLocatorOpen} title="查找款式" size="large">
+      <div className={css.audit}><form className={css.locatorFilters} onSubmit={onSubmit}>
+        <FormField label="主分类"><Select aria-label="筛选主分类" value={rootCategory ?? ""} onChange={event => onUpdate({ category_id: Number(event.target.value) || null })}><option value="">全部分类</option>{categories.filter(item => !item.parent_category_id).map(item => <option key={item.category_id} value={item.category_id}>{item.display_name}</option>)}</Select></FormField>
+        {rootCategory && <FormField label="细分类"><Select aria-label="筛选细分类" value={selectedCategory?.parent_category_id ? view.category_id ?? "" : ""} onChange={event => onUpdate({ category_id: Number(event.target.value) || rootCategory })}><option value="">全部细分类</option>{categories.filter(item => item.parent_category_id === rootCategory).map(item => <option key={item.category_id} value={item.category_id}>{item.display_name}</option>)}</Select></FormField>}
+        <FormField label="款号或标准名称"><Input maxLength={100} placeholder="输入款号或标准名称" value={draft.search} onChange={event => onDraftChange({ search: event.target.value })} /></FormField><SalesIconButton label="查找" icon={<Search />} type="submit" />
+        <Checkbox checked={showNames} onChange={event => onShowNamesChange(event.target.checked)} label="显示商品名称" />
+      </form>
+      {failure && <AnalyticsErrorState title="产品总表读取失败" failure={failure} onRetry={onRetry} />}
+      {response && <><div className={css.sectionHeading}><span>{response.total_rows} 个款式</span><div className={css.locatorFilters}><Select aria-label="款式排序" value={view.sort === "standard_name" ? "standard_name" : "style_code"} onChange={event => onUpdate({ sort: event.target.value as LedgerFilters["sort"], direction: "asc" })}><option value="style_code">款号</option><option value="standard_name">标准名称</option></Select><Select aria-label="每页" value={view.page_size} onChange={event => onUpdate({ page_size: Number(event.target.value) })}><option value="25">25</option><option value="50">50</option><option value="100">100</option></Select></div></div>
+      <div className={css.tableRegion}><Table aria-label="稳定款式目录" inert={refreshing} aria-busy={refreshing}><thead><tr><th>款号</th><th>实际变体</th><th>最近发布</th><th>查看</th></tr></thead><tbody>{response.rows.map(row => <tr id={`style-${row.style_id}`} key={row.style_id}>
+        <th><ProductIdentityCell row={row} showName={showNames} ledgerUrl={`?${canonical}`} detailLabel="查看日报记录" detailUrl={recordTarget(row.style_id)} /></th><td>{row.sku_count} SKU · {row.color_count} 色 · {row.size_count} 码</td><td>{row.latest_report_date ?? "无发布"}</td><td><Button variant="quiet" onClick={() => { onUpdate({ style_ids: [row.style_id], sku_ids: undefined, search: "", category_id: null }); setLocatorOpen(false); }} title={view.sku_ids?.length ? "清除指定SKU，改查此款全部SKU" : "筛选此款的日报记录"}>{view.sku_ids?.length ? "改查整款" : "筛选此款"}</Button></td>
+      </tr>)}</tbody></Table></div>{!response.rows.length && <EmptyState title="没有匹配的款式" description="调整分类或名称，或者清除对象筛选。" />}<Pagination itemLabel="款式" loading={loading} onPageChange={page => onUpdate({ page })} page={response.page} totalItems={response.total_rows} totalPages={pageCount} /></>}
+      </div>
+    </Dialog>
+    <Dialog open={auditOpen} onOpenChange={setAuditOpen} title="日报数据核对" size="large"><div className={css.audit}>
+      {response && <><p>目录 v{response.provenance.catalog_version} · {response.provenance.fact_basis === "current" ? "当前事实" : "目录快照"} · {response.provenance.reporting_timezone}</p><p>以下为站点来源核对，不随款式／SKU缩小。</p>{response.platform_identity_review && <StatusMessage kind={response.platform_identity_review.state === "pending" ? "warning" : "info"} title="平台身份核对">{response.platform_identity_review.message}</StatusMessage>}<CoverageReconciliation coverage={response.coverage} reconciliation={response.reconciliation} from={view.from} to={view.to} returnBasis={view.return_basis} canManageCatalog={response.permissions.can_manage_catalog} /></>}
+    </div></Dialog>
   </main>;
 }

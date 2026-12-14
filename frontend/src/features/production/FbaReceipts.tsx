@@ -1,8 +1,10 @@
+import { FbaTransitCoverage } from "./FbaTransitCoverage";
 import { SearchSelect, Disclosure } from "../../design-system";
 import { ShipmentDateNotice } from "./ShipmentDateNotice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, FormField, Input, LinkButton, StatusMessage } from "../../design-system";
+import { FbaReceiptTracking } from "./FbaReceiptTracking";
 import { FbaFileUpload } from "./FbaFileUpload";
 import { FbaHistoricalReview } from "./FbaHistoricalReview";
 import { FbaReportHistory } from "./FbaReportHistory";
@@ -20,6 +22,8 @@ const api="/api/production/fba";
 type BindingInput={carton_id:string;source_line_id:string;allocation_id:string|null;sku_id:string;units:string};
 export function FbaReceipts({data,scope,catalog,canWrite,refresh,reload,onReceived,shipmentId,referenceId,embedded=false,onGuardChange}:{data:FbaState;scope:FbaScope;catalog:Sku[];canWrite:boolean;refresh:number;reload:()=>void;onReceived?:()=>void;shipmentId?:string;referenceId?:string;embedded?:boolean;onGuardChange?:(guard:OverviewGuard)=>void}) {
   const [params,setParams]=useSearchParams();const [localBatch,setLocalBatch]=useState("");const selected=embedded?localBatch:params.get("fba_batch")||"";
+  const [trackingOpen,setTrackingOpen]=useState(false);
+  const trackingGuard=useCallback((value:OverviewGuard)=>setGuards(p=>({...p,tracking:value})),[]);
   const historical = !embedded && params.get("fba_history") === "1";
   const reportUpload = useRef<HTMLElement>(null);
   const reportLibrary = useRef<HTMLElement>(null);
@@ -30,6 +34,7 @@ export function FbaReceipts({data,scope,catalog,canWrite,refresh,reload,onReceiv
   const reportHeading = useRef<HTMLHeadingElement>(null);
   const [guards,setGuards]=useState<Record<string,OverviewGuard>>({});
   const linkGuard=useCallback((value:OverviewGuard)=>setGuards(p=>({...p,link:value})),[]);
+  const coverageGuard=useCallback((value:OverviewGuard)=>setGuards(p=>({...p,coverage:value})),[]);
   const uploadGuard=useCallback((value:OverviewGuard)=>setGuards(p=>({...p,upload:value})),[]);
   const reviewGuard=useCallback((value:OverviewGuard)=>setGuards(p=>({...p,review:value})),[]);
   const reimportGuard=useCallback((value:OverviewGuard)=>setGuards(p=>({...p,reimport:value})),[]);
@@ -41,7 +46,7 @@ export function FbaReceipts({data,scope,catalog,canWrite,refresh,reload,onReceiv
   const shipments=useLoad<{items:{id:string;business_number:string;system_number:string}[]}>(`/api/production/inventory/destination-shipments?warehouse_id=${scope.warehouse_id}&owner_id=${scope.owner_id}`,refresh,!shipmentId&&!historical);
   const dirty=Object.values(guards).some(g=>g.dirty),busy=Object.values(guards).some(g=>g.busy),unknown=Object.values(guards).some(g=>g.unknown);
   useEffect(()=>{onGuardChange?.({dirty,busy,unknown});},[dirty,busy,unknown,onGuardChange]);
-  const blockedBy=(own:string[])=>Object.entries(guards).some(([key,g])=>!own.includes(key)&&(g.busy||g.unknown||key==="unified"&&g.dirty));
+  const blockedBy=(own:string[])=>Object.entries(guards).some(([key,g])=>!own.includes(key)&&(g.busy||g.unknown||["unified","coverage","tracking"].includes(key)&&g.dirty));
   const uploadBlocked=Object.entries(guards).some(([key,g])=>key!=="upload"&&(g.dirty||g.busy||g.unknown));
   function selectBatch(id:string){if(id===selected)return;if(id)setToolsOpen(false);if(embedded)setLocalBatch(id);else{const next=new URLSearchParams(params);if(id)next.set("fba_batch",id);else next.delete("fba_batch");setParams(next);}}
   function selectDraft(value:Pick<FbaBatch,"id">){if(embedded)setLocalDraft(value.id);else{const next=new URLSearchParams(params);next.set("fba_draft",value.id);setParams(next);}reload();}
@@ -59,9 +64,11 @@ export function FbaReceipts({data,scope,catalog,canWrite,refresh,reload,onReceiv
     else{focusUpload.current=true;setToolsOpen(true);}
   }
   return <div className={`${styles.workspace} ${styles.receipts}`} data-embedded={embedded||undefined}>
+    {!embedded&&!historical&&!reviewingReport&&<Disclosure onToggle={event=>{if(!event.currentTarget.open&&guards.tracking&&(guards.tracking.dirty||guards.tracking.busy||guards.tracking.unknown)){event.currentTarget.open=true;return;}setTrackingOpen(event.currentTarget.open);}}><summary>历史货件跟踪</summary>{trackingOpen&&<fieldset disabled={blockedBy(["tracking"])} style={{border:0,padding:0,margin:0,minWidth:0}}><FbaReceiptTracking key={scope.id} scope={scope} catalog={catalog} batches={data.batches} canWrite={canWrite} refresh={refresh} saved={reload} onGuardChange={trackingGuard}/></fieldset>}</Disclosure>}
     {!embedded&&<StandaloneReceiptLeave dirty={dirty} busy={busy} unknown={unknown}/>}
     {reviewingReport&&<div className={styles.receiptToolbar}><h2 ref={reportHeading} tabIndex={-1}>FBA接收核对</h2><Button variant="quiet" disabled={dirty||busy||unknown} onClick={()=>{setResult(undefined);selectBatch("");}}>{shipmentId?"返回接收表":"接收其他出货"}</Button></div>}
     {historical&&!reviewingReport&&<h2>核对历史在途接收</h2>}
+    {historical&&<fieldset disabled={blockedBy(["coverage"])} style={{border:0,padding:0,margin:0,minWidth:0}}><FbaTransitCoverage key={scope.id} scopeId={scope.id} canWrite={canWrite} refresh={refresh} saved={reload} onGuardChange={coverageGuard}/></fieldset>}
     {!historical&&!reviewingReport&&!shipmentId&&<FormField label="接收出货批次" error={shipments.error}><select value={chosenShipment} disabled={dirty||busy||unknown} onChange={event=>{setChosenShipment(event.target.value);setLocalDraft("");const next=new URLSearchParams(params);next.delete("fba_draft");next.delete("fba_batch");setParams(next);}}><option value="">选择本批出货，填写数量或导入接收表</option>{shipments.value?.items.map(item=><option key={item.id} value={item.id}>{item.business_number||item.system_number}</option>)}</select></FormField>}
     {!reviewingReport&&drafts.length>1&&<FormField label="继续已保存的接收草稿"><select value={selectedDraft||drafts[0]?.id} disabled={dirty||busy||unknown} onChange={event=>{const draft=drafts.find(value=>value.id===event.target.value);if(draft){selectDraft(draft);setDraftSelection(value=>value+1);}}}>{drafts.map(draft=><option key={draft.id} value={draft.id}>接收草稿 {draft.id}</option>)}</select></FormField>}
     {!reviewingReport&&chosenShipment&&<fieldset hidden={toolsOpen} style={{border:0,padding:0,margin:0,minWidth:0}} disabled={Object.entries(guards).some(([key,guard])=>key!=="unified"&&(guard.dirty||guard.busy||guard.unknown))}><FbaUnifiedReceipt referenceId={referenceId} key={`${scope.id}:${chosenShipment}:${draftSelection}`} data={data} scope={scope} catalog={catalog} shipmentId={chosenShipment} refresh={refresh} canWrite={canWrite} saved={()=>{reload();onReceived?.();}} draftId={selectedDraft} onSources={()=>setToolsOpen(true)} onDraft={selectDraft} onGuardChange={unifiedGuard} onReport={value=>{setResult(value);reload();}}/></fieldset>}

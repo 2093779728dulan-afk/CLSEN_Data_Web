@@ -41,3 +41,53 @@ export function detailFixture(view: ProductDetailView, scenario = "reference"): 
   if (scenario === "partial") for (const row of data.variants) for (const value of Object.values(row.metrics)) Object.assign(value, { observed_days: 2, is_partial: true, source_completeness: "partial" });
   return data;
 }
+
+
+// Quantity reconciliation stories/tests reuse fictional identities; no business samples.
+export function analysisFixture(query: import("./salesAnalysisApi").AnalysisQuery, scenario = "reference"): import("./salesAnalysisApi").SalesAnalysis {
+  const view = { ...parseFixtureView, from: query.from, to: query.to, fact_basis: query.fact_basis ?? "current", return_basis: query.return_basis ?? "event_date" };
+  const card = detailFixture(view, scenario);
+  const expected = Math.round((Date.parse(query.to) - Date.parse(query.from)) / 86400000) + 1;
+  const published = scenario === "no-reports" ? 0 : scenario === "partial" ? expected - 1 : expected;
+  const quantity = (metrics: typeof card.summary.metrics) => ({ units: { ...metrics.units }, returns: { ...metrics.returns }, sessions: { ...metrics.sessions }, conversion: { ...metrics.conversion } });
+  const metrics = quantity(card.summary.metrics);
+  for (const metric of Object.values(metrics)) { metric.expected_days = expected; metric.observed_days = published; metric.is_partial = published !== expected; metric.source_completeness = published === expected ? "complete" : "partial"; }
+  if (query.return_basis !== "report_date") metrics.returns.source_completeness = "indeterminate";
+  let reasons = scenario === "no-reports" || scenario === "empty-variants" ? [] : [
+    { code: "APPAREL_TOO_SMALL", label: "尺码偏小", label_status: "mapped" as const, quantity: 5, share_of_observed_returns: "0.357143" },
+    { code: "APPAREL_COLOR", label: "颜色与预期不符", label_status: "mapped" as const, quantity: 7, share_of_observed_returns: "0.500000" },
+    { code: null, label: "未说明原因", label_status: "missing" as const, quantity: 2, share_of_observed_returns: "0.142857" },
+  ];
+  if (reasons.length) metrics.returns.value = 14;
+  const variants = card.variants.map((variant, index) => ({ ...variant, sku_id: String(index + 11), metrics: quantity(variant.metrics) }));
+  for (const variant of variants) for (const [name, metric] of Object.entries(variant.metrics)) {
+    metric.expected_days = expected; metric.observed_days = published;
+    metric.is_partial = published !== expected;
+    metric.source_completeness = name === "returns" && query.return_basis !== "report_date" ? "indeterminate" : published === expected ? "complete" : "partial";
+  }
+  if (query.sku_id) {
+    reasons = query.sku_id === "11" ? reasons.slice(0, 1) : reasons.slice(1);
+    const total = reasons.reduce((sum, reason) => sum + reason.quantity, 0);
+    reasons = reasons.map(reason => ({ ...reason, share_of_observed_returns: (reason.quantity / total).toFixed(6) }));
+    if (reasons.length) metrics.returns.value = total;
+    const variant = variants.find(item => item.sku_id === query.sku_id);
+    if (variant) { metrics.units.value = variant.metrics.units.value; metrics.sessions.value = variant.metrics.sessions.value; }
+  }
+  variants.forEach((variant, index) => { variant.metrics.returns.value = index ? 9 : 5; });
+  const selected = query.sku_id ? variants.filter(v => v.sku_id === query.sku_id) : variants;
+  const dimension = query.dimension ?? "total";
+  const groups = dimension === "total" ? [] : selected.map((v, index) => ({
+    key: dimension === "sku" ? v.sku_id : dimension === "color" ? v.standard_color : v.standard_size,
+    label: dimension === "sku" ? `${v.standard_color} · ${v.standard_size}` : dimension === "color" ? v.standard_color : v.standard_size,
+    sku_ids: [v.sku_id], metrics: { ...v.metrics, returns: { ...metrics.returns, value: v.sku_id === "11" ? 5 : 9 } },
+    additional_metrics: {}, return_reasons: query.sku_id ? reasons : index ? reasons.slice(1) : reasons.slice(0, 1), unresolved_return_rows: 0,
+  }));
+  const period = { from_date: query.from, to_date: query.to, metrics, additional_metrics: {}, return_reasons: reasons, groups };
+  return { schema_version: "clsen-sales-analysis-v1", site_id: "1", site_code: "synthetic-us", report_source_scope_id: "1", style: card.style, variants: selected,
+    selected_sku_id: query.sku_id ?? null, grain: query.grain ?? "week", dimension, week_starts_on: "Monday", snapshot: "1".repeat(64),
+    summary: period, periods: [period], return_reasons: reasons, reason_quantity_total: reasons.reduce((sum, reason) => sum + reason.quantity, 0), unresolved_return_rows: 0,
+    source_report_coverage: { ...card.source_report_coverage, days: published === expected ? [] : (["business_report", "return_report"] as const).map(report_type => ({ report_type, report_date: query.to, report_status: "missing" as const, dataset_id: null, published_version_id: null, snapshot_member_id: null, pointer_revision: null })) },
+    provenance: card.provenance, permissions: card.permissions, platform_identity_review: null, identity_link_status: "requires_cross_system_confirmation",
+    observations: [], page: 1, page_size: 30, has_more: false, next_page: null, warnings: ["合成资料，仅用于本地界面验证；跨系统身份需确认。"] };
+}
+const parseFixtureView: ProductDetailView = { from: "2026-11-23", to: "2026-11-29", fact_basis: "current", return_basis: "event_date", dimension: "total", metric: "units", catalog_version: null, color_key: null, series: [] };

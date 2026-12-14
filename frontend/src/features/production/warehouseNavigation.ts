@@ -1,6 +1,6 @@
 import type { DirectoryRecord } from "./directoryTypes";
 
-export const fbaViews = ["balance", "updates", "receipts", "fulfillment", "returns", "tracking", "connect", "observation", "history"] as const;
+export const fbaViews = ["balance", "inventory-report", "updates", "receipts", "fulfillment", "returns", "tracking", "connect", "observation", "history"] as const;
 export function fbaView(params: URLSearchParams) {
   const requested = params.get("fba_view");
   if (requested) return fbaViews.find(v => v === requested) || "balance";

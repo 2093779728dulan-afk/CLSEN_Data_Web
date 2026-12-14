@@ -58,7 +58,7 @@ public class ProductionService {
         if(node.isNumber())return node.asText();
         return node.asText();
     }
-    private String fingerprint(String path,JsonNode body) {
+    String fingerprint(String path,JsonNode body) {
         ObjectNode value=(ObjectNode)body.deepCopy();value.remove("_catalog");value.remove("_actor_name");
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((path+"\n"+json.writeValueAsString(canonical(value))).getBytes(StandardCharsets.UTF_8)));}
         catch(java.security.NoSuchAlgorithmException error){throw new IllegalStateException(error);}
@@ -157,7 +157,10 @@ public class ProductionService {
     static List<Map<String,Object>> orderLinesFor(JdbcTemplate db,long site,List<Object> ids) {
         if(ids.isEmpty())return List.of();
         var args=new ArrayList<Object>(List.of(site,site,site));args.addAll(ids);
-        return db.queryForList("""
+        return db.queryForList(orderLineFactsSql()+" AND l.order_id IN ("+marks(ids.size())+") ORDER BY l.id",args.toArray()).stream().map(DestinationReceiptStore::normalized).map(ProductionService::receiptMetrics).toList();
+    }
+    static String orderLineFactsSql() {
+        return """
             SELECT l.*,COALESCE(t.actual_units,0) AS actual_units,COALESCE(t.production_direct_units,0) AS production_direct_units,COALESCE(p.received_units,0) AS received_units
             FROM production_order_line l LEFT JOIN (
                 SELECT a.order_line_id,SUM(a.units) AS actual_units,SUM(CASE WHEN x.fulfillment_mode='PRODUCTION_DIRECT' THEN a.units ELSE 0 END) AS production_direct_units FROM production_shipment_allocation a
@@ -172,8 +175,8 @@ public class ProductionService {
                         order_line_id BIGINT PATH '$.order_line_id',units VARCHAR(19) PATH '$.units'))) x ON TRUE
                 WHERE d.site_id=? AND d.kind='IN' AND d.status='POSTED' AND x.purpose='PRODUCTION_RECEIPT' GROUP BY x.order_line_id
             ) p ON p.order_line_id=l.id
-            WHERE l.site_id=? AND l.is_active=TRUE AND l.order_id IN (
-            """+marks(ids.size())+") ORDER BY l.id",args.toArray()).stream().map(DestinationReceiptStore::normalized).map(ProductionService::receiptMetrics).toList();
+            WHERE l.site_id=? AND l.is_active=TRUE
+            """;
     }
     static Map<String,Object> receiptMetrics(Map<String,Object> line) {
         line.put("production_unreceived_units", line.get("produced_units")==null || line.get("received_units")==null ? null : new BigInteger(line.get("produced_units").toString()).subtract(new BigInteger(line.get("received_units").toString())).subtract(new BigInteger(Objects.toString(line.get("production_direct_units"),"0"))).toString());
@@ -195,6 +198,9 @@ public class ProductionService {
         line.put("overage_units",difference.negate().max(BigInteger.ZERO).toString());
     }
     private static BigInteger sum(List<Map<String,Object>> rows,String field){return rows.stream().map(row->new BigInteger(row.get(field).toString())).reduce(BigInteger.ZERO,BigInteger::add);}
+    static String completedSql(String alias) {
+        return "COALESCE((SELECT r.operation_kind FROM production_revision r WHERE r.site_id="+alias+".site_id AND r.document_kind='orders' AND r.document_id="+alias+".id AND r.operation_kind IN ('COMPLETE_PRODUCTION','REOPEN_PRODUCTION') ORDER BY r.revision DESC LIMIT 1),'REOPEN_PRODUCTION')='COMPLETE_PRODUCTION'";
+    }
     // Production follow-up is a human decision in the existing revision ledger, separate from shipment tracking.
     static void productionCompletion(Map<String,Object> value,List<Map<String,Object>> decisions) {
         var decision=decisions.stream().filter(item->Objects.equals(item.get("document_id"),value.get("id")) || !item.containsKey("document_id")).findFirst();
@@ -314,7 +320,7 @@ public class ProductionService {
                 case "CLOSED" -> "l.tracking_state='CLOSED'";
                 case "UNSHIPPED" -> "l.tracking_state='OPEN' AND COALESCE(t.units,0)=0";
                 case "PARTIAL" -> "l.tracking_state='OPEN' AND COALESCE(t.units,0)>0 AND COALESCE(t.units,0)<l.expected_units";
-                case "WAIT_PRODUCTION" -> "l.tracking_state='OPEN' AND (l.produced_units IS NULL OR l.produced_units<COALESCE(l.planned_production_units,l.expected_units))";
+                case "WAIT_PRODUCTION" -> "NOT ("+completedSql("production_order")+") AND l.tracking_state='OPEN' AND (l.produced_units IS NULL OR l.produced_units<COALESCE(l.planned_production_units,l.expected_units))";
                 case "WAIT_SHIPMENT" -> "l.tracking_state='OPEN' AND COALESCE(t.units,0)<l.expected_units";
                 case "WAIT_RECEIPT" -> "l.tracking_state='OPEN' AND (l.produced_units IS NULL OR l.produced_units<>COALESCE(t.production_direct_units,0)+COALESCE((SELECT SUM(CAST(r.units AS UNSIGNED)) FROM inventory_document d JOIN JSON_TABLE(d.line_items,'$[*]' COLUMNS(purpose VARCHAR(32) PATH '$.purpose',NESTED PATH '$.production_allocations[*]' COLUMNS(order_line_id BIGINT PATH '$.order_line_id',units VARCHAR(19) PATH '$.units'))) r ON TRUE WHERE d.site_id=l.site_id AND d.kind='IN' AND d.status='POSTED' AND r.purpose='PRODUCTION_RECEIPT' AND r.order_line_id=l.id),0))";
                 default -> "COALESCE(t.units,0)>l.expected_units";
@@ -323,7 +329,7 @@ public class ProductionService {
         }
         Map<String,Object> progressCounts=null;
         if(!progress.isEmpty()) {
-            String completed="COALESCE((SELECT r.operation_kind FROM production_revision r WHERE r.site_id=production_order.site_id AND r.document_kind='orders' AND r.document_id=production_order.id AND r.operation_kind IN ('COMPLETE_PRODUCTION','REOPEN_PRODUCTION') ORDER BY r.revision DESC LIMIT 1),'REOPEN_PRODUCTION')='COMPLETE_PRODUCTION'";
+            String completed=completedSql("production_order");
             String active="status<>'VOID' AND NOT ("+completed+")";
             String done="status='CONFIRMED' AND ("+completed+")";
             var totals=rows("SELECT COUNT(*) AS all_count,COALESCE(SUM(CASE WHEN "+active+" THEN 1 ELSE 0 END),0) AS active_count,COALESCE(SUM(CASE WHEN "+done+" THEN 1 ELSE 0 END),0) AS completed_count FROM production_order"+where,args.toArray()).getFirst();
@@ -615,8 +621,8 @@ public class ProductionService {
             boolean completing=action.equals("complete-production");
             boolean completed="COMPLETED".equals(oldSnapshot.get("production_completion_state"));
             if(completing==completed)throw new ProductionError(409,"production_completion_unchanged","完成状态已发生变化，请重新读取后核对。");
-            if(completing&&!Boolean.TRUE.equals(oldSnapshot.get("production_completion_ready")))throw new ProductionError(409,"production_completion_not_ready","仍有规格的生产或入库数量未达到下单数量，请先核对实际数量。");
-            if(reason.isBlank())reason=completing?"用户确认生产与入库已完成":"用户恢复生产跟进";
+            if(completing && reason.isBlank() && ((List<Map<String,Object>>)oldSnapshot.get("lines")).stream().anyMatch(l->l.get("produced_units")==null || new BigInteger(l.get("produced_units").toString()).compareTo(new BigInteger(productionTarget(l)))<0))throw new ProductionError(422,"completion_reason_required","少于计划或含未登记生产数量，请填写结束生产原因。");
+            if(reason.isBlank())reason=completing?"用户确认本单生产已结束":"用户恢复生产跟进";
             db.update("UPDATE production_order SET revision=revision+1 WHERE site_id=? AND id=?",context.site(),id);
             var result=detail(context,kind,id);result.remove("history");
             result.put("production_completion_state",completing?"COMPLETED":"OPEN");
@@ -646,6 +652,10 @@ public class ProductionService {
         if(!effective.isEmpty())date(effective);
         if(kind.equals("shipments")&&oldConfirmed)requireOpenShipmentLinks(context,id);
         if(action.equals("production-progress")) {
+            String intent=text(input,"progress_intent",16);
+            if(!Set.of("","REPORT","CORRECTION").contains(intent))throw new ProductionError(422,"progress_intent_invalid","生产操作类型无效。");
+            if(intent.equals("CORRECTION")&&reason.isBlank())throw new ProductionError(422,"reason_required","请填写生产更正原因。");
+            if("COMPLETED".equals(oldSnapshot.get("production_completion_state"))&&!intent.equals("CORRECTION"))throw new ProductionError(409,"production_completed","本单生产已完成；新增生产请先恢复，历史误报请使用更正累计。");
             saveProgress(context,id,input,reason);
         } else if(action.equals("close-tracking")||action.equals("reopen-tracking")) {
             if(action.equals("close-tracking"))inventory.requireReservationsHandled(context.site(),id);
@@ -766,7 +776,7 @@ public class ProductionService {
         if(saved.get("result")!=null)return json.readTree(saved.get("result").toString());
         Object result=new ProductionDirectory(db,json).save(c,kind,id,input);complete(c,key,result);return result;
     }
-    private Map<String,Object> begin(ProductionContext context,String path,String key,JsonNode input) {
+    Map<String,Object> begin(ProductionContext context,String path,String key,JsonNode input) {
         if(!input.isObject())throw new ProductionError(422,"invalid_command","命令必须是JSON对象。");
         String token=text(input,"operation_token",36);
         try{if(UUID.fromString(token).version()!=4||!UUID.fromString(token).toString().equals(token)||!token.equals(key))throw new IllegalArgumentException();}catch(IllegalArgumentException e){throw new ProductionError(422,"idempotency_key_mismatch","操作ID与Idempotency-Key必须一致。");}
@@ -872,5 +882,5 @@ public class ProductionService {
         for(var item:packed.entrySet())if(item.getValue().compareTo(expected.get(item.getKey()))>0)throw new ProductionError(422,"carton_quantity_mismatch","装箱数量不能超过本次出货。");
         if(confirmed&&!packed.equals(expected))throw new ProductionError(422,"carton_quantity_mismatch","确认前每个SKU的装箱合计必须等于本次出货数量。");
     }
-    private void complete(ProductionContext context,String token,Object result){db.update("UPDATE production_command SET result=? WHERE site_id=? AND actor_id=? AND operation_token=?",json.writeValueAsString(result),context.site(),context.actor(),token);}
+    void complete(ProductionContext context,String token,Object result){db.update("UPDATE production_command SET result=? WHERE site_id=? AND actor_id=? AND operation_token=?",json.writeValueAsString(result),context.site(),context.actor(),token);}
 }

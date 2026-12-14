@@ -315,8 +315,10 @@ public class InventoryService {
             if(!Set.of("full","balances").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
             return new FbaInventoryStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("warehouse_id","")),"warehouse_id"),projection);
         }
+        if(resource.equals("fba-receipt-tracking"))return new FbaReceiptTrackingStore(db,json,this).read(c,q);
         if(resource.startsWith("fba-batches/"))return new FbaInventoryStore(db,json,this).batch(c,Long.parseLong(resource.substring("fba-batches/".length())));
         if(resource.startsWith("fba-action-scopes/"))return new FbaInventoryStore(db,json,this).actionScopeContext(c,Long.parseLong(resource.substring("fba-action-scopes/".length())));
+        if(resource.startsWith("fba-inventory-reports/"))return new FbaInventoryStore(db,json,this).currentInventoryReport(c,Long.parseLong(resource.substring("fba-inventory-reports/".length())));
         if(resource.startsWith("fba-scopes/"))return new FbaInventoryStore(db,json,this).scopeContext(c,Long.parseLong(resource.substring("fba-scopes/".length())));
         if(resource.equals("fba-classifications"))return new FbaInventoryStore(db,json,this).classifications(c,q);
         if(resource.equals("transport-state"))return new ShipmentTransportStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("shipment_id","")),"shipment_id"));
@@ -438,7 +440,7 @@ public class InventoryService {
         if(input.hasNonNull("warehouse_id") && !path.startsWith("destination-receipts") && !path.startsWith("fba-")&&!countRecovery)ProductionDirectory.requireOperational(db,c.site(),positive(input,"warehouse_id"));
         if(path.startsWith("fba-")){
             if(!fbaEnabled)throw error(403,"fba_disabled","FBA库存适配尚未启用，原件和普通库存均未修改。");
-            result=new FbaInventoryStore(db,json,this).command(c,path,input,token);
+            result=path.startsWith("fba-receipt-track-")?new FbaReceiptTrackingStore(db,json,this).command(c,path,input,token):new FbaInventoryStore(db,json,this).command(c,path,input,token);
         }
         else if(path.equals("identity-rebindings")){
             if(!identityRebindingEnabled)throw error(403,"identity_rebinding_disabled","本地身份衔接尚未启用，未修改库存。");

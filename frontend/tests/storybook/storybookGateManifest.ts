@@ -1,3 +1,15 @@
+export const FBA_RECEIPT_TRACKING_STORY_IDS = [
+  "production-fba-historical-receipt-tracking--pending-evidence",
+  "production-fba-historical-receipt-tracking--partially-covered",
+] as const;
+
+export const ORDER_PENDING_RECEIPT_STORY_IDS = [
+  "production-order-pending-receipts--completed-still-pending",
+  "production-order-pending-receipts--quantity-needs-review",
+  "production-order-pending-receipts--empty",
+  "production-order-pending-receipts--withdrawal-selection",
+] as const;
+
 export const SEARCH_SELECT_STORY_IDS = [
   "design-system-search-select--disabled",
   "design-system-search-select--editable-status",
@@ -577,6 +589,8 @@ export const VISUAL_STORY_IDS = [
   ...FBA_REPORT_HISTORY_STORY_IDS,
   ...OPERATIONS_EXPERIENCE_STORY_IDS,
   ...PRODUCTION_STORY_IDS,
+  ...ORDER_PENDING_RECEIPT_STORY_IDS,
+  ...FBA_RECEIPT_TRACKING_STORY_IDS,
   ...COVERAGE_RECONCILIATION_STORY_IDS,
   ...LEDGER_METRIC_HELP_STORY_IDS,
   ...TREND_MATRIX_STORY_IDS,

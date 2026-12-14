@@ -31,6 +31,7 @@ from app.analytics.style_repository import (
     AnalyticsSnapshotStale,
     AnalyticsSourceScopeRequired,
     CatalogColorNotFound,
+    CatalogSkuNotFound,
     CatalogSnapshotRangeOutOfBounds,
     CatalogStyleNotFound,
     MySqlStyleAnalyticsRepository,
@@ -223,6 +224,8 @@ def _parse_ledger_query(
     to_value: str | date | None,
     category_id: int | None = None,
     search: str | None = None,
+    style_ids: list[str] | None = None,
+    sku_ids: list[str] | None = None,
     sort: str = "units",
     direction: str = "desc",
     page: str | int = "1",
@@ -250,12 +253,23 @@ def _parse_ledger_query(
         fact_basis=fact_basis,
         return_basis=return_basis,
     )
+    selected: dict[str, tuple[int, ...]] = {}
+    for name, values in (("style_ids", style_ids), ("sku_ids", sku_ids)):
+        if values is not None and (
+            not 1 <= len(values) <= 50 or len(set(values)) != len(values)
+        ):
+            raise _parameter_error()
+        selected[name] = tuple(
+            cast(int, _positive_integer(value, required=True)) for value in values or []
+        )
     return StyleLedgerQuery(
         site_id=context.site_id,
         from_date=from_date,
         to_date=to_date,
         category_id=category_id,
         search=normalized_search,
+        style_ids=selected["style_ids"],
+        sku_ids=selected["sku_ids"],
         sort=cast(LedgerSort, sort),
         direction=cast(Direction, direction),
         page=parsed_page,
@@ -386,6 +400,12 @@ def _analytics_error(error: Exception) -> ApiError:
             "The requested style was not found.",
         ),
         (
+            CatalogSkuNotFound,
+            404,
+            "catalog_sku_not_found",
+            "The requested SKU was not found in the selected catalog and styles.",
+        ),
+        (
             AnalyticsDimensionParameterInvalid,
             422,
             "analytics_dimension_parameter_invalid",
@@ -470,6 +490,8 @@ def style_ledger(
     to_value: Annotated[date | None, Query(alias="to")] = None,
     category_id: Annotated[int | None, Query(ge=1)] = None,
     search: Annotated[str | None, Query()] = None,
+    style_ids: Annotated[list[str] | None, Query(max_length=50)] = None,
+    sku_ids: Annotated[list[str] | None, Query(max_length=50)] = None,
     sort: Annotated[LedgerSort, Query()] = "units",
     direction: Annotated[Direction, Query()] = "desc",
     page: Annotated[int, Query(ge=1)] = 1,
@@ -484,6 +506,8 @@ def style_ledger(
         to_value=to_value,
         category_id=category_id,
         search=search,
+        style_ids=style_ids,
+        sku_ids=sku_ids,
         sort=sort,
         direction=direction,
         page=page,

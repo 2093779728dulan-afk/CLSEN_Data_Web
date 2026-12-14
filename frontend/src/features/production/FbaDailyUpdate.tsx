@@ -41,7 +41,7 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
   return <>
     {leave.prompt}
     {!showStatus && <><div className={styles.balanceToolbar}>
-      <h2>库存管理</h2>
+      <h2>系统账面库存</h2>
       <div className={styles.balanceActions}>
       <InventoryCountExchange key={`${scope.warehouse_id}:${scope.owner_id}`} warehouse={scope.warehouse_id} owner={scope.owner_id} canWrite={canWrite} saved={saved} onGuard={setExchangeGuard} />
       {canWrite && <><Button variant="secondary" onClick={() => {setStocktakeSku(undefined);setStocktake(true);}}>调整库存</Button><Button variant="secondary" onClick={() => setQuality(true)}>调整可售状态</Button></>}

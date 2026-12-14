@@ -102,6 +102,15 @@ def test_compatibility_has_stable_fail_closed_required_jobs() -> None:
         assert cleanup["run"] == "./scripts/cleanup-ci-mysql.ps1"
         assert "steps.mysql.outputs.mysql_run_id" in _job_source(cleanup)
         assert "-MySqlVersion 8.4" in execution["run"]
+        assert execution["env"]["APP_TEST_MCP_GATEWAY"] == "1"
+        gateway_image = next(
+            step
+            for step in job["steps"]
+            if step.get("name") == "Prepare MCP HTTPS gateway image"
+        )
+        assert gateway_image["run"] == (
+            "docker pull nginxinc/nginx-unprivileged:1.29.8-alpine"
+        )
 
 
 def test_java_gate_covers_all_production_tests_in_the_disposable_schema() -> None:

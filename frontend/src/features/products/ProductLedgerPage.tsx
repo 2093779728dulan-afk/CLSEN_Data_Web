@@ -1,3 +1,5 @@
+import { LinkButton } from "../../design-system";
+import { SalesRecordsPanel } from "./SalesRecordsPanel";
 import { ProductLedgerView } from "./ProductLedgerView";
 import { analyticsError, type AnalyticsFailure } from "./analyticsError";
 import { CatalogSetup } from "../catalog/CatalogSetup";
@@ -57,7 +59,9 @@ export function ProductLedgerPage({ today }: { today: string }) {
     const requestView = parseProductLedgerSearch(new URLSearchParams(key), today);
     setFailed(undefined);
     setLoadingKey(key);
-    void loadStyleLedger(requestView, controller.signal).then((value) => {
+    // The locator browses the authorized catalog; record selectors stay on the
+    // records request until the user explicitly chooses a different style.
+    void loadStyleLedger({ ...requestView, style_ids: undefined, sku_ids: undefined }, controller.signal).then((value) => {
       if (current !== sequence.current || controller.signal.aborted) return;
       setLoaded({ key, scope, generation, value });
       setLoadingKey(undefined);
@@ -78,7 +82,7 @@ export function ProductLedgerPage({ today }: { today: string }) {
       : change.fact_basis === "current" ? { catalog_version: null } : {};
     const next = updateProductLedgerView(current, { ...factChange, ...change });
     pendingUpdate.current = { locationKey: location.key, view: next };
-    setParameters(serializeProductLedgerSearch(next), { replace });
+    setParameters(serializeProductLedgerSearch(next), { replace, state: location.state as { reportUrl?: string; dailyUrl?: string; restoreFocus?: string } | null });
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -95,7 +99,11 @@ export function ProductLedgerPage({ today }: { today: string }) {
     const link = document.getElementById(focusId)?.querySelector<HTMLButtonElement>("button");
     if (link) { link.focus(); restored.current = location.key; }
   }, [location.key, location.state, response]);
+  const returnState = (location.state ?? {}) as { analysisUrl?: string; reportUrl?: string; groupReturnUrl?: string };
+  const analysisUrl = returnState.analysisUrl && /^\/products\/[1-9][0-9]*\?/.test(returnState.analysisUrl) ? returnState.analysisUrl : undefined;
   return <ProductLedgerView today={today} view={view} canonical={canonical} categories={categories} draft={draft} response={response} failure={failure} loading={loading} refreshing={refreshing} showNames={showNames}
+    returnAction={analysisUrl ? <LinkButton to={analysisUrl} state={{ reportUrl: returnState.reportUrl, groupReturnUrl: returnState.groupReturnUrl }}>返回分析范围</LinkButton> : undefined}
+    recordsContent={response && !refreshing ? view.category_id || view.search ? <p>请在“查找款式”中选择款式后查看记录。</p> : <SalesRecordsPanel key={JSON.stringify([generation, view.from, view.to, view.style_ids, view.sku_ids, view.fact_basis, view.catalog_version, view.return_basis, view.report_type])} onReportTypeChange={report_type => update({ report_type })} query={{ report_type: view.report_type ?? "business_report", from: view.from, to: view.to, style_ids: view.style_ids, sku_ids: view.sku_ids, fact_basis: view.fact_basis, catalog_version: view.catalog_version ?? undefined, return_basis: view.return_basis }} /> : undefined}
     setupContent={failure?.setup ? <CatalogSetup /> : undefined}
     onDraftChange={change => setDraft(current => ({ ...current, ...change }))}
     onShowNamesChange={setShowNames} onSubmit={submit} onUpdate={update} onRetry={() => setReload(current => current + 1)}
