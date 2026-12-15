@@ -14,7 +14,7 @@ import type { FbaState } from "./fbaTypes";
 import type { DirectoryRecord } from "./directoryTypes";
 const api=vi.hoisted(()=>({read:vi.fn<typeof import("../../api/client").requestApi>(),write:vi.fn<typeof import("../../api/client").writeApi>()}));
 const NativeRequest = globalThis.Request;
-beforeEach(() => { vi.stubGlobal("Request", class extends NativeRequest { constructor(input: RequestInfo | URL, init?: RequestInit) { const { signal, ...options } = init ?? {}; super(input, options); if (signal) Object.defineProperty(this, "signal", { value: signal }); } }); });
+beforeEach(() => { Object.defineProperties(HTMLDialogElement.prototype, { showModal: { configurable: true, value: function(this: HTMLDialogElement) { this.setAttribute("open", ""); } }, close: { configurable: true, value: function(this: HTMLDialogElement) { this.removeAttribute("open"); } } }); vi.stubGlobal("Request", class extends NativeRequest { constructor(input: RequestInfo | URL, init?: RequestInit) { const { signal, ...options } = init ?? {}; super(input, options); if (signal) Object.defineProperty(this, "signal", { value: signal }); } }); });
 afterEach(() => vi.unstubAllGlobals());
 vi.mock("../../api/client",async original=>({...await original<typeof import("../../api/client")>(),requestApi:api.read,writeApi:api.write}));
 const record={id:"2",name:"SIM FBA",type:"FBA",status:"ACTIVE",revision:"1",seller_account:"SIM",marketplace:"US"} as DirectoryRecord;
@@ -48,7 +48,7 @@ it("shows imported evidence with unknown opening and preserves negative receipt 
  expect(api.write).not.toHaveBeenCalled();
 });
 function mount(element:React.ReactNode,canWrite=true,entry="/production/warehouses/2"){return render(<AuthzGenerationProvider boundary={{principalId:1,roles:[canWrite?"data_manager":"viewer"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><RouterProvider router={createMemoryRouter([{path:"*",element}],{initialEntries:[entry]})}/></AuthzGenerationProvider>);}
-beforeEach(()=>{api.read.mockReset();api.write.mockReset();api.read.mockImplementation((path:string)=>{if(path.includes("inventory-reports"))return Promise.resolve({latest:null,history:[]});if(path.includes("catalog-products"))return Promise.resolve({identities:[],issues:[],store:"SIM scope",catalog_version:"1:1"});if(path.includes("fba/state"))return Promise.resolve(state);if(path.includes("skus"))return Promise.resolve({items:[{sku_id:"11",style_id:"4",style_code:"1112",label:"SIM S",code:"SIM-S",catalog_version:"1:1"},{sku_id:"12",style_id:"4",style_code:"1112",label:"SIM M",code:"SIM-M",catalog_version:"1:1"}]});if(path.includes("source-scope"))return Promise.resolve({report_source_scope_id:3,seller_account_display_name:"SIM scope"});throw new Error(path);});api.write.mockResolvedValue(state);});
+beforeEach(()=>{api.read.mockReset();api.write.mockReset();api.read.mockImplementation((path:string)=>{if(path.includes("fba/receiving-events?"))return Promise.resolve({items:[],total:0});if(path.includes("inventory-reports"))return Promise.resolve({latest:null,history:[]});if(path.includes("catalog-products"))return Promise.resolve({identities:[],issues:[],store:"SIM scope",catalog_version:"1:1"});if(path.includes("fba/state"))return Promise.resolve(state);if(path.includes("skus"))return Promise.resolve({items:[{sku_id:"11",style_id:"4",style_code:"1112",label:"SIM S",code:"SIM-S",catalog_version:"1:1"},{sku_id:"12",style_id:"4",style_code:"1112",label:"SIM M",code:"SIM-M",catalog_version:"1:1"}]});if(path.includes("source-scope"))return Promise.resolve({report_source_scope_id:3,seller_account_display_name:"SIM scope"});throw new Error(path);});api.write.mockResolvedValue(state);});
 it("uses the existing report entry without offering a second daily upload", async () => {
   mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={() => undefined} />);
   expect(await screen.findByRole("button", { name: "调整可售状态" })).toBeEnabled();
@@ -261,6 +261,10 @@ it("keeps unchecked receipt rows unchanged during bulk review",async()=>{
  expect(screen.getByText(/模拟账簿，真实账号未绑定/)).not.toBeVisible();
  await user.click(screen.getByText("店铺信息（模拟）",{selector:"summary"}));
  expect(screen.getByText(/模拟账簿，真实账号未绑定/)).toBeVisible();
+ await user.click(screen.getByRole("button",{name:"登记或导入收货"}));
+ await user.click(within(screen.getByRole("dialog",{name:"收货办理"})).getByRole("button",{name:"更多办理"}));
+ await user.click(screen.getByRole("menuitem",{name:"原接收草稿与历史工具"}));
+ expect(screen.getAllByRole("dialog")).toHaveLength(1);
  await user.click(screen.getByText(/已上传收货表/));await user.click(await screen.findByRole("button",{name:"selection.csv · 草稿"}));
  await user.click(await screen.findByText("逐行核对与更正",{exact:true}));
  await user.click(await screen.findByRole("checkbox",{name:"选择原表第3行"}));await user.type(screen.getByLabelText("本批人工事件核对前缀"),"SIM");await user.type(screen.getByLabelText(/^本批核对依据/),"SIM explicit rows");await user.click(screen.getByRole("button",{name:"标为新增待确认"}));await user.click(screen.getByRole("button",{name:"保存核对草稿"}));

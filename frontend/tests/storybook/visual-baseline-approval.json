@@ -1025,6 +1025,22 @@
       "agent_reviewed": true,
       "user_verified": false,
       "review_evidence": "D:/CLSEN_Analysis/stocktake-picker-20261212/three-dialog-integration-20261214/ci-close-20261214/visual-review-scope.json"
+    },
+    {
+      "approved_by": "Codex developer visual review within user-authorized single-dialog and button UI scope; not release acceptance",
+      "reason": "Review eight direct FBA consumers at desktop/tablet/mobile after single-container history integration and compact legacy form spacing. Preserve the old references and failed run. Keep all functional assertions and screenshot thresholds; independent complete CI comparison remains required.",
+      "generated_at": "2026-12-15T06:53:59.801392+00:00",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "platform": "linux",
+      "source_ci_run": 49480556137,
+      "source_private_sha": "e008f3d652d860e5b36c6599702c8ec0713a6103",
+      "source_public_sha": "d956033cc3c41c729a1911261ec7e8de1880c34b",
+      "story_filter": "pages-fba-report-history--historical-report|pages-operations-experience--fba-import-already-processed|pages-operations-experience--fba-import-association-review|pages-operations-experience--fba-import-quantity-conflict|pages-operations-experience--fba-import-selected-rows|pages-operations-experience--fba-import-unknown-result-recovery|pages-operations-experience--fba-receipt-per-reference|pages-operations-experience--opening-transit-reconciliation",
+      "baseline_count": 24,
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:\\CLSEN_Analysis\\stocktake-picker-20261212\\three-dialog-integration-20261214\\unified-receiving-20261215\\ci-close-20261215\\visual-baseline-review.json"
     }
   ]
 }

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "e008f3d652d860e5b36c6599702c8ec0713a6103",
-  "source_tree": "784f65b28ab912c4a87ef2a2aa6ac23ac1a435a2",
+  "source_sha": "cad4ccb1bd9e8d3de640c63d9621fe15b5258838",
+  "source_tree": "63076c67bd346641c7a63037d631e9795db42548",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -499,8 +499,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/WarehouseTransitSummaryDatabaseTest.java",
-      "git_blob": "be95454dd04ed31efcb7ad565bbc3451833b4c6e",
-      "sha256": "a8a4d990a050be59363d134085607ec913c7fec7d32a20b000b429ea921d8f15"
+      "git_blob": "652076f4baee02712ff3f7af1d76ccb6b138e281",
+      "sha256": "14c1b33ac4c42d6202345ff4c208f5421ab9c02875e2929efbeb538c5f944c96"
     },
     {
       "path": "backend/Dockerfile",
@@ -6379,8 +6379,8 @@
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.test.tsx",
-      "git_blob": "7eee71bbeec48d94726f967042afdbe10b110648",
-      "sha256": "93a29d03d66f39d363cba9d8a74c3bbd21b0a27a434638546666819bcc915969"
+      "git_blob": "5bfa18663f9348590534fd1f341eb61b425c90b6",
+      "sha256": "3a3f5ada17143bb31d9f02c4831d0f1be49037977f6d483610611d336e05d5bc"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.tsx",
@@ -6734,8 +6734,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "dbddff30a8c9237e92421bcf900650e76b5778b2",
-      "sha256": "574fbf71da3c34137d37ac92d8870d2cb89aee1a0d994345d3487f9574c99c56"
+      "git_blob": "5c0cfd003d21438d04772a8f3963a8b7469d2d88",
+      "sha256": "54a5db7393b259e25419a8354295f1acfb84205c8dd1e6ec57fa761f1255e6f3"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",
@@ -11144,18 +11144,18 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-fba-report-history--historical-report-desktop.png",
-      "git_blob": "d4dfddc83ae92a140479999cccf01b8720f64bc2",
-      "sha256": "f7438c7525bbf02c64c5e4e48b24a127d3da869568d38d4677e8fd2e54017d0d"
+      "git_blob": "786c1b49c4c930da22ed80fa972c6e865ad1ee53",
+      "sha256": "138ea6b4603d9751ff7c8afad1db0926ae150c06e1ac930cc2032e0a4a05575c"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-fba-report-history--historical-report-mobile.png",
-      "git_blob": "1477b1a3760373700e296680fdcba1e578c7ad81",
-      "sha256": "aa1a246033f4c46b034214ae37fed355bc37bb5a09da77a23ac044528f375b3c"
+      "git_blob": "7ba9319e2255775d53e179adb5d56d07a05e961a",
+      "sha256": "d80d05d21058e5e76defec5c07f31714a17e6dbc07ceba183a5362fc3ee38661"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-fba-report-history--historical-report-tablet.png",
-      "git_blob": "f063c2ca22e8958399a85806effc8d43112382f9",
-      "sha256": "cb5fcda71759d502cd842d736c813a0a0df3ebcb9da2cb9703294365b3592584"
+      "git_blob": "1af4caf8892a3bbbe9cfc733c5c68ce99954f390",
+      "sha256": "00d503e467fc16055d1d27d619990086f5dca395aee006f03d77a1c75e0ae6ba"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-import-evidence--append-failure-desktop.png",
@@ -11624,33 +11624,33 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-already-processed-desktop.png",
-      "git_blob": "5444a5cf1921e80b7a9b5d8204423526e4e27aef",
-      "sha256": "80e06fec10fbb54ff73ab904eade6b0194ebb5d99ea188b8dea2b32f5602c021"
+      "git_blob": "f30d739d58fd7f1eb51b5dc7f45c305fa16bd8e8",
+      "sha256": "4b600008b37b6de1ec99342827bd57b6202017b399eadc9cc5e45b75abebdc81"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-already-processed-mobile.png",
-      "git_blob": "adeb72a999d851dbcb2ba8e76f43fbbe2fe260db",
-      "sha256": "638760e12acbfaa2642181c43b8ad4257caa74541c6791461c955d5103255217"
+      "git_blob": "cdf1d9c71eb5e941de4f56d1afdff22fed4e0e75",
+      "sha256": "a68fba8832daf4f3b252e91885160514893861c0b3fa5cf3c44fd952ce50383d"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-already-processed-tablet.png",
-      "git_blob": "987d88c5918494ac5ce315da97c5d0148403feb7",
-      "sha256": "035f403127c5260cf4b885793eeb4459d0b13375e565e025a7964dc7016dda92"
+      "git_blob": "382093a0156b7aefdff1e4da23103ceeec89fe7c",
+      "sha256": "12bd45f860b424d474d95d6792c8ff5aedc5dc4deff730105eb7410730975a02"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-association-review-desktop.png",
-      "git_blob": "bc65d710921a9374daad715977352ae4a1ba01fa",
-      "sha256": "b50058118712bbb2fdffc3ba2839fdf280509e817439294b8d4c92b6f4e634ce"
+      "git_blob": "5f979a0a5bf1efec2c5097f016dbaab6cfcf51bb",
+      "sha256": "ac8826cb0536ea78db2a318e0f047ed4b1837d98b74a1ecbc3ab9f78ace9f836"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-association-review-mobile.png",
-      "git_blob": "1296c83e6c57727aedb4b6e31d81990fad57ce32",
-      "sha256": "37ef50d2ba3728561502c09d5e738d4a29ef03c9f0bce44a5dd8b4b0370a21fc"
+      "git_blob": "4e9e1727f5fba7b540414e12b7059bef182dc8eb",
+      "sha256": "d789665764370dd4ee1702e7d857c56dec25f079587f22032f4f0169a07aefb4"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-association-review-tablet.png",
-      "git_blob": "36b2b33a1a38f64f4b8dd5c9b442c57c8d44a09c",
-      "sha256": "683bd8f45122e865bd7c7bb5796d7a416c9fab0657b5710ede8892bb8fb22434"
+      "git_blob": "01977ac92d8cda2239be69f0ece52114d0be94d6",
+      "sha256": "b60fd59d10e5761e47a86638527dea1b80945ed4f985b09d448611951dfc2d44"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-business-match-desktop.png",
@@ -11699,48 +11699,48 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-quantity-conflict-desktop.png",
-      "git_blob": "0d764c9e1e4d9136e70f8bf50873bb9eb944dd2f",
-      "sha256": "12bc6e17081b8915e77500cfbbca2906a017d7ca74eeb5b009f292ce16352a52"
+      "git_blob": "ebf99269701488f9955eb02c9031971c0cdb6d53",
+      "sha256": "9e81b7050381a3949efb4864c18c9107343cea9001a21bab9f220668a6e45bbc"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-quantity-conflict-mobile.png",
-      "git_blob": "a405bb36b52a66f6ab230375bda248c7e636795f",
-      "sha256": "197eeccbab9271129ec31d072507735ceda07f84f5d9d6df3ddc3d8fddccb198"
+      "git_blob": "4ead02621d8df792915cf0ba836511b9ba2379e9",
+      "sha256": "b6a5f663556d0bd0b85156376d34a306ffa56d075e528b6bf1b83fc9dc0087b8"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-quantity-conflict-tablet.png",
-      "git_blob": "eb43bedb3acd36e2337ba26dc1835be6672ac0b1",
-      "sha256": "44ee20f65a661a54ed8554dff31ed93aa941e7cd7024bb9d309bc1fe1318d81b"
+      "git_blob": "42ff97e199f1e0febebb3f72f39bba602c816c07",
+      "sha256": "461f3b96ed2e19c45c1a1d073dd0ebeabba537ce84301e9253cee0acc99d2f29"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-selected-rows-desktop.png",
-      "git_blob": "4b76a032a0d0c312ce8749829123e65575473503",
-      "sha256": "12bc526fbf31156cf2b8faf9b43d8cbf0e269b646b6b6f005bb14edf1bd338a6"
+      "git_blob": "84450ea5e1ef237359cea6f9f8863f490e16dc57",
+      "sha256": "ef3bdb36a1f670b81c6d5cd3448a82e60edc2d180732dc0ec3e8336019fd7a63"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-selected-rows-mobile.png",
-      "git_blob": "18fa05c99e8fac84ed6cb87a3666de5552c918a3",
-      "sha256": "26dff1436ac5e6c0d6359d89e8829e75d8f7b886ba461562faf4799198486b33"
+      "git_blob": "0da87c948dd4487f299638f1af0fe34706e0fbfc",
+      "sha256": "19b6ad09abdaed9fa93a946e00c2699668b7e0fbd884f8d83f44cabb1bfc4949"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-selected-rows-tablet.png",
-      "git_blob": "f5361c0c02694e26d46ae7f6ec3114c2e321019c",
-      "sha256": "cd3d67c91a592521a70a81d9f031eee23224d9e3166c2c3dc8a60b7bef49a1d4"
+      "git_blob": "cac939caa8a73e3e76ebc0a82c7172af1315ea5b",
+      "sha256": "645c1f6b3ff835cb600b888805729350d2ab3d78683fb8d20049611254a2c739"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-unknown-result-recovery-desktop.png",
-      "git_blob": "bc65d710921a9374daad715977352ae4a1ba01fa",
-      "sha256": "b50058118712bbb2fdffc3ba2839fdf280509e817439294b8d4c92b6f4e634ce"
+      "git_blob": "5f979a0a5bf1efec2c5097f016dbaab6cfcf51bb",
+      "sha256": "ac8826cb0536ea78db2a318e0f047ed4b1837d98b74a1ecbc3ab9f78ace9f836"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-unknown-result-recovery-mobile.png",
-      "git_blob": "1296c83e6c57727aedb4b6e31d81990fad57ce32",
-      "sha256": "37ef50d2ba3728561502c09d5e738d4a29ef03c9f0bce44a5dd8b4b0370a21fc"
+      "git_blob": "4e9e1727f5fba7b540414e12b7059bef182dc8eb",
+      "sha256": "d789665764370dd4ee1702e7d857c56dec25f079587f22032f4f0169a07aefb4"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-import-unknown-result-recovery-tablet.png",
-      "git_blob": "36b2b33a1a38f64f4b8dd5c9b442c57c8d44a09c",
-      "sha256": "683bd8f45122e865bd7c7bb5796d7a416c9fab0657b5710ede8892bb8fb22434"
+      "git_blob": "01977ac92d8cda2239be69f0ece52114d0be94d6",
+      "sha256": "b60fd59d10e5761e47a86638527dea1b80945ed4f985b09d448611951dfc2d44"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-inbound-followup-desktop.png",
@@ -11849,18 +11849,18 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-per-reference-desktop.png",
-      "git_blob": "9822d6d6043dbe026c6daaad3b1ed12f125b1ae8",
-      "sha256": "99256075d990c5118d56858e0f45af55c205003ae64083cb92eb82e2f82c4554"
+      "git_blob": "5767f0f5e49feabe1db63b36061e9ad022356f70",
+      "sha256": "eebeea0bef5aeb41d5ee46cb7b3d6f03b09eea80245dc2598bcff31f748b1959"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-per-reference-mobile.png",
-      "git_blob": "b64033c4f3f690bb4cf83486ba7ef92609f6bfd6",
-      "sha256": "693a8b1181432a3def80758c46bb4f8922954fefa94c98823cd2c692339452d0"
+      "git_blob": "ead09fc103d75765ad1ddb136517be3cdb25d893",
+      "sha256": "dd756ddb4f359dcb2b8abf78f41dc9ef956e31df43479d9c1da4e2c9c4b6d4f1"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-per-reference-tablet.png",
-      "git_blob": "29d5320d598359724ea4b16b1cd7626aaf6d70f2",
-      "sha256": "4dfc4758c6ba4a5ac71de5f1724936f6e8d2a9f8be24562ff7afd202e4d0d173"
+      "git_blob": "0bbeb6634744fb6e19839c5fee21633b7372af36",
+      "sha256": "f59ca04e86c670d46fbea2d561605f3b84261ceb4d1b85d69248cc457e822d8b"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-receipt-received-metric-desktop.png",
@@ -12089,18 +12089,18 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--opening-transit-reconciliation-desktop.png",
-      "git_blob": "2ff636da3684da15ef80fe7beccda61fbf8035a3",
-      "sha256": "f6073b898f0ddf5f8d6aaeef83a783e96c12d18fe15858af712ec6bf323b4bd4"
+      "git_blob": "cc2e3ba51a8b55ba3f1777c3c776b3d808b7b5d2",
+      "sha256": "aa25a5be8259f56dfc8d1aa57795f7c3169cf69d54c7428e5946a1d5ed0ff6d6"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--opening-transit-reconciliation-mobile.png",
-      "git_blob": "929924892d5ef4e60482771709d2133737815497",
-      "sha256": "9505e524386ad4254dc2c1991381d200f863d1d1e629335023c54b776828514d"
+      "git_blob": "8cb113231531a989394428c63e1cb3062783b0d3",
+      "sha256": "6b543ad1061a632a34994db2e0dd64814859c043de23d4bbdb67cb10a32a058a"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--opening-transit-reconciliation-tablet.png",
-      "git_blob": "a57be5645ba49010f97eef4693f51b004b283863",
-      "sha256": "7f40d73a244856c32f2b572218eb3b19eb3cfa668291dbe1b79e6c93a7609a15"
+      "git_blob": "08e87e1ecf331e1caccef825f6ddfdf1598a91f1",
+      "sha256": "52a080d35fabbcb49498e62f653837807fc83ad4d118d32da9844ee9511a4b0e"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--order-followup-compact-desktop.png",
@@ -17719,8 +17719,8 @@
     },
     {
       "path": "frontend/tests/storybook/visual-baseline-approval.json",
-      "git_blob": "5baa07d0c595566c2973c959af2d322949249e51",
-      "sha256": "c924546539ebf53cabaf987375ea1b564c52bb0aeb92c03be7c96b823e2b9215"
+      "git_blob": "1b8e780021e0088107457e5325fd32547a8beed5",
+      "sha256": "8c7fedd2dd49686a3ecb6f01fd1838e609b099f5a6d987a75d0707a975f898a1"
     },
     {
       "path": "frontend/tests/storybook/visual.spec.ts",
@@ -17979,8 +17979,8 @@
     },
     {
       "path": "scripts/run-production-ci.py",
-      "git_blob": "80ab38edf006a56a82a2082ce2d4a380767e0c3a",
-      "sha256": "a0e06c928179618bb9b9677e59ec959ab6c31f05d607381f09bd4cc33d841795"
+      "git_blob": "7b0391a804776e0e78c47d8b781739bd98cb7200",
+      "sha256": "f2007fc703e551826ca26e3b36ac337af6f13af188ed299d7bb0f268e39fc4e7"
     },
     {
       "path": "scripts/run-production-local.py",
