@@ -2,7 +2,7 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: 9f83e8bced9a915c36c33d175fd2b9bc4fbf99b542a8acd66e1aecdbed0778bf
+// OpenAPI SHA-256: e4b5972503d27231af27f56d9d600e0896674cd2b27b09512ddf18d4548abb71
 
 export interface components {
   schemas: {
@@ -877,10 +877,13 @@ export const API_OPERATIONS = {
   "directory_detail_api_production_factories__entity_id__get": { method: "GET", path: "/api/production/factories/{entity_id}" },
   "directory_save_api_production_factories__entity_id__put": { method: "PUT", path: "/api/production/factories/{entity_id}" },
   "batch_api_production_fba_batches__batch_id__get": { method: "GET", path: "/api/production/fba/batches/{batch_id}" },
+  "analyze_receiving_api_production_fba_batches__batch_id__analyze_post": { method: "POST", path: "/api/production/fba/batches/{batch_id}/analyze" },
   "export_api_production_fba_batches__batch_id__export_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/export" },
   "original_api_production_fba_batches__batch_id__original_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/original" },
   "prepare_batch_api_production_fba_batches__batch_id__prepare_post": { method: "POST", path: "/api/production/fba/batches/{batch_id}/prepare" },
   "reimport_api_production_fba_batches__batch_id__reimport_post": { method: "POST", path: "/api/production/fba/batches/{batch_id}/reimport" },
+  "receiving_rows_api_production_fba_batches__batch_id__rows_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/rows" },
+  "receiving_summary_api_production_fba_batches__batch_id__summary_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/summary" },
   "approved_products_api_production_fba_catalog_products_get": { method: "GET", path: "/api/production/fba/catalog-products" },
   "classifications_api_production_fba_classifications_get": { method: "GET", path: "/api/production/fba/classifications" },
   "command_api_production_fba_commands__command__post": { method: "POST", path: "/api/production/fba/commands/{command}" },
@@ -893,6 +896,8 @@ export const API_OPERATIONS = {
   "mapping_preview_api_production_fba_mapping_preview_post": { method: "POST", path: "/api/production/fba/mapping-preview" },
   "identity_original_api_production_fba_mapping_source__source_id__get": { method: "GET", path: "/api/production/fba/mapping-source/{source_id}" },
   "receipt_tracking_api_production_fba_receipt_tracking_get": { method: "GET", path: "/api/production/fba/receipt-tracking" },
+  "receiving_events_api_production_fba_receiving_events_get": { method: "GET", path: "/api/production/fba/receiving-events" },
+  "receiving_template_api_production_fba_receiving_template_get": { method: "GET", path: "/api/production/fba/receiving-template" },
   "reconciliation_export_api_production_fba_reconciliation_export_get": { method: "GET", path: "/api/production/fba/reconciliation/export" },
   "snapshot_preview_api_production_fba_snapshot_preview_post": { method: "POST", path: "/api/production/fba/snapshot-preview" },
   "state_api_production_fba_state_get": { method: "GET", path: "/api/production/fba/state" },
@@ -2869,6 +2874,17 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "analyze_receiving_api_production_fba_batches__batch_id__analyze_post": {
+    security: "SessionCookie";
+    path: { "batch_id": number; };
+    query: Record<string, never>;
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    requestBody: Record<string, unknown>;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "export_api_production_fba_batches__batch_id__export_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
@@ -2913,6 +2929,28 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "receiving_rows_api_production_fba_batches__batch_id__rows_get": {
+    security: "SessionCookie";
+    path: { "batch_id": number; };
+    query: { "analysis_id": string; "page"?: number; "q"?: string; "category"?: "all" | "MATCHED" | "INDEPENDENT" | "PROCESSED" | "REVIEW"; "kind"?: "rows" | "groups"; };
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "receiving_summary_api_production_fba_batches__batch_id__summary_get": {
+    security: "SessionCookie";
+    path: { "batch_id": number; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "approved_products_api_production_fba_catalog_products_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -2937,7 +2975,7 @@ export interface operations {
   };
   "command_api_production_fba_commands__command__post": {
     security: "SessionCookie";
-    path: { "command": "receipt-track-create" | "receipt-track-record" | "receipt-track-import" | "receipt-track-review" | "receipt-track-reverse" | "inventory-report" | "transit-settle" | "transit-reverse" | "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "batch-history" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
+    path: { "command": "receiving-save" | "receiving-decisions" | "receiving-analyze" | "receipt-confirm-groups" | "receipt-link" | "receipt-track-create" | "receipt-track-record" | "receipt-track-import" | "receipt-track-review" | "receipt-track-reverse" | "inventory-report" | "transit-settle" | "transit-reverse" | "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "batch-history" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
     query: Record<string, never>;
     headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
@@ -3045,6 +3083,28 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "receiving_events_api_production_fba_receiving_events_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "scope_id": number; "page"?: number; };
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "receiving_template_api_production_fba_receiving_template_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "reconciliation_export_api_production_fba_reconciliation_export_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -3092,7 +3152,7 @@ export interface operations {
   "upload_api_production_fba_uploads_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; "prepare"?: boolean; "shipment_id"?: number | null; };
+    query: { "scope_id": number; "prepare"?: boolean; "shipment_id"?: number | null; "analysis_mode"?: "legacy" | "auto"; };
     headers: { "Idempotency-Key": string; "X-Original-Filename": string; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {

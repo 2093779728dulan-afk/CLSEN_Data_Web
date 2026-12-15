@@ -42,6 +42,16 @@ from app.production.fba_receipts import (
     parse_review_payload,
     prepare_receipt_decisions,
 )
+from app.production.fba_receiving import (
+    CONTRACT,
+    export_receiving,
+    is_manual_template,
+    is_receiving_batch,
+    manual_rows,
+    manual_template,
+    parse_manual_template,
+    parse_receiving,
+)
 from app.production.fba_reconciliation import (
     export_reconciliation,
     inventory_view,
@@ -59,6 +69,11 @@ def child_stock_key(key: UUID, stage: str) -> UUID:
 
 
 Command = Literal[
+    "receiving-save",
+    "receiving-decisions",
+    "receiving-analyze",
+    "receipt-confirm-groups",
+    "receipt-link",
     "receipt-track-create",
     "receipt-track-record",
     "receipt-track-import",
@@ -839,7 +854,10 @@ def classifications(
 @router.get("/batches/{batch_id}/original")
 def original(batch_id: int, request: Request, context: CatalogReadContext) -> Response:
     require_catalog_manager(context)
-    metadata = cast(dict[str, Any], read(request, context, f"fba-batches/{batch_id}"))
+    metadata = cast(
+        dict[str, Any],
+        read(request, context, "fba-receiving-summary", [("batch_id", str(batch_id))]),
+    )
     content = production_request(
         request.app.state.settings,
         context,
@@ -851,10 +869,12 @@ def original(batch_id: int, request: Request, context: CatalogReadContext) -> Re
         content,
         media_type="application/json"
         if metadata.get("source_kind") == "MANUAL"
+        and not str(metadata.get("filename", "")).lower().endswith(".csv")
         else "text/csv",
         headers={
             "Content-Disposition": 'attachment; filename="fba-manual-original.json"'
             if metadata.get("source_kind") == "MANUAL"
+            and not str(metadata.get("filename", "")).lower().endswith(".csv")
             else 'attachment; filename="fba-receipts-original.csv"'
         },
     )
@@ -862,9 +882,12 @@ def original(batch_id: int, request: Request, context: CatalogReadContext) -> Re
 
 @router.get("/batches/{batch_id}/export")
 def export(batch_id: int, request: Request, context: CatalogReadContext) -> Response:
-    data = cast(dict[str, Any], read(request, context, f"fba-batches/{batch_id}"))
+    data = cast(
+        dict[str, Any],
+        read(request, context, "fba-receiving-export", [("batch_id", str(batch_id))]),
+    )
     return Response(
-        export_batch(data),
+        (export_receiving(data) if is_receiving_batch(data) else export_batch(data)),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
             "Content-Disposition": 'attachment; filename="fba-receipts-review.xlsx"'
@@ -884,8 +907,26 @@ async def reimport(
     raw = await upload_bytes(request)
     data = cast(
         dict[str, Any],
-        await run_in_threadpool(read, request, context, f"fba-batches/{batch_id}"),
+        await run_in_threadpool(
+            read,
+            request,
+            context,
+            "fba-receiving-export",
+            [("batch_id", str(batch_id))],
+        ),
     )
+    review = {}
+    if is_receiving_batch(data):
+        review = await run_in_threadpool(parse_receiving, raw, data)
+        return await run_in_threadpool(
+            send,
+            request,
+            context,
+            engine,
+            "receiving-decisions",
+            {"operation_token": str(key), "batch_id": str(batch_id), **review},
+            key,
+        )
     review = await run_in_threadpool(parse_review_payload, raw, data)
     if data.get("source_kind") == "MANUAL":
         return await run_in_threadpool(
@@ -936,15 +977,35 @@ async def upload(
     filename: Annotated[str, Header(alias="X-Original-Filename")],
     prepare: bool = False,
     shipment_id: int | None = None,
+    analysis_mode: Literal["legacy", "auto"] = "legacy",
 ) -> Any:
     require_catalog_manager(context)
     raw = await upload_bytes(request)
+    if analysis_mode == "auto" and is_manual_template(raw):
+        draft = await run_in_threadpool(parse_manual_template, raw)
+        return await run_in_threadpool(
+            send,
+            request,
+            context,
+            engine,
+            "receiving-save",
+            {
+                "operation_token": str(key),
+                "scope_id": str(scope_id),
+                "draft_payload": draft,
+                "_parsed": manual_rows(draft),
+                "_original_base64": base64.b64encode(raw).decode("ascii"),
+                "_original_filename": unquote(filename),
+                "response_projection": "receiving-summary",
+            },
+            key,
+        )
     parsed = await run_in_threadpool(parse_receipts, raw)
     for row in parsed["rows"]:
         row["seller_match"] = base64.b64encode(
             seller_sku_match_v1(row["raw"]["MSKU"]).utf8
         ).decode("ascii")
-    if shipment_id:
+    if shipment_id and analysis_mode == "legacy":
         scope = cast(
             dict[str, Any],
             await run_in_threadpool(read, request, context, f"fba-scopes/{scope_id}"),
@@ -1002,7 +1063,7 @@ async def upload(
                     link_key,
                 )
     setup = None
-    if shipment_id:
+    if shipment_id and analysis_mode == "legacy":
         products = await run_in_threadpool(
             approved_products,
             request,
@@ -1041,12 +1102,18 @@ async def upload(
             "filename": unquote(filename),
             "file_base64": base64.b64encode(raw).decode("ascii"),
             "_parsed": parsed,
+            **(
+                {"response_projection": "receiving-summary"}
+                if analysis_mode == "auto"
+                else {}
+            ),
             **({"_auto_setup": setup} if setup else {}),
         },
         key,
     )
     if (
         prepare
+        and analysis_mode == "legacy"
         and isinstance(result, dict)
         and result.get("status") in {"DRAFT", "PARTIAL"}
     ):
@@ -1371,6 +1438,11 @@ def command(
         if not k.startswith("_") and k not in {"report_sales_key", "report_sales"}
     }
     catalog = production_skus(request.app.state.settings, context, engine)
+    if command == "receiving-save":
+        draft = payload.get("draft_payload")
+        if not isinstance(draft, dict):
+            raise ApiError(422, "fba_manual_invalid", "请填写实际收货资料。")
+        payload["_parsed"] = manual_rows(draft)
     if command == "stocktake":
         scope_id = payload.get("scope_id")
         if not str(scope_id).isdecimal() or int(str(scope_id)) <= 0:
@@ -1806,3 +1878,87 @@ def command(
                     )
         payload["_report_source_scope_id"] = str(fba_scope["report_source_scope_id"])
     return send(request, context, engine, command, payload, key)
+
+
+@router.post("/batches/{batch_id}/analyze")
+def analyze_receiving(
+    batch_id: int,
+    request: Request,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    body: Annotated[dict[str, Any], Body()],
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> Any:
+    require_catalog_manager(context)
+    return send(
+        request,
+        context,
+        engine,
+        "receiving-analyze",
+        {
+            "operation_token": str(key),
+            "batch_id": str(batch_id),
+            "expected_revision": body.get("expected_revision"),
+            "contract_version": CONTRACT,
+        },
+        key,
+    )
+
+
+@router.get("/batches/{batch_id}/rows")
+def receiving_rows(
+    batch_id: int,
+    request: Request,
+    context: CatalogReadContext,
+    analysis_id: str,
+    page: int = Query(1, ge=1),
+    q: str = Query("", max_length=255),
+    category: Literal["all", "MATCHED", "INDEPENDENT", "PROCESSED", "REVIEW"] = "all",
+    kind: Literal["rows", "groups"] = "rows",
+) -> Any:
+    return read(
+        request,
+        context,
+        "fba-receiving-rows",
+        [
+            ("batch_id", str(batch_id)),
+            ("analysis_id", analysis_id),
+            ("page", str(page)),
+            ("category", category),
+            ("kind", kind),
+            ("q", q),
+        ],
+    )
+
+
+@router.get("/batches/{batch_id}/summary")
+def receiving_summary(
+    batch_id: int, request: Request, context: CatalogReadContext
+) -> Any:
+    return read(
+        request, context, "fba-receiving-summary", [("batch_id", str(batch_id))]
+    )
+
+
+@router.get("/receiving-events")
+def receiving_events(
+    request: Request,
+    context: CatalogReadContext,
+    scope_id: int = Query(..., gt=0),
+    page: int = Query(1, ge=1),
+) -> Any:
+    return read(
+        request,
+        context,
+        "fba-receiving-events",
+        [("scope_id", str(scope_id)), ("page", str(page))],
+    )
+
+
+@router.get("/receiving-template")
+def receiving_template(context: CatalogReadContext) -> Response:
+    return Response(
+        manual_template(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="fba-receiving-v2.csv"'},
+    )

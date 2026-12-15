@@ -9,7 +9,9 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/internal/production/inventory")
 public class InventoryController {
     private final InventoryService service;
-    public InventoryController(InventoryService service){this.service=service;}
+    private final FbaReceivingCommands receiving;
+    public InventoryController(InventoryService service,FbaReceivingCommands receiving){this.service=service;this.receiving=receiving;}
+    @PostMapping("/fba-receipt-confirm-groups") public Object receiving(HttpServletRequest r,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode b){return receiving.confirm(context(r),b,key);}
     private ProductionContext context(HttpServletRequest r){return (ProductionContext)r.getAttribute("production.context");}
     @PostMapping("/availability-batch") public Object availabilityBatch(HttpServletRequest r,@RequestBody JsonNode body){return service.dispatchAvailability(context(r),body);}
     @GetMapping("/{resource}") public Object read(HttpServletRequest r,@PathVariable String resource,@RequestParam Map<String,String> q){return service.read(context(r),resource,q);}

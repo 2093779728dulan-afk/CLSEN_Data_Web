@@ -17,20 +17,20 @@ final class FbaReceiptReview {
         var sourceKey=List.<Object>of(c.site(),scope,sku,reference,row.path("business_date").asText());
         var records=sources.computeIfAbsent(sourceKey,key->db.queryForList("""
             SELECT e.id,CAST(e.event_key AS CHAR CHARACTER SET utf8mb4) event_key,
-             COALESCE(r.confirmed_units,e.units) units,r.batch_id,r.source_row,e.source_kind,
+             COALESCE(r.confirmed_units,e.units) units,COALESCE(r.batch_id,e.batch_id) batch_id,COALESCE(r.source_row,e.source_row) source_row,e.source_kind,
              source.original_row,source.source_fingerprint,source.business_date,
              e.fulfillment_center
             FROM fba_receipt_event e
-            JOIN fba_reference ref ON ref.site_id=e.site_id AND ref.id=e.reference_id
-            JOIN fba_receipt_resolution r ON r.site_id=e.site_id AND r.event_id=e.id
-            JOIN fba_receipt_batch b ON b.site_id=r.site_id AND b.id=r.batch_id
+            LEFT JOIN fba_reference ref ON ref.site_id=e.site_id AND ref.id=e.reference_id
+            LEFT JOIN fba_receipt_resolution r ON r.site_id=e.site_id AND r.event_id=e.id
+            JOIN fba_receipt_batch b ON b.site_id=e.site_id AND b.id=COALESCE(r.batch_id,e.batch_id)
             JOIN JSON_TABLE(b.source_rows,'$[*]' COLUMNS(
              source_row INT PATH '$.source_row', original_row JSON PATH '$.raw',
              source_fingerprint VARCHAR(64) PATH '$.fingerprint',
-             business_date VARCHAR(10) PATH '$.business_date')) source ON source.source_row=r.source_row
+             business_date VARCHAR(10) PATH '$.business_date')) source ON source.source_row=COALESCE(r.source_row,e.source_row)
             WHERE e.site_id=? AND e.scope_id=? AND e.sku_id=?
-             AND ref.reference_key=? AND COALESCE(r.confirmed_units,e.units)>0
-            ORDER BY (source.business_date=?) DESC,r.batch_id DESC,r.source_row LIMIT 201
+             AND COALESCE(NULLIF(e.receipt_reference,''),CAST(ref.reference_key AS CHAR))=CAST(? AS CHAR) AND COALESCE(r.confirmed_units,e.units)>0
+            ORDER BY (source.business_date=?) DESC,COALESCE(r.batch_id,e.batch_id) DESC,COALESCE(r.source_row,e.source_row)
             """,c.site(),scope,sku,reference.getBytes(java.nio.charset.StandardCharsets.UTF_8),row.path("business_date").asText()));
         var candidates=new ArrayList<Map<String,Object>>();
         for(var record:records){

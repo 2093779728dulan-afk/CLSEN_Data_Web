@@ -74,7 +74,7 @@ export function useLoad<T>(path: string, revision: number | string = 0, enabled 
   return { value, error, loading, initialLoading: loading && value === undefined, refreshing: loading && value !== undefined, current: sameRequest && !result.pending && !error && value !== undefined };
 }
 type Pending = { path: string; body: Record<string, unknown>; key: string; method: "POST" | "PUT" | "DELETE" };
-export function useCommand<T = Document & { deleted?: boolean }>(onSuccess: (result: T) => void, onRejected?: () => void) {
+export function useCommand<T = Document & { deleted?: boolean }>(onSuccess: (result: T) => void, onRejected?: () => void, isProcessing?: (result:T) => boolean) {
   const keys = useRef(new StableOperationKeyStore()); const pending = useRef<Pending | undefined>(undefined);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string>(); const [errorCode, setErrorCode] = useState<string>(); const [unknown, setUnknown] = useState(false);
   const { generation, registerSensitivePurge, purgeSensitiveState } = useAuthzGeneration();
@@ -86,6 +86,7 @@ export function useCommand<T = Document & { deleted?: boolean }>(onSuccess: (res
     setBusy(true); setError(undefined); setErrorCode(undefined); const start = auth.current;
     try {
       const result = query ? await requestApi<T>(`/api/production/commands/${command.key}`) : await writeApi<T>(command.path, { method: command.method, body: command.body, operationKey: command.key });
+      if (isProcessing?.(result)) { if (active.current && auth.current === start) {setUnknown(true);setError("原操作尚在处理；请查询进度或用原操作继续。");} return; }
       if (query) productionDataChanged(command.path);
       if (active.current && auth.current === start) { setUnknown(false); pending.current = undefined; keys.current = new StableOperationKeyStore(); onSuccess(result); }
     } catch (reason) {

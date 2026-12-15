@@ -21,7 +21,7 @@ function Report() {
 }
 function HistoryExperience() {
   const [ready, setReady] = useState(false);
-  const [router] = useState(() => createMemoryRouter([{ path: "*", element: <Report /> }], { initialEntries: ["/production/warehouses/2?fba_batch=707"] }));
+  const [router] = useState(() => createMemoryRouter([{ path: "*", element: <Report /> }], { initialEntries: ["/production/warehouses/2?fba_batch=707&fba_legacy=1"] }));
   useLayoutEffect(() => {
     const originalFetch = globalThis.fetch;
     let current = sample();
