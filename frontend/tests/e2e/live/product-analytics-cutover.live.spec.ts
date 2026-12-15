@@ -32,7 +32,8 @@ test("cutover phase bundle, navigation, and endpoint provenance agree", async ({
 
   await expect(viewerPage).toHaveURL(/\/products/);
   await expect(viewerPage.getByRole("link", { name: "产品分析" })).toBeVisible();
-  expect(requests).toContain("/api/dashboard/style-ledger");
+  await expect(viewerPage.getByRole("heading", { level: 1, name: "经营数据核对", exact: true })).toBeVisible();
+  await expect.poll(() => requests).toContain("/api/dashboard/sales-report");
   expect(requests.some((path) => path.includes("product-ledger") || path.includes("product-card"))).toBe(false);
   const legacy = await viewerRequest.get("/api/dashboard/product-ledger", { params: range });
   expect(legacy.status()).toBe(200);
