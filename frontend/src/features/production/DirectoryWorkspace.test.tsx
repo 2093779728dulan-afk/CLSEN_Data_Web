@@ -680,7 +680,7 @@ it("stocktake wizard saves an explicit zero total, previews and confirms separat
   await within(dialog).findByRole("table", { name: "确认后的库存变化" });
   expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ kind: "ADJUST", warehouse_id: "1", owner_id: "1", business_date: today, lines: [{ sku_id: "1001", quality: "QUALIFIED", units: "0", purpose: "COUNT", counted_on: today, evidence: "虚构复核表" }] });
   expect(api.write.mock.calls.map(([path]) => path)).toEqual(["/api/production/inventory/documents", "/api/production/inventory/documents/61/preview"]);
-  expect(new URLSearchParams(router.state.location.search).get("wizard_draft")).toBe("61");
+  await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("wizard_draft")).toBe("61"));
   await userEvent.click(within(dialog).getByRole("button", { name: "确认本次盘点" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "登记盘点" })).not.toBeInTheDocument());
   expect(api.write.mock.calls.at(-1)?.[1].body).toMatchObject({ expected_revision: "1", preview_hash: "count-preview" });
