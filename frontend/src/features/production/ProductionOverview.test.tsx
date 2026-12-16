@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider, MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
 import { ProductionOverview } from "./ProductionOverview";
 const api = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn() }));
@@ -11,9 +11,8 @@ const one = { ...base, id: "1", system_number: "PO-1", business_number: "", fact
 const two = { ...base, id: "2", system_number: "PO-2", business_number: "", factory_id: "2", factory_name: "乙厂", expected_units: "40", actual_units: "40", lines: [{ id: "12", sku_id: "1", sku_label: "款甲 M", expected_units: "40", actual_units: "40", difference_units: "0", produced_units: null, received_units: "0" }], shipments: [{ id: "9", status: "CONFIRMED" }] };
 const shipment = { ...base, id: "9", system_number: "SH-9", actual_units: "100", destination_id: "8", sources: [{ sku_id: "1", actual_units: "100", allocations: [{ id: "21", order_line_id: "11", units: "60" }, { id: "22", order_line_id: "12", units: "40" }] }] };
 const state = { bindings: [{ allocation_id: "21", units: "60", received_units: "60", settled_units: "0" }, { allocation_id: "22", units: "40", received_units: "38", settled_units: "0" }] };
-function mount(entry = "/production/overview", canWrite = false) { return render(<AuthzGenerationProvider boundary={{ principalId: 1, roles: ["viewer"], siteConfigVersionId: 1, siteId: 1 }} onRevoked={() => undefined}><RouterProvider router={createMemoryRouter([{path:"*",element:<ProductionOverview canWrite={canWrite}/>}],{initialEntries:[`${entry}${entry.includes("?") ? "&" : "?"}overview_view=table`]})}/></AuthzGenerationProvider>); }
-afterEach(()=>vi.unstubAllGlobals());
-beforeEach(() => { const NativeRequest=globalThis.Request;vi.stubGlobal("Request",class extends NativeRequest {constructor(input:RequestInfo|URL,init?:RequestInit){const {signal,...options}=init||{};super(input,options);if(signal)Object.defineProperty(this,"signal",{value:signal});}});api.read.mockReset(); api.write.mockReset(); api.read.mockImplementation((path: string) => {
+function mount(entry = "/production/overview", canWrite = false) { return render(<AuthzGenerationProvider boundary={{ principalId: 1, roles: ["viewer"], siteConfigVersionId: 1, siteId: 1 }} onRevoked={() => undefined}><MemoryRouter initialEntries={[`${entry}${entry.includes("?") ? "&" : "?"}overview_view=table`]}><ProductionOverview canWrite={canWrite} /></MemoryRouter></AuthzGenerationProvider>); }
+beforeEach(() => { api.read.mockReset(); api.write.mockReset(); api.read.mockImplementation((path: string) => {
  if (path.startsWith("/api/production/inventory/transit-batches?")) return Promise.resolve({items:[],total:0,page_size:100,detail_scope:"whole_batch"});
  if (path.includes("/skus?")) return Promise.resolve({items:[]});
  if (path.startsWith("/api/production/orders?")) return Promise.resolve({ items: [one, two], total: 2, page_size: 100 });
@@ -30,7 +29,7 @@ beforeEach(() => { const NativeRequest=globalThis.Request;vi.stubGlobal("Request
 it.each([
  {name:"new unproduced order", lines:[{produced_units:"0",received_units:"0",production_direct_units:"0"}],pending:null},
  {name:"partial receipts and direct dispatch",lines:[{produced_units:"55",received_units:"10",production_direct_units:"5"}],pending:"待入库 40 件"},
- {name:"over receipts retain a review difference",lines:[{produced_units:"10",received_units:"0",production_direct_units:"0"},{produced_units:"0",received_units:"10",production_direct_units:"0"}],pending:"待入库未登记"},
+ {name:"over receipts clamped per SKU",lines:[{produced_units:"10",received_units:"0",production_direct_units:"0"},{produced_units:"0",received_units:"10",production_direct_units:"0"}],pending:"待入库 10 件"},
  {name:"unknown production",lines:[{produced_units:null,received_units:"0",production_direct_units:"0"}],pending:"待入库未登记"},
 ])("uses produced stock for pending receipt: $name",async testCase=>{
  const previous=api.read.getMockImplementation()!;
@@ -171,14 +170,14 @@ it("keeps quantity-complete orders active until a human confirms, then permits m
   const card=(await screen.findByText("PO-1")).closest("tbody")!;
   expect(within(card).getByRole("button",{name:"确认完成"})).toBeVisible();
   expect(api.write).not.toHaveBeenCalled();
-  await userEvent.click(within(card).getByRole("button",{name:"确认完成"}));await userEvent.type(screen.getByLabelText("结束 / 恢复原因"),"SIM production finished below plan");await userEvent.click(screen.getByRole("button",{name:"确认本单生产已完成"}));
+  await userEvent.click(within(card).getByRole("button",{name:"确认完成"}));
   await screen.findByRole("button",{name:"已完成 1"});
   expect(screen.queryByText("PO-1")).not.toBeInTheDocument();
   expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/orders/1/complete-production");
   expect(api.write.mock.calls[0]?.[1]).toMatchObject({body:{expected_revision:"1"}});
   await userEvent.click(screen.getByRole("button",{name:"已完成 1"}));
   expect(await screen.findByText("PO-1")).toBeVisible();
-  await userEvent.click(screen.getByRole("button",{name:"恢复进行中"}));await userEvent.click(screen.getByRole("button",{name:"确认恢复生产"}));
+  await userEvent.click(screen.getByRole("button",{name:"恢复进行中"}));
   await screen.findByText("还没有人工确认完成的订单。");
   await userEvent.click(screen.getByRole("button",{name:"进行中 2"}));
   expect(await screen.findByText("PO-1")).toBeVisible();
@@ -189,7 +188,7 @@ it("keeps an earlier human completion after a quantity correction and exposes it
   api.read.mockImplementation((path:string)=>path === "/api/production/orders/1" ? Promise.resolve({...one,production_completion_state:"COMPLETED",production_completion_ready:false}) : original(path) as Promise<unknown>);
   mount("/production/overview?progress=completed");
   expect(await screen.findByText("PO-1")).toBeVisible();
-  expect(screen.queryByText("数量已变更")).not.toBeInTheDocument();
+  expect(screen.getByText("数量已变更")).toBeVisible();
   expect(screen.queryByText("PO-2")).not.toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"确认完成"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"恢复进行中"})).not.toBeInTheDocument();

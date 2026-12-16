@@ -24,7 +24,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-mcp = ["mcp==1.30.0", "httpx==0.28.1"]
 dev = [
     "mypy>=1.17,<2",
     "pytest>=8.4,<10",
@@ -38,7 +37,6 @@ include = ["app*"]
 
 [tool.setuptools.package-data]
 "app.catalog" = ["data/ucd_15_1/*.json", "data/ucd_15_1/*.txt"]
-"app.analytics_mcp" = ["contract_bundle.json", "contract.lock.json"]
 
 [tool.pytest.ini_options]
 addopts = ["-ra", "--strict-config", "--strict-markers"]

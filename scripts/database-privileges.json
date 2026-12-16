@@ -76,8 +76,7 @@
       "catalog_audit_events",
       "manual_table_operations",
       "manual_table_profiles",
-      "production_inventory_review_revisions",
-      "analytics_knowledge_links"
+      "production_inventory_review_revisions"
     ],
     "mutable_insert": [
       "users",
@@ -118,8 +117,7 @@
       "catalog_draft_identity_reservations",
       "catalog_style_change_drafts",
       "manual_table_batches",
-      "production_inventory_reviews",
-      "analytics_mcp_grants"
+      "production_inventory_reviews"
     ],
     "update": [
       "users",
@@ -184,14 +182,6 @@
         "current_catalog_version_id",
         "catalog_publication_revision",
         "updated_at"
-      ],
-      "analytics_mcp_grants": [
-        "state",
-        "token_sha256",
-        "expires_at",
-        "version",
-        "activated_at",
-        "revoked_at"
       ]
     },
     "delete": [

@@ -39,7 +39,7 @@ SOURCE_ROOTS = (
 )
 # Reviewed public-only adapters, not trusted merely because a manifest lists them.
 ADAPTER_BLOBS = {
-    ".github/workflows/public-ci.yml": "00634b542cd3004e4d21c20a8e47a11367b7bbe2",
+    ".github/workflows/public-ci.yml": "cca680e864b61365a338797459b8bac0f863ec22",
     "scripts/prepare-public-ci.ps1": "af5eafbe62cd333eaa3cec498eb2733599a319d3",
     "backend/tests/contracts/test_public_ci_workflow.py": (
         "ae3640797c39731d8fe079bc9000187c32298eda"
@@ -68,7 +68,6 @@ REQUIRED_JOBS = {
         "ubuntu-24.04",
         (
             *_COMMON,
-            "Prepare MCP HTTPS gateway image",
             "Run complete MySQL 8.4 profile",
             "Clean this job's disposable MySQL container",
         ),

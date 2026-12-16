@@ -14,7 +14,7 @@ import type { FbaState } from "./fbaTypes";
 import type { DirectoryRecord } from "./directoryTypes";
 const api=vi.hoisted(()=>({read:vi.fn<typeof import("../../api/client").requestApi>(),write:vi.fn<typeof import("../../api/client").writeApi>()}));
 const NativeRequest = globalThis.Request;
-beforeEach(() => { Object.defineProperties(HTMLDialogElement.prototype, { showModal: { configurable: true, value: function(this: HTMLDialogElement) { this.setAttribute("open", ""); } }, close: { configurable: true, value: function(this: HTMLDialogElement) { this.removeAttribute("open"); } } }); vi.stubGlobal("Request", class extends NativeRequest { constructor(input: RequestInfo | URL, init?: RequestInit) { const { signal, ...options } = init ?? {}; super(input, options); if (signal) Object.defineProperty(this, "signal", { value: signal }); } }); });
+beforeEach(() => { vi.stubGlobal("Request", class extends NativeRequest { constructor(input: RequestInfo | URL, init?: RequestInit) { const { signal, ...options } = init ?? {}; super(input, options); if (signal) Object.defineProperty(this, "signal", { value: signal }); } }); });
 afterEach(() => vi.unstubAllGlobals());
 vi.mock("../../api/client",async original=>({...await original<typeof import("../../api/client")>(),requestApi:api.read,writeApi:api.write}));
 const record={id:"2",name:"SIM FBA",type:"FBA",status:"ACTIVE",revision:"1",seller_account:"SIM",marketplace:"US"} as DirectoryRecord;
@@ -48,13 +48,11 @@ it("shows imported evidence with unknown opening and preserves negative receipt 
  expect(api.write).not.toHaveBeenCalled();
 });
 function mount(element:React.ReactNode,canWrite=true,entry="/production/warehouses/2"){return render(<AuthzGenerationProvider boundary={{principalId:1,roles:[canWrite?"data_manager":"viewer"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><RouterProvider router={createMemoryRouter([{path:"*",element}],{initialEntries:[entry]})}/></AuthzGenerationProvider>);}
-beforeEach(()=>{api.read.mockReset();api.write.mockReset();api.read.mockImplementation((path:string)=>{if(path.includes("fba/receiving-events?"))return Promise.resolve({items:[],total:0});if(path.includes("inventory-reports"))return Promise.resolve({latest:null,history:[]});if(path.includes("catalog-products"))return Promise.resolve({identities:[],issues:[],store:"SIM scope",catalog_version:"1:1"});if(path.includes("fba/state"))return Promise.resolve(state);if(path.includes("skus"))return Promise.resolve({items:[{sku_id:"11",style_id:"4",style_code:"1112",label:"SIM S",code:"SIM-S",catalog_version:"1:1"},{sku_id:"12",style_id:"4",style_code:"1112",label:"SIM M",code:"SIM-M",catalog_version:"1:1"}]});if(path.includes("source-scope"))return Promise.resolve({report_source_scope_id:3,seller_account_display_name:"SIM scope"});throw new Error(path);});api.write.mockResolvedValue(state);});
+beforeEach(()=>{api.read.mockReset();api.write.mockReset();api.read.mockImplementation((path:string)=>{if(path.includes("catalog-products"))return Promise.resolve({identities:[],issues:[],store:"SIM scope",catalog_version:"1:1"});if(path.includes("fba/state"))return Promise.resolve(state);if(path.includes("skus"))return Promise.resolve({items:[{sku_id:"11",style_id:"4",style_code:"1112",label:"SIM S",code:"SIM-S",catalog_version:"1:1"},{sku_id:"12",style_id:"4",style_code:"1112",label:"SIM M",code:"SIM-M",catalog_version:"1:1"}]});if(path.includes("source-scope"))return Promise.resolve({report_source_scope_id:3,seller_account_display_name:"SIM scope"});throw new Error(path);});api.write.mockResolvedValue(state);});
 it("uses the existing report entry without offering a second daily upload", async () => {
   mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={() => undefined} />);
   expect(await screen.findByRole("button", { name: "调整可售状态" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "更新今日库存" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "亚马逊库存报告" })).not.toBeInTheDocument();
-  expect(api.read.mock.calls.some(([path]) => path.includes("inventory-reports"))).toBe(false);
   expect(screen.queryByLabelText("上传运营日报或退货日报")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "发布总表" })).toHaveAttribute("href", "/");
   expect(api.write).not.toHaveBeenCalled();
@@ -77,9 +75,9 @@ it("reads the selected FBA shop catalog and omits other-shop zero balances", asy
 it("retains business actions and moves update recovery into More and keeps product stop and restore settings collapsed", async () => {
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await userEvent.click(await screen.findByRole("button",{name:"更多办理"}));
- expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["库存更新","亚马逊库存报告","到货验收","销售与退货","FBA 商品管理","操作记录"]);
+ expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["库存更新","到货验收","销售与退货","FBA 商品管理","操作记录"]);
  await userEvent.click(screen.getByRole("menuitem",{name:"FBA 商品管理"}));
- expect(await screen.findByRole("table",{name:"FBA商品列表"})).toBeVisible();
+ expect(screen.getByRole("table",{name:"FBA商品列表"})).toBeVisible();
  expect(screen.queryByRole("button",{name:"调整可售状态"})).not.toBeInTheDocument();
  expect(screen.getByRole("button",{name:"保存商品设置",hidden:true})).not.toBeVisible();
  await userEvent.click(screen.getByText("停用、恢复或更新商品资料",{selector:"summary"}));
@@ -101,7 +99,7 @@ it("groups manual sales and returns below the existing daily report flow", async
 
 it("shows product setting history with readable operations and expandable reasons", async () => {
  const historyState = {...state,history:[{document_kind:"FBA_SCOPE",document_id:"7",operation_kind:"TRACKING",actor_name:"模拟管理员",reason:"恢复本批商品",created_at:"2026-11-06T10:00:00Z"}]};
- api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?historyState:path.includes("inventory-reports")?{latest:null,history:[]}:{items:[]}));
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?historyState:{items:[]}));
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await openView("操作记录");
  const table=await screen.findByRole("table",{name:"FBA操作记录"});
@@ -261,10 +259,6 @@ it("keeps unchecked receipt rows unchanged during bulk review",async()=>{
  expect(screen.getByText(/模拟账簿，真实账号未绑定/)).not.toBeVisible();
  await user.click(screen.getByText("店铺信息（模拟）",{selector:"summary"}));
  expect(screen.getByText(/模拟账簿，真实账号未绑定/)).toBeVisible();
- await user.click(screen.getByRole("button",{name:"登记或导入收货"}));
- await user.click(within(screen.getByRole("dialog",{name:"收货办理"})).getByRole("button",{name:"更多办理"}));
- await user.click(screen.getByRole("menuitem",{name:"原接收草稿与历史工具"}));
- expect(screen.getAllByRole("dialog")).toHaveLength(1);
  await user.click(screen.getByText(/已上传收货表/));await user.click(await screen.findByRole("button",{name:"selection.csv · 草稿"}));
  await user.click(await screen.findByText("逐行核对与更正",{exact:true}));
  await user.click(await screen.findByRole("checkbox",{name:"选择原表第3行"}));await user.type(screen.getByLabelText("本批人工事件核对前缀"),"SIM");await user.type(screen.getByLabelText(/^本批核对依据/),"SIM explicit rows");await user.click(screen.getByRole("button",{name:"标为新增待确认"}));await user.click(screen.getByRole("button",{name:"保存核对草稿"}));
@@ -512,7 +506,7 @@ it("lets viewers read cause details without exposing correction or quality write
 
 it("keeps report sales on their report date and directs corrections to the report", async () => {
  const reportState: FbaState = {...state, actions:[{...state.actions[0]!, id:"99", occurred_at:"2026-10-30T06:59:59Z", payload:{reason:"经营日报发布后自动扣减销售数量", report_sales_key:"report-sales:2026-10-29:11", report_sales:{business_date:"2026-10-29"}, lines:[{sku_id:"11",units:"1"}]}}]};
- api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?reportState:path.includes("inventory-reports")?{latest:null,history:[]}:{items:[]}));
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("fba/state")?reportState:{items:[]}));
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await openView("操作记录");
  await userEvent.click(screen.getByText("查看或撤销收发记录",{selector:"summary"}));
@@ -653,13 +647,4 @@ it("opens real snapshot without marking it simulated",async()=>{
  await userEvent.upload(screen.getByLabelText("亚马逊物流库存CSV"),new File(["original report"],"inventory.csv",{type:"text/csv"}));await userEvent.click(screen.getByRole("button",{name:"读取库存快照"}));await screen.findByText("可售 10");await userEvent.click(screen.getByText("1 条待核"));expect(screen.getByRole("table",{name:"库存快照待核记录"})).toHaveTextContent("OUTSIDE");
  await userEvent.type(screen.getByLabelText(/^货主编号/),"1");await userEvent.type(screen.getByLabelText(/^货主名称/),"Owner");await userEvent.click(screen.getByRole("checkbox",{name:"按快照登记，未列规格按0计"}));await userEvent.click(screen.getByRole("button",{name:"确认快照并启用"}));
  await waitFor(()=>expect(api.write.mock.calls.length).toBe(2));expect(api.write.mock.calls[1]?.[1]?.body).toMatchObject({opening_mode:"snapshot",simulated:false,cutoff_on:"2026-11-04",missing_skus_zero_confirmed:true,snapshot_source:{source_id:"a".repeat(64),report_source_scope_id:"3"},identity_mode:"catalog"});
-});
-
-it("opens the existing inventory report from the workspace without posting stock", async () => {
- mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
- await openView("亚马逊库存报告");
- expect(await screen.findByRole("heading",{name:"亚马逊库存报告"})).toBeVisible();
- expect(screen.getByText("尚未提供当前库存报告")).toBeVisible();
- expect(api.read.mock.calls.some(([path])=>path==="/api/production/fba/inventory-reports?scope_id=7")).toBe(true);
- expect(api.write).not.toHaveBeenCalled();
 });

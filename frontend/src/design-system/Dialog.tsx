@@ -74,7 +74,7 @@ export function Dialog({
               <X aria-hidden="true" />
             </DialogPrimitive.Close>
           </header>
-          <div data-dialog-body className={styles.body}>{children}</div>
+          <div className={styles.body}>{children}</div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

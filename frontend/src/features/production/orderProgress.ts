@@ -19,10 +19,8 @@ export function progressChanges(order: Document, values: Record<string, string>,
   });
 }
 export function orderOverviewUrl(search: URLSearchParams) {
-  const returnTo=search.get("return_to");
-  if(returnTo&&/^\/production\/orders(?:\?|$)/.test(returnTo)&&!returnTo.includes("//"))return returnTo;
   const next = new URLSearchParams(search);
-  for (const key of ["new", "edit", "tab", "line", "operation", "shipment", "receipt_draft", "reload", "return_to"]) next.delete(key);
+  for (const key of ["new", "edit", "tab", "line", "operation", "shipment", "receipt_draft", "reload"]) next.delete(key);
   return `/production/orders${next.size ? `?${next}` : ""}`;
 }
 

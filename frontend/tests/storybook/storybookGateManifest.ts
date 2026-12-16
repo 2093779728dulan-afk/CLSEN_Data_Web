@@ -1,15 +1,3 @@
-export const FBA_RECEIPT_TRACKING_STORY_IDS = [
-  "production-fba-historical-receipt-tracking--pending-evidence",
-  "production-fba-historical-receipt-tracking--partially-covered",
-] as const;
-
-export const ORDER_PENDING_RECEIPT_STORY_IDS = [
-  "production-order-pending-receipts--completed-still-pending",
-  "production-order-pending-receipts--quantity-needs-review",
-  "production-order-pending-receipts--empty",
-  "production-order-pending-receipts--withdrawal-selection",
-] as const;
-
 export const SEARCH_SELECT_STORY_IDS = [
   "design-system-search-select--disabled",
   "design-system-search-select--editable-status",
@@ -19,10 +7,7 @@ export const SEARCH_SELECT_STORY_IDS = [
   "design-system-search-select--search-and-choose"
 ] as const;
 
-export const FBA_REPORT_HISTORY_STORY_IDS = ["pages-fba-report-history--historical-report"] as const;
-
 export const OPERATIONS_EXPERIENCE_STORY_IDS = [
-  "pages-operations-experience--stocktake-select",
   "pages-operations-experience--inventory-sheet-first-page",
   "pages-operations-experience--inventory-sheet-large-style",
   "pages-operations-experience--inventory-sheet-second-page",
@@ -586,11 +571,8 @@ export const TABLE_HEADER_STORY_IDS = [
 
 export const VISUAL_STORY_IDS = [
   ...SEARCH_SELECT_STORY_IDS,
-  ...FBA_REPORT_HISTORY_STORY_IDS,
   ...OPERATIONS_EXPERIENCE_STORY_IDS,
   ...PRODUCTION_STORY_IDS,
-  ...ORDER_PENDING_RECEIPT_STORY_IDS,
-  ...FBA_RECEIPT_TRACKING_STORY_IDS,
   ...COVERAGE_RECONCILIATION_STORY_IDS,
   ...LEDGER_METRIC_HELP_STORY_IDS,
   ...TREND_MATRIX_STORY_IDS,

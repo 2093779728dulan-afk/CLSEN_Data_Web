@@ -9,11 +9,7 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/internal/production")
 public class ProductionController {
     private final ProductionService service;
-    private final OrderProductionService orderProduction;
-    public ProductionController(ProductionService service,OrderProductionService orderProduction){this.service=service;this.orderProduction=orderProduction;}
-    @GetMapping("/order-production/receipt-pending") public Object pendingProduction(HttpServletRequest r,@RequestParam Map<String,String> q){return orderProduction.pending(context(r),q);}
-    @PostMapping("/order-production/corrections/preview") public Object previewProduction(HttpServletRequest r,@RequestBody JsonNode body){return orderProduction.preview(context(r),body);}
-    @PostMapping("/order-production/corrections/confirm") public Object correctProduction(HttpServletRequest r,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode body){return orderProduction.confirm(context(r),key,body);}
+    public ProductionController(ProductionService service){this.service=service;}
     private ProductionContext context(HttpServletRequest request){return (ProductionContext)request.getAttribute("production.context");}
     @GetMapping("/health") public Object health(){return Map.of("status","ok","version","1.1.0-SNAPSHOT");}
     @GetMapping("/workbench") public Object workbench(){return Map.of("version",2,"directory_supported",true);}

@@ -24,7 +24,6 @@ import { FactoryOrderOverview } from "./FactoryOrderOverview";
 import { OrderCompletionAction } from "./OrderCompletionAction";
 import { OrderProgressDialog } from "./OrderProgressDialog";
 import { orderOverviewUrl, orderProductName } from "./orderProgress";
-import { ProductionReceiptPending, ProductionCorrectionDialog } from "./OrderProduction";
 import { orderPending } from "./orderPending";
 
 function orderState(order: Document) {
@@ -45,7 +44,6 @@ export function OrderWorkbench({ canWrite, legacy, create = false }: { canWrite:
 }
 function Workbench({ canWrite, create }: { canWrite: boolean; create: boolean }) {
   const { id } = useParams(); const [params] = useSearchParams(); const navigate = useNavigate();
-  const [correcting,setCorrecting]=useState(false); const correctionTrigger=useRef<HTMLButtonElement>(null);
   const [refresh, setRefresh] = useState(0); const [notice, setNotice] = useState("");
   const [createdOrder, setCreatedOrder] = useState<Document>();
   const createTrigger = useRef<HTMLButtonElement>(null);
@@ -135,15 +133,15 @@ function Workbench({ canWrite, create }: { canWrite: boolean; create: boolean })
       </Dialog>
       {!!activeFilters.length && <nav className={styles.activeFilters} aria-label="订单筛选条件">{activeFilters.map(filter => <Button key={filter.key} variant="secondary" icon={<X size={14} aria-hidden="true" />} aria-label={`清除${filter.name}筛选`} onClick={() => change({ [filter.key]: "", page: "1", new: "", edit: "" }, "")}>{filter.name}：{filter.label}</Button>)}<Button variant="quiet" aria-label="清空订单筛选" onClick={() => change({ factory: "", q: "", status: "", todo: "", page: "1", new: "", edit: "" }, "")}>清空筛选</Button></nav>}
   </>;
-  const overviewTools = <>{canWrite&&<Button ref={correctionTrigger} variant="secondary" onClick={()=>setCorrecting(true)}>批量更正生产量</Button>}<span ref={orderToolsHost}><Menu label="更多" items={[
+  const overviewTools = <span ref={orderToolsHost}><Menu label="更多" items={[
     { id: "order-intake", label: "从表格下单", disabled: !canWrite, onSelect: () => openNewOrder("table","",orderToolsHost.current?.querySelector("button") ?? null) },
     { id: "order-materials", label: "订单原表与整理记录", href: "/production/orders/materials" },
     { id: "shipments", label: "全部出货", href: "/production/shipments" },
     { id: "shipment-history", label: "历史订单出货汇总", href: "/production/summary" },
     { id: "order-export", label: "导出订单", href: `/api/production/files/orders/export?${new URLSearchParams({ ...Object.fromEntries(params), tracking: params.get("todo") || "", ...(overview ? {progress} : {}) })}`, reloadDocument: true },
-  ]} /></span></>;
+  ]} /></span>;
   const orderDialog = newOrder && canWrite ? <OrderForm dialog returnFocus={orderDialogReturnFocus.current ? orderDialogReturnFocus : createTrigger} blocked={!catalog.current || !stock.current} key="new" skus={catalog.value?.items || []} scopes={stock.value?.scopes || []} stockError={stock.error} onSaved={created} onCancel={closeNewOrder}/> : null;
-  if (overview) return <><FactoryOrderOverview pendingReceipts={<ProductionReceiptPending search={params} canWrite={canWrite} refresh={refresh} saved={()=>saved()}/>} data={orders.value} error={orders.error || catalog.error || stock.error} loading={orders.initialLoading || catalog.initialLoading || stock.initialLoading} catalog={catalog.value?.items || []} scopes={stock.value?.scopes || []} canWrite={canWrite} query={query} setQuery={setQuery} appliedQuery={appliedQuery} change={change} filters={overviewFilters} tools={overviewTools} notice={notice} retry={() => setRefresh(r => r + 1)} saved={() => saved()} search={params} blocked={!orders.current || !catalog.current || !stock.current} onCreate={() => openNewOrder("","")} createTrigger={createTrigger} noticeAction={createdOrder && <LinkButton variant="quiet" to={orderOverviewUrl(params).replace("/production/orders",`/production/orders/${createdOrder.id}`)} state={location.state as unknown}>查看新订单</LinkButton>}/>{orderDialog}{correcting&&<ProductionCorrectionDialog key={factoryId} search={params} returnFocus={correctionTrigger.current} close={()=>setCorrecting(false)} saved={()=>saved()}/>}</>;
+  if (overview) return <><FactoryOrderOverview data={orders.value} error={orders.error || catalog.error || stock.error} loading={orders.initialLoading || catalog.initialLoading || stock.initialLoading} catalog={catalog.value?.items || []} scopes={stock.value?.scopes || []} canWrite={canWrite} query={query} setQuery={setQuery} appliedQuery={appliedQuery} change={change} filters={overviewFilters} tools={overviewTools} notice={notice} retry={() => setRefresh(r => r + 1)} saved={() => saved()} search={params} blocked={!orders.current || !catalog.current || !stock.current} onCreate={() => openNewOrder("","")} createTrigger={createTrigger} noticeAction={createdOrder && <LinkButton variant="quiet" to={orderOverviewUrl(params).replace("/production/orders",`/production/orders/${createdOrder.id}`)} state={location.state as unknown}>查看新订单</LinkButton>}/>{orderDialog}</>;
   return <section className={`${styles.workbench}${!chooserOpen ? ` ${styles.focusedOrder}` : ""}`} aria-label="生产与出货工作台">
     <div className={styles.listToggle}><LinkButton to={orderOverviewUrl(params)}>工厂订单总览</LinkButton><Button variant="secondary" aria-expanded={chooserOpen} aria-controls="production-order-chooser" onClick={() => setChooserView({ key: chooserKey, open: !chooserOpen })}>{chooserOpen ? "收起订单列表" : "选择其他订单"}</Button>{order?.factory_id && <LinkButton to={`/production/factories/${order.factory_id}`}>查看生产工厂</LinkButton>}{canWrite && !chooserOpen && <Button ref={createTrigger} variant="primary" icon={<Plus />} onClick={event => openNewOrder("",selectedId,event.currentTarget)}>下单</Button>}</div>
     <aside id="production-order-chooser" className={`${styles.chooser} ${!chooserOpen ? styles.chooserClosed : ""}`} aria-label="工厂与订单">

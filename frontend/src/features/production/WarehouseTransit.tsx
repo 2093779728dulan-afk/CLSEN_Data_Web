@@ -1,6 +1,6 @@
 import { FbaInboundFollowup } from "./FbaInboundFollowup";
 import { Disclosure } from "../../design-system";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, FormField, Input, LinkButton, Menu, Pagination, StatusMessage } from "../../design-system";
 import { useLoad, useSearchDraft } from "./useProductionApi";
@@ -37,9 +37,8 @@ export function WarehouseTransitDetails({record,owner,canWrite,refresh}:{record:
     const timer=window.setTimeout(()=>setParams(previous=>{const next=new URLSearchParams(previous);if(draft.trim())next.set("transit_q",draft.trim());else next.delete("transit_q");next.delete("transit_page");return next;},{replace:true}),300);
     return()=>window.clearTimeout(timer);
   },[draft,query,composing,setParams]);
-  const [revision,setRevision]=useState(0);const [receipt,setReceipt]=useState<{item:TransitItem;trigger:HTMLElement}>();const receiptReturn=useRef<HTMLElement|null>(null);
+  const [revision,setRevision]=useState(0);const [receipt,setReceipt]=useState<{item:TransitItem;trigger:HTMLElement}>();
   const data=useLoad<TransitPage>(`/api/production/inventory/warehouse-transit?${new URLSearchParams({warehouse_id:record.id,...(owner?{owner_id:owner}:{}),direction,page:String(page),q:query,node,...(exactSku?{sku_id:exactSku}:{})})}`,`${refresh}:${revision}`,true,true);
-  useEffect(()=>{const target=receiptReturn.current;if(!receipt&&data.current&&target?.isConnected&&!target.closest("[inert]")&&!target.matches(":disabled")){target.focus({preventScroll:true});receiptReturn.current=null;}});
   const catalog=useLoad<{items:Sku[]}>("/api/production/skus?contract_version=2",refresh);
   const change=(values:Record<string,string>)=>{const next=new URLSearchParams(params);for(const [key,value] of Object.entries(values)){if(value)next.set(key,value);else next.delete(key);}setParams(next);};
   const canTransfer=canWrite&&record.status==="ACTIVE"&&["FACTORY","OWN","THIRD_PARTY"].includes(record.type||"")&&record.scopes?.some(s=>s.owner_id===owner);
@@ -62,7 +61,7 @@ export function WarehouseTransitDetails({record,owner,canWrite,refresh}:{record:
       <div className={styles.scroll} tabIndex={0}><table className={`${styles.table} ${layout.batchTable}`} aria-label={`${item.business_number||item.system_number}运送规格`}><thead><tr><th>款号 / SKU</th><th>已发</th><th>实收</th><th>未收</th><th>货物来源</th></tr></thead><tbody>{item.sources.map(source=><tr key={source.id}><th scope="row">{orderProductName(source,catalog.value?.items||[])}</th><td>{units(source.actual_units)}</td><td>{qty(source.received_units)}</td><td>{qty(source.unreceived_units)}</td><td><Disclosure><summary>查看发货来源</summary>{source.bindings.length?source.bindings.map(b=><p key={`${b.carton_id}:${b.allocation_id}`}>{b.carton_id?`发货箱 ${item.cartons?.find(box=>String(box.id)===b.carton_id)?.number||"箱号待核"}`:"本批货物"} · 发出{b.units}件，已收{b.received_units}件</p>):<p>尚未核对箱来源分配，实收余量保持待核。</p>}{source.allocations.map((a,i)=><p key={i}>关联订单 {a.order_number} · {a.units}件</p>)}</Disclosure></td></tr>)}</tbody></table></div>
       <div className={layout.batchActions}><Menu label="更多" items={[{id:"source",label:"查看原出货",href:`/production/shipments/${item.id}`},{id:"transport",label:"运输时间与更正",href:`/production/shipments/${item.id}#transport`}]}/>{direction==="incoming"&&canWrite&&record.status==="ACTIVE"&&item.destination_kind!=="LOCATION"&&!["RECEIVED","SETTLED"].includes(item.stage)&&<Button variant="primary" disabled={!data.current||searchPending} onClick={event=>setReceipt({item,trigger:event.currentTarget})}>开始到仓核验</Button>}</div>
     </article>)}{(data.value.total>data.value.page_size||data.value.page>1)&&<Pagination page={data.value.page} totalItems={data.value.total} totalPages={Math.ceil(data.value.total/data.value.page_size)} onPageChange={v=>change({transit_page:String(v)})}/>}<p className={styles.note}>读取于{data.value.as_of}；导出仅含当前页、当前筛选，不能回导入账。</p></>}
-    {receipt&&<ArrivalVerificationWindow item={receipt.item} returnFocus={receipt.trigger} canWrite={canWrite} refresh={refresh} close={()=>{receiptReturn.current=receipt.trigger;setReceipt(undefined);setRevision(v=>v+1);}} saved={()=>setRevision(v=>v+1)}/>}
+    {receipt&&<ArrivalVerificationWindow item={receipt.item} returnFocus={receipt.trigger} canWrite={canWrite} refresh={refresh} close={()=>{setReceipt(undefined);setRevision(v=>v+1);}} saved={()=>setRevision(v=>v+1)}/>}
   </section>;
 }
 

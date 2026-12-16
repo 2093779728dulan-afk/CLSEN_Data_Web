@@ -2,21 +2,14 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: e4b5972503d27231af27f56d9d600e0896674cd2b27b09512ddf18d4548abb71
+// OpenAPI SHA-256: 153e879669364af04dec93fc1babbe2aee6fa7370c5a7016b8ac44357ec05bc8
 
 export interface components {
   schemas: {
-    "AccessActivity": { "items": Array<components["schemas"]["ActivityEntry"]>; "state": "not_configured" | "no_calls" | "available" | "unavailable"; };
-    "AccessResponse": { "activity"?: components["schemas"]["AccessActivity"]; "can_manage_members": boolean; "grants": Array<components["schemas"]["GrantResponse"]>; "public_url": string | null; "read_only"?: true; "service_name"?: "clsen-sales-analytics"; "site_code": string; "site_id": number; };
     "ActiveDraftMoveTargetRequest": { "action": "merge" | "cancel" | "force_rebuild"; "dataset_id": number; "draft": components["schemas"]["DraftPointerRequest"]; "publication": components["schemas"]["PublicationPointerRequest"]; "rebuild_strategy"?: "merge" | "replace" | null; "target_kind": "active_draft"; };
     "ActiveDraftReassignmentTargetRequest": { "action": "merge" | "cancel"; "expected_active_draft": components["schemas"]["VersionExpectationRequest"]; "expected_dataset_id": number; "expected_publication_version_id"?: number | null; "target_kind": "active_draft"; };
-    "ActivityEntry": { "elapsed_ms": number; "error_code": string | null; "grant_id": string; "id": number; "queried_at": string; "selection": Record<string, unknown>; "site_id": number; "snapshot": string | null; "tool": string; "user_id": number; };
     "AddRowRequest": { "data_revision": number; "dataset_id": number; "pointed_at": string; "reason": string; "review_revision": number; "source_batch_id": number; "status": "draft" | "ready_for_publish"; "values": Record<string, components["schemas"]["TypedFieldValueRequest"]>; };
     "AdminCommandLookupRequest": { "operation_token": string; "reason": string; };
-    "AnalysisDimension": "total" | "color" | "size" | "sku";
-    "AnalysisGroup": { "additional_metrics": Record<string, components["schemas"]["MetricValue"]>; "key": string; "label": string; "metrics": components["schemas"]["QuantityMetrics"]; "return_reasons": Array<components["schemas"]["ReturnReason"]>; "sku_ids": Array<string>; "unresolved_return_rows": number; };
-    "AnalysisPeriod": { "additional_metrics": Record<string, components["schemas"]["MetricValue"]>; "from_date": string; "groups"?: Array<components["schemas"]["AnalysisGroup"]>; "metrics": components["schemas"]["QuantityMetrics"]; "return_reasons"?: Array<components["schemas"]["ReturnReason"]>; "to_date": string; };
-    "AnalysisVariant": { "internal_display_sku": string | null; "metrics": components["schemas"]["QuantityMetrics"]; "seller_sku_aliases": Array<components["schemas"]["app__analytics__style_models__SafeSourceRef"]>; "sku_id": string; "standard_color": string; "standard_size": string; "status": string; };
     "AnalyticsPermissions": { "can_approve_high_risk": boolean; "can_approve_normal": boolean; "can_download_original": boolean; "can_manage_catalog": boolean; "can_submit": boolean; "can_view_catalog_history": boolean; "can_view_evidence_history": boolean; };
     "AnalyticsProvenance": { "catalog_version": number; "catalog_version_id": string; "consistent_as_of": string; "effective_return_basis": components["schemas"]["ReturnBasis"]; "fact_basis": components["schemas"]["FactBasis"]; "fact_cutoff_at": string; "from": string; "identity_source": "p0_catalog"; "identity_version_id": string; "publication_refs": components["schemas"]["PublicationRefs"]; "reporting_timezone": string; "return_basis": components["schemas"]["ReturnBasis"]; "return_dedup_snapshot_id": string; "site_config_version_id": string; "to": string; "trend_effective_return_basis": components["schemas"]["ReturnBasis"] | null; };
     "AnalyticsReadiness": { "catalog_approved": boolean; "coverage_from": string | null; "coverage_to": string | null; "prerequisites_present": boolean; "published_business_reports"?: number; "published_reports": number; "published_return_reports"?: number; "return_snapshot_present": boolean; "source_scope_confirmed": boolean; };
@@ -26,17 +19,12 @@ export interface components {
     "ApproveImportRequest": { "expected_catalog_publication_revision": number; "expected_workflow_revision": number; "operation_token": string; "projection_digest": string; "projection_id": number; "reason": string; };
     "AuditEventPageResponse": { "items": Array<components["schemas"]["AuditEventResponse"]>; "limit": number; "next_offset": number | null; "offset": number; "total": number; };
     "AuditEventResponse": { "actor_user_id": number | null; "actor_username": string | null; "event_type": string; "id": number; "object_id": string | null; "object_type": string; "occurred_at": string; "redacted_payload": Record<string, unknown>; "request_id": string | null; "site_id": number | null; };
-    "AvailabilityDay": { "business_report": components["schemas"]["AvailabilityPublication"] | null; "date": string; "return_report": components["schemas"]["AvailabilityPublication"] | null; };
-    "AvailabilityPublication": { "dataset_id": string; "publication_revision": number; "version_id": string; };
-    "AvailabilityReadiness": { "catalog_approved": boolean; "coverage_from": string | null; "coverage_to": string | null; "prerequisites_present": boolean; "published_business_reports"?: number; "published_reports": number; "published_return_reports"?: number; "return_snapshot_present": boolean; "scope": "site_prerequisites"; "source_scope_confirmed": boolean; };
     "AvailableSeries": { "active": boolean; "dimension": components["schemas"]["SeriesDimension"]; "key": string; "label": string; "sort_order": number; "total": components["schemas"]["MetricValue"]; };
     "BackupSnapshotStatus": { "audit_event_count": number; "backup_uuid": string; "completed_at": string | null; "database_name": string; "failure_code": string | null; "id": number; "key_id": string; "publication_count": number; "raw_file_count": number; "restore_verified_at": string | null; "schema_revision": string; "sealed_at": string | null; "started_at": string; "status": "running" | "sealed" | "succeeded" | "failed"; "version_count": number; };
     "BatchReference": { "id": string; "revision": number; };
     "BatchReviewItemResponse": { "attempt_count": number; "batch_id": number; "dataset_id": number | null; "encoding": string | null; "filename": string; "id": number; "manual_review_url": string | null; "operation_token": string | null; "outcome_unknown": boolean; "reason_code": string | null; "reason_message": string | null; "recognition_status": string; "recovery_available": boolean; "report_date": string | null; "report_type": string | null; "retry_allowed": boolean; "selected": boolean; "status": string; "validation_run_id": number | null; "version_id": number | null; };
     "BatchReviewRunResponse": { "allowed_actions": Array<string>; "id": number; "items": Array<components["schemas"]["BatchReviewItemResponse"]>; "revision": number; "status": string; "summary": components["schemas"]["BatchReviewSummaryResponse"]; };
     "BatchReviewSummaryResponse": { "active": number; "eligible": number; "failed": number; "manual_review": number; "ready_for_publish": number; "skipped": number; "total": number; };
-    "BriefPeriod": { "coverage": Record<string, components["schemas"]["PeriodCoverage"]>; "quality": components["schemas"]["ReportQuality"]; "values": components["schemas"]["ReportValues"]; "window": components["schemas"]["ReportWindow"]; };
-    "CalendarCycle": "week" | "month" | "quarter" | "year";
     "CalendarDayReason": "blocking_issues" | "failed_import" | "file_integrity_error" | "draft" | "warnings" | "processing_import";
     "CalendarDayResponse": { "draft_report_types": Array<components["schemas"]["ReportType"]>; "published_report_types": Array<components["schemas"]["ReportType"]>; "reasons": Array<components["schemas"]["CalendarDayReason"]>; "report_date": string; "status": components["schemas"]["CalendarDayStatus"]; };
     "CalendarDayStatus": "red" | "yellow" | "blue" | "green" | "gray";
@@ -49,12 +37,8 @@ export interface components {
     "CellComparisonResponse": { "base": components["schemas"]["TypedFieldValueResponse"] | null; "changed_from_base": boolean; "changed_from_source": boolean; "current": components["schemas"]["TypedFieldValueResponse"]; "field_name": string; "history": Array<components["schemas"]["FieldChangeResponse"]>; "notes": Array<components["schemas"]["LatestNoteResponse"]>; "parent_restore_options": Array<components["schemas"]["ParentRestoreOptionResponse"]>; "source": components["schemas"]["TypedFieldValueResponse"] | null; "source_restore_option": components["schemas"]["SourceRestoreOptionResponse"] | null; };
     "CellValue": string | number | null;
     "ChangeDateRequest": { "report_date": string; };
-    "ChangeGrantRequest": { "expected_version": number; };
     "ChangeRowStateRequest": { "data_revision": number; "dataset_id": number; "operation": "exclude" | "restore" | "delete"; "pointed_at": string; "reason": string; "review_revision": number; "status": "draft" | "ready_for_publish"; };
     "Command": { "expected_revision": number; "operation_token": string; "options"?: components["schemas"]["Options"]; "preview_hash"?: string; "reason"?: string; "target"?: "inventory_review" | "order" | "shipment" | null; };
-    "CommentCounts": { "return_units": number; "valid_records": number; "with_comment_records": number; "with_comment_units": number; "without_comment_records": number; };
-    "CommentGroup": { "reason_code": string | null; "return_units": number; "sku_id": string; "valid_records": number; "with_comment_records": number; "with_comment_units": number; "without_comment_records": number; };
-    "CommentItem": { "next_text_offset": number | null; "quantity": number; "reason_code": string | null; "reason_label": string; "report_date": string; "sku_id": string; "source_key_id": string; "standard_color": string; "standard_size": string; "style_code": string; "style_id": string; "text": string; "text_offset": number; "text_truncated": boolean; "total_chars": number; "version_id": string; };
     "ComparisonRequest": { "references": Record<string, components["schemas"]["BatchReference"]>; };
     "ConfirmCatalogScopeRequest": { "expected_site_config_revision": number; "marketplace_scope_code": "amazon_us"; "operation_token": string; "reason": string; "seller_account_display_name": string; "seller_account_scope_key": string; };
     "ConfirmParseRequest": { "encoding": "utf-8-sig" | "utf-8" | "windows-1252"; "report_date": string; "report_type": "business_report" | "return_report"; "site_config_version_id"?: number | null; };
@@ -64,7 +48,6 @@ export interface components {
     "CoverageBlock": { "confirmed_distinct_rows": number | null; "coverage_from": string; "coverage_to": string; "dedup_decision_rate": string | null; "dedup_status": components["schemas"]["CoverageStatus"]; "duplicate_of_rows": number | null; "eligible_rows": number; "excluded_rows": number; "expected_days": number; "identity_decision_rate": string | null; "identity_status": components["schemas"]["CoverageStatus"]; "mapped_rows": number; "mapping_rate": string | null; "missing_days": number; "published_days": number; "report_coverage_rate": string | null; "report_type": components["schemas"]["ReportType"]; "unique_rows": number | null; "unmatched_rows": number; "unresolved_rows": number | null; };
     "CoverageStatus": "not_applicable" | "partial" | "complete";
     "CreateCatalogExportRequest": { "expected_catalog_publication_revision": number; "operation_token": string; };
-    "CreateGrantRequest": { "days"?: number; "user_id"?: number | null; };
     "CreateImportBatchNoteRequest": { "body": string; "visibility"?: "internal"; };
     "CreateNoteRequest": { "body": string; "expected_review_revision": number; "field_name"?: string | null; "row_id"?: number | null; "target_type"?: "version" | "row" | "field"; "visibility"?: "internal" | "viewer_visible"; };
     "CreateProductionSource": { "expected_catalog_publication_revision": number; "operation_token": string; "source": components["schemas"]["ProductionSource"]; };
@@ -101,7 +84,6 @@ export interface components {
     "DraftWorkspaceHeadResponse": { "data_revision": number; "dataset_id": number; "pointed_at": string; "review_revision": number; "status": "draft" | "ready_for_publish"; "version_id": number; "version_no": number; };
     "EmptyMoveTargetRequest": { "dataset_id"?: null; "target_kind": "empty"; };
     "EmptyReassignmentTargetRequest": { "expected_dataset_id"?: null; "target_kind": "empty"; };
-    "ExpiryRequest": { "days": number; "expected_version": number; };
     "ExportRequest": { "mode"?: "standard" | "wide" | "issues" | "template"; "query"?: string; "revision": number; };
     "FactBasis": "current" | "catalog_snapshot";
     "FieldChangeResponse": { "actor_user_id": number; "actor_username": string; "after": components["schemas"]["TypedFieldValueResponse"]; "before": components["schemas"]["TypedFieldValueResponse"]; "data_revision": number; "id": number; "occurred_at": string; "operation": "set" | "restore_source" | "restore_parent" | "restore_previous"; "reason": string; "restored_field_change_id": number | null; "restored_parent_version_id": number | null; "restored_source_row_id": number | null; };
@@ -110,8 +92,6 @@ export interface components {
     "ForceRebuildDraftRequest": { "batch_id": number; "expected_active_draft": components["schemas"]["VersionExpectationRequest"]; "expected_publication_version_id"?: number | null; "parse_baseline_id": number; "reason": string; "report_date": string; };
     "FromExportImportRequest": { "expected_catalog_publication_revision": number; "export_id": number; "operation_token": string; };
     "FullValidationResponse": { "completed_at": string; "data_digest": string; "data_revision": number; "id": number; "is_current": boolean; "issues": Array<components["schemas"]["ValidationIssueResponse"]>; "result": "passed" | "failed" | "error"; "ruleset_version": string; "started_at": string; "status": "succeeded" | "failed"; "summary": Record<string, unknown>; };
-    "Grain": "day" | "week" | "month" | "quarter" | "year";
-    "GrantResponse": { "activated_at": string | null; "created_at": string; "created_by": number; "display_name": string; "expires_at": string; "grant_id": string; "replaces_grant_id": string | null; "revoked_at": string | null; "site_id": number; "state": "pending" | "active" | "revoked" | "expired" | "account_disabled" | "account_changed"; "user_id": number; "username": string; "version": number; };
     "HandoffCommand": { "expected_revision": number; "handoff_preview_hash"?: string; "operation_token": string; "options"?: components["schemas"]["Options"]; "preview_hash"?: string; "reason"?: string; "target"?: "inventory_review" | "order" | "shipment" | null; };
     "HeartbeatThresholdsResponse": { "heartbeat_seconds": 10; "offline_seconds": 60; "refresh_seconds": 15; "stale_seconds": 30; };
     "ImportBatchNoteResponse": { "author_user_id": number; "author_username": string; "body": string; "created_at": string; "import_batch_id": number; "note_id": number; "note_key": string; "revision_number": number; "target_type"?: "import_batch"; "visibility": "internal" | "viewer_visible"; };
@@ -123,10 +103,6 @@ export interface components {
     "LatestNoteResponse": { "author_user_id": number; "author_username": string; "body": string; "created_at": string; "field_name": string | null; "note_id": number; "note_key": string; "review_revision": number; "revision_number": number; "row_id": number | null; "target_type": "version" | "row" | "field"; "visibility": "internal" | "viewer_visible"; };
     "LedgerReason": "blocking_issues" | "failed_import" | "file_integrity_error" | "draft" | "warnings" | "processing_import";
     "LineageType": "base" | "draft_predecessor" | "merge_target" | "merge_source" | "moved_source";
-    "LinkConfirmation": { "evidence": string; "expected_catalog_version_id": string; "expected_revision": number; "independently_verified": true; "knowledge_base_id": string; "knowledge_color": string; "knowledge_revision": string; "knowledge_size": string; "observed_at": string; "parent_sku": string; "seller_sku": string; "sku_id": string; "state"?: "confirmed" | "revoked"; };
-    "LinkEvidence": { "actor_user_id": string; "catalog_version_id": string; "evidence": string; "id": string; "knowledge_base_id": string; "knowledge_color": string; "knowledge_revision": string; "knowledge_size": string; "observed_at": string; "parent_sku": string; "recorded_at": string; "revision": number; "seller_sku": string; "sku_revision_id": string; "state": "confirmed" | "revoked"; };
-    "LinkItem": { "confirmation": components["schemas"]["LinkEvidence"] | null; "internal_display_sku": string | null; "knowledge_current_revision_verified": false; "revision": number; "sku_id": string; "standard_color": string; "standard_size": string; "state": "unconfirmed" | "confirmed" | "revoked" | "sales_identity_changed" | "knowledge_base_mismatch" | "knowledge_revision_changed"; "style_id": string; };
-    "LinkResponse": { "can_confirm": boolean; "catalog_version_id": string; "has_more": boolean; "items": Array<components["schemas"]["LinkItem"]>; "next_page": number | null; "notes": Array<string>; "page": number; "page_size": number; "report_source_scope_id": string; "schema_version": "clsen-sales-identity-links-v1"; "site_id": string; "snapshot": string; "total_items": number; };
     "ListingPreviewRequest": { "bindings": Record<string, number>; "expected_catalog_publication_revision": number; "expected_workflow_revision": number; "operation_token": string; "selections": Array<components["schemas"]["ListingSelection"]>; };
     "ListingSelection": { "color"?: string; "confirm_raw_parent"?: boolean; "include"?: boolean; "note"?: string; "record_type"?: "unknown" | "parent" | "variant"; "row_id": string; "selected_sku_id"?: number | null; "size"?: string; "style_code"?: string; "use_official"?: boolean; };
     "LocationChange": { "source_key": string; "type": "set_location"; "value": "WAREHOUSE_1" | "OUTSIDE_SCOPE" | "UNCONFIRMED"; };
@@ -139,7 +115,6 @@ export interface components {
     "MergeConflictPreviewResponse": { "source_row_id": number; "source_row_ordinal": number; "source_values": Record<string, string | null>; "target_row_id": number; "target_row_ordinal": number; "target_values": Record<string, string | null>; };
     "MergeDecisionRequest": { "action": "keep_target" | "keep_source" | "keep_both"; "reason"?: string | null; "source_row_id": number; "target_row_id": number; };
     "MergePreviewResponse": { "conflicts": Array<components["schemas"]["MergeConflictPreviewResponse"]>; "report_type": "business_report" | "return_report"; "source_id": number; "source_kind": "parse_baseline" | "dataset_version"; "target_version_id": number; };
-    "MetricComparison": { "change_ratio": string | null; "comparable": boolean; "limitations": Array<string>; "observed_difference": number | null; };
     "MetricEvaluability": { "conversion": components["schemas"]["MetricStatus"]; "returns": components["schemas"]["MetricStatus"]; "sales": components["schemas"]["MetricStatus"]; "sessions": components["schemas"]["MetricStatus"]; "units": components["schemas"]["MetricStatus"]; };
     "MetricName": "units" | "sales" | "returns" | "sessions" | "conversion";
     "MetricStatus": "evaluable" | "not_evaluable";
@@ -154,8 +129,6 @@ export interface components {
     "PackingDraftLine": { "actual_units": string; "order_reference_note"?: string; "review_note"?: string; "source_row": number; };
     "ParentRestoreOptionResponse": { "parent_version_id": number; "value": components["schemas"]["TypedFieldValueResponse"]; };
     "ParseProductionSource": { "content": string; "format": "csv" | "tsv" | "xlsx"; "source_name": string; };
-    "PeriodComparison": { "alignment": "full_calendar_periods" | "same_elapsed_days" | "custom_equal_days"; "baseline_period_id": string; "current_period_id": string; "equal_days": boolean; "returns": components["schemas"]["MetricComparison"]; "units": components["schemas"]["MetricComparison"]; };
-    "PeriodCoverage": { "expected_days": number; "missing_dates": Array<string>; "published_days": number; };
     "PreflightRequest": { "batch_ids": Array<number>; };
     "PreviewCommand": { "changes": Array<components["schemas"]["LocationChange"] | components["schemas"]["DateChange"] | components["schemas"]["CutoffChange"] | components["schemas"]["SizeChange"] | components["schemas"]["TotalChange"] | components["schemas"]["ProductChange"] | components["schemas"]["RestoreChange"]>; "expected_revision": number; "reason": string; "source_identity": string; };
     "ProductCardResponse": { "latest_published_date": string | null; "name_status": components["schemas"]["ProductNameStatus"]; "product_name": string | null; "publications": Array<components["schemas"]["PublicationReference"]>; "range": components["schemas"]["DateRange"]; "site_config_versions": Array<components["schemas"]["SiteConfigurationReference"]>; "style_code": string; "summary": components["schemas"]["ProductCardSummary"]; "trend": Array<components["schemas"]["ProductTrendPoint"]>; "variants": Array<components["schemas"]["ProductVariant"]>; };
@@ -171,9 +144,6 @@ export interface components {
     "ProductRowKind": "product" | "unclassified";
     "ProductTrendPoint": { "conversion_rate": string | null; "report_date": string; "return_quantity": number; "sales": string; "sessions": number; "units_ordered": number; };
     "ProductVariant": { "asins": Array<string>; "color": string; "fnskus": Array<string>; "product_name": string | null; "seller_sku": string; "size": string; };
-    "ProductionCorrectionInput": { "effective_date": string; "intent"?: "CORRECTION" | "WITHDRAW_MISREPORT"; "operation_token"?: string | null; "orders": Array<components["schemas"]["ProductionCorrectionOrder"]>; "reason": string; };
-    "ProductionCorrectionLine": { "order_line_id": string; "produced_units"?: string | null; "reason"?: string | null; "sku_id": string; "withdraw_units"?: string | null; };
-    "ProductionCorrectionOrder": { "expected_revision": string; "lines": Array<components["schemas"]["ProductionCorrectionLine"]>; "order_id": string; "preview_hash"?: string | null; };
     "ProductionSource": { "channel_evidence"?: string | null; "report_source_scope_id"?: number | null; "rows": Array<components["schemas"]["ProductionSourceRow"]>; "source_name": string; };
     "ProductionSourceRow": { "color": string; "formal_sku"?: string | null; "selected_sku_id"?: number | null; "size": string; "source_location"?: string | null; "style_code": string; };
     "ProfileRequest": { "batch_id": string; "expected_version"?: number | null; "name": string; "shared"?: boolean; };
@@ -200,37 +170,19 @@ export interface components {
     "PublishedReassignmentTargetRequest": { "expected_dataset_id": number; "expected_publication_version_id": number; "strategy": "merge" | "replace"; "target_kind": "published"; };
     "PublishedRowsResponse": { "columns": Array<components["schemas"]["PublishedDetailColumn"]>; "pagination": components["schemas"]["PublishedDetailPagination"]; "permissions": components["schemas"]["PublishedDetailPermissions"]; "publications": Array<components["schemas"]["PublicationReference"]>; "range": components["schemas"]["PublishedDetailRange"]; "rows": Array<components["schemas"]["PublishedDetailRow"]>; "scope_token": string; };
     "PublishedSummaryResponse": { "pagination": components["schemas"]["PublishedDetailPagination"]; "permissions": components["schemas"]["PublishedDetailPermissions"]; "publications": Array<components["schemas"]["PublicationReference"]>; "range": components["schemas"]["PublishedDetailRange"]; "scope_token": string; "summaries": Array<components["schemas"]["PublishedDateSummary"]>; };
-    "QuantityMetrics": { "conversion": components["schemas"]["MetricValue"]; "returns": components["schemas"]["MetricValue"]; "sessions": components["schemas"]["MetricValue"]; "units": components["schemas"]["MetricValue"]; };
-    "QuantityRanking": { "cutoff_tie_count": number; "direction": "asc" | "desc"; "entries": Array<components["schemas"]["RankingEntry"]>; "excluded_count": number; "has_more": boolean; "includes_zero"?: true; "metric": "units" | "returns"; "population"?: "catalog_members_with_approved_mapping"; "total_eligible": number; };
     "QueueCapabilitiesResponse": { "actionable": boolean; "in_flight": boolean; "retry_wait": boolean; "stale": boolean; "stuck": boolean; };
     "QueueStatusResponse": { "actionable": number | null; "capabilities": components["schemas"]["QueueCapabilitiesResponse"]; "consecutive_failures": number | null; "consumer_health": "healthy" | "failing" | "unknown" | "not_observed"; "failed": number | null; "failure_code": string | null; "in_flight": number | null; "last_failed_at": string | null; "last_succeeded_at": string | null; "native_status_counts": Record<string, number> | null; "next_retry_at": string | null; "oldest_work_at": string | null; "query_health": "healthy" | "unknown"; "queue_name": "return_dedup" | "publication_outbox" | "catalog_export" | "catalog_import"; "retry_wait": number | null; "stale": number | null; "stuck": number | null; "unresolved_building": number | null; };
-    "RankingEntry": { "entity_id": string; "rank": number; };
     "RawFilePreviewResponse": { "encoding": "utf-8-sig" | "utf-8" | "windows-1252"; "headers": Array<string>; "row_count": number; "rows": Array<Array<string>>; "truncated": boolean; };
     "ReassignDraftDateRequest": { "merge_decisions"?: Array<components["schemas"]["MergeDecisionRequest"]>; "reason": string; "source_dataset_id": number; "source_draft": components["schemas"]["VersionExpectationRequest"]; "target": components["schemas"]["ReassignmentTargetRequest"]; "target_report_date": string; };
     "ReassignmentTargetRequest": components["schemas"]["EmptyReassignmentTargetRequest"] | components["schemas"]["PublishedReassignmentTargetRequest"] | components["schemas"]["ActiveDraftReassignmentTargetRequest"];
     "RebaseImportRequest": { "expected_catalog_publication_revision": number; "expected_workflow_revision": number; "operation_token": string; "replacement_export_id": number; };
     "RebaseProductionSource": { "expected_catalog_publication_revision": number; "expected_workflow_revision": number; "operation_token": string; };
     "RenameCatalogScopeRequest": { "display_name": string; "expected_revision": number; "operation_token": string; "reason": string; "scope_id": number; };
-    "ReportCalendarDay": { "business_published": boolean; "date": string; "quality": components["schemas"]["ReportQuality"]; "return_published": boolean; "values": components["schemas"]["ReportValues"]; };
-    "ReportCycle": components["schemas"]["CalendarCycle"] | "custom";
-    "ReportEntity": { "comparison": components["schemas"]["PeriodComparison"] | null; "comparisons"?: Array<components["schemas"]["PeriodComparison"]>; "entity_id": string; "label": string; "mapped_sku_count": number; "periods": Record<string, components["schemas"]["ReportFacts"]>; "return_sales_ratio"?: components["schemas"]["ReportReturnSalesRatio"] | null; "selected_sku_count": number; "sku_id": string | null; "standard_color": string | null; "standard_size": string | null; "status": string; "style_code": string; "style_id": string; };
-    "ReportFacts": { "quality": components["schemas"]["ReportQuality"]; "return_reasons": Array<components["schemas"]["ReturnReason"]>; "values": components["schemas"]["ReportValues"]; };
     "ReportLedgerStatus": "published" | "draft" | "processing" | "failed" | "blocked" | "missing" | "future";
-    "ReportMetricQuality": { "expected_days": number; "is_partial": boolean; "null_reason": components["schemas"]["NullReason"] | "identity_unmapped" | null; "observed_days": number; "source_completeness": components["schemas"]["SourceCompleteness"]; "value_state": components["schemas"]["ValueState"] | "identity_unmapped"; };
-    "ReportObservation": { "report_date": string; "report_type": "business_report" | "return_report"; "sku_id": string; "source_key_id": string; "values": Record<string, string | number | null>; "version_id": string; };
-    "ReportPeriod": { "coverage": Record<string, components["schemas"]["PeriodCoverage"]>; "facts": components["schemas"]["ReportFacts"]; "window": components["schemas"]["ReportWindow"]; };
-    "ReportProvenance": { "catalog_version": number; "catalog_version_id": string; "consistent_as_of": string; "fact_basis"?: "current"; "latest_business_report_date": string | null; "latest_return_report_date": string | null; "publication_member_count": number; "publication_members_digest": string; "published_member_count": number; "return_dedup_snapshot_id": string; "site_config_version_id": string; };
-    "ReportQuality": { "returns": components["schemas"]["ReportMetricQuality"]; "units": components["schemas"]["ReportMetricQuality"]; };
-    "ReportQualityItem": { "entity_id"?: string | null; "key": string; "kind": "missing" | "unmapped" | "excluded"; "label": string; "reasons": Array<string>; "report_date"?: string | null; "report_type"?: "business_report" | "return_report" | null; "sku_id"?: string | null; "standard_color"?: string | null; "standard_size"?: string | null; "style_id"?: string | null; };
-    "ReportRankingItem": { "entity_id": string; "is_partial": boolean; "quantity": number; "return_reasons": Array<components["schemas"]["ReturnReason"]>; "return_sales_ratio"?: components["schemas"]["ReportReturnSalesRatio"] | null; "sku_id": string | null; "standard_color": string | null; "standard_size": string | null; "style_code": string; "style_id": string; "total_returns": number | null; };
-    "ReportReasonRanking": { "code": string | null; "label": string; "ranking": components["schemas"]["QuantityRanking"]; };
-    "ReportReturnSalesRatio": { "is_partial": boolean; "null_reason": "quantity_missing" | "zero_sales" | null; "returns": number | null; "units": number | null; "value": string | null; };
     "ReportSelection": { "action": "map" | "create" | "exclude"; "color"?: string; "expected_catalog_publication_revision": number; "expected_workflow_revision"?: number | null; "reason": string; "replace_import_id"?: number | null; "scope_id": number; "selected_sku_id"?: number | null; "size"?: string; "source_key": string; "style_code"?: string; "version_ids": Array<number>; };
     "ReportSource": { "scope_id": number; "source_key": string; "version_ids": Array<number>; };
     "ReportStatus": "published" | "missing";
     "ReportType": "business_report" | "return_report";
-    "ReportValues": { "returns": number | null; "units": number | null; };
-    "ReportWindow": { "calendar_to_date": string; "from_date": string; "is_full_calendar_period": boolean; "is_open": boolean; "label": string; "period_id": string; "to_date": string; };
     "RestoreCatalogVersionRequest": { "expected_catalog_publication_revision": number; "operation_token": string; "reason": string; };
     "RestoreChange": { "field": "location" | "stocktaken_on" | "cutoff_note" | "reviewed_total" | "XS" | "S" | "M" | "L" | "XL" | "XXL" | "3XL"; "source_key"?: string | null; "type": "restore_source_field"; };
     "RestoreFieldRequest": { "data_revision": number; "dataset_id": number; "field_change_id"?: number | null; "parent_version_id"?: number | null; "parsed_source_row_id"?: number | null; "pointed_at": string; "reason": string; "review_revision": number; "row_id": number; "source_batch_id"?: number | null; "source_kind": "previous" | "parent" | "source"; "status": "draft" | "ready_for_publish"; };
@@ -239,8 +191,6 @@ export interface components {
     "ResumeImportRequest": { "expected_parse_attempt_revision": number; "expected_workflow_revision": number; "operation_token": string; };
     "ReturnBasis": "event_date" | "report_date";
     "ReturnBreakdown": { "asin": string | null; "bucket_date": string; "disposition": string | null; "quantity": number; "reason": string | null; "reporting_timezone": string; "site_config_version_id": number; "sku": string | null; };
-    "ReturnCommentsQuery": { "dimension"?: "style" | "sku"; "expected_snapshot"?: string | null; "filter_reason"?: boolean; "from_date": string; "include_inactive"?: boolean; "offset"?: number; "page"?: number; "page_size"?: number; "read_reference"?: string | null; "reason_code"?: string | null; "return_basis"?: "event_date" | "report_date"; "sku_ids"?: Array<string>; "source_key_id"?: string | null; "style_ids"?: Array<string>; "text_offset"?: number; "to_date": string; "view"?: "summary" | "previews" | "detail"; };
-    "ReturnCommentsResponse": { "budget_exhausted"?: boolean; "can_read_text": boolean; "groups"?: Array<components["schemas"]["CommentGroup"]>; "groups_truncated"?: boolean; "has_more"?: boolean; "is_sample"?: boolean; "items"?: Array<components["schemas"]["CommentItem"]>; "limitations": Array<string>; "missing_return_dates": Array<string>; "next_offset"?: number | null; "next_page"?: number | null; "platform_identity_state": string; "query": components["schemas"]["ReturnCommentsQuery"]; "read_reference"?: string | null; "report_source_scope_id": string; "schema_version"?: "clsen-return-comments-v1"; "site_code": string; "site_id": string; "snapshot": string; "source_versions": Record<string, string>; "summary"?: components["schemas"]["CommentCounts"] | null; "text_processing"?: "pattern_filtered_not_verified"; "unmapped_sku_count": number; };
     "ReturnDashboard": { "basis": "report_date" | "event_date"; "publications": Array<components["schemas"]["PublicationReference"]>; "range": components["schemas"]["DateRange"]; "rows": Array<components["schemas"]["ReturnBreakdown"]>; "site_config_versions": Array<components["schemas"]["SiteConfigurationReference"]>; };
     "ReturnDedupDecisionRequest": { "canonical_member_id"?: number | null; "decision": "confirmed_distinct" | "duplicate_of"; "expected_dedup_publication_revision": number; "expected_group_revision": number; "operation_token": string; "reason": string; };
     "ReturnDedupDecisionResponse": { "canonical_member_id": number | null; "decision": "confirmed_distinct" | "duplicate_of"; "dedup_publication_revision": number; "group_id": string; "group_revision": number; "snapshot_id": number; };
@@ -252,7 +202,6 @@ export interface components {
     "ReturnDedupStagingResponse": { "command_url": string; "failure_reason": string | null; "job_id": number; "job_revision": number; "next_job_revision": number; "proposed_set_digest": string; "result_snapshot_id": number | null; "retry_allowed": boolean; "status": "building" | "ready" | "failed" | "superseded"; "status_url": string; };
     "ReturnInitializationPreview": { "coverage_from": string; "coverage_to": string; "dataset_id": number; "existing_job_id"?: number | null; "expected_dedup_publication_revision": number; "expected_publication_revision": number; "expected_set_digest": string; "initialization_revision": number; "proposed_version_id": number; "published_return_reports": number; };
     "ReturnInitializationRequest": { "dataset_id": number; "expected_dedup_publication_revision": number; "expected_publication_revision": number; "expected_set_digest": string; "initialization_revision": number; "operation_token": string; "proposed_version_id": number; };
-    "ReturnReason": { "code": string | null; "label": string; "label_status": "mapped" | "unknown_code" | "missing"; "quantity": number; "share_of_observed_returns": string | null; };
     "ReturnToDraftRequest": { "data_revision": number; "dataset_id": number; "pointed_at": string; "reason": string; "review_revision": number; "status": "draft" | "ready_for_publish"; };
     "ReviewIssueRequest": { "action": "acknowledge" | "resolve" | "reopen"; "comment"?: string | null; "data_revision": number; "dataset_id": number; "issue_requires_note": boolean; "issue_severity": "warning" | "blocking"; "pointed_at": string; "review_revision": number; "status": "draft" | "ready_for_publish"; "validation_run_id": number; };
     "ReviewRowResponse": { "base_row_id": number | null; "cells": Array<components["schemas"]["CellComparisonResponse"]>; "history": Array<components["schemas"]["RowChangeResponse"]>; "logical_row_id": string; "notes": Array<components["schemas"]["LatestNoteResponse"]>; "original_parsed_source_row_id": number | null; "row_id": number; "row_ordinal": number; "row_state": "active" | "excluded" | "deleted"; };
@@ -264,22 +213,10 @@ export interface components {
     "RollbackRequest": { "expected_publication": components["schemas"]["PublicationPointerRequest"]; "reason": string; "target_version_id": number; };
     "RowChangeResponse": { "actor_user_id": number; "actor_username": string; "after": Record<string, unknown>; "before": Record<string, unknown>; "data_revision": number; "id": number; "occurred_at": string; "operation": "add" | "exclude" | "restore" | "delete"; "reason": string; "source_batch_id": number | null; };
     "RunValidationRequest": { "data_revision": number; "dataset_id": number; "ruleset_version": string; };
-    "SalesAnalysisResponse": { "dimension"?: components["schemas"]["AnalysisDimension"]; "grain": components["schemas"]["Grain"]; "has_more": boolean; "identity_link_status"?: "requires_cross_system_confirmation"; "next_page": number | null; "observations": Array<components["schemas"]["ReportObservation"]>; "page": number; "page_size": number; "periods": Array<components["schemas"]["AnalysisPeriod"]>; "permissions": components["schemas"]["AnalyticsPermissions"]; "platform_identity_review": Record<string, unknown> | null; "provenance": components["schemas"]["AnalyticsProvenance"]; "reason_quantity_total": number; "report_source_scope_id": string; "return_reasons": Array<components["schemas"]["ReturnReason"]>; "schema_version"?: "clsen-sales-analysis-v1"; "selected_sku_id": string | null; "site_code": string; "site_id": string; "snapshot": string; "source_report_coverage": components["schemas"]["SourceReportCoverage"]; "style": components["schemas"]["StyleIdentity"]; "summary": components["schemas"]["AnalysisPeriod"]; "unresolved_return_rows": number; "variants": Array<components["schemas"]["AnalysisVariant"]>; "warnings": Array<string>; "week_starts_on"?: "Monday"; };
-    "SalesAvailabilityResponse": { "days": Array<components["schemas"]["AvailabilityDay"]>; "from_date": string; "has_more": boolean; "next_page": number | null; "notes": Array<string>; "page": number; "page_size": number; "queried_at": string; "readiness": components["schemas"]["AvailabilityReadiness"]; "report_source_scope_id": string | null; "reporting_timezone": string; "schema_version": "clsen-sales-availability-v1"; "site_code": string; "site_id": string; "snapshot": string; "source_availability": Record<string, components["schemas"]["SourceAvailability"]>; "source_scope_state": "confirmed" | "missing" | "ambiguous"; "supported_cycles": Array<components["schemas"]["CalendarCycle"]>; "to_date": string; "total_days": number; };
-    "SalesRecordsResponse": { "has_more": boolean; "next_page": number | null; "observations": Array<components["schemas"]["SalesSourceRecord"]>; "page": number; "page_size": number; "platform_identity_state": string; "provenance": components["schemas"]["AnalyticsProvenance"]; "report_source_scope_id": string; "report_type": "business_report" | "return_report"; "schema_version"?: "clsen-sales-records-v1"; "site_code": string; "site_id": string; "sku_ids": Array<string>; "snapshot": string; "source_report_coverage": components["schemas"]["SourceReportCoverage"]; "style_ids": Array<string>; "unmapped_sku_count": number; };
-    "SalesReportBriefResponse": { "as_of": string; "breakdown_period_ids"?: Array<string>; "comparisons": Array<components["schemas"]["PeriodComparison"]>; "current_period_id": string; "entities": Array<components["schemas"]["ReportEntity"]>; "entity_scope": "none" | "selection" | "ranking_members"; "periods": Array<components["schemas"]["BriefPeriod"]>; "provenance": components["schemas"]["ReportProvenance"]; "query": components["schemas"]["SalesReportQuery"]; "rankings": Record<string, components["schemas"]["QuantityRanking"]>; "reason_rankings"?: Array<components["schemas"]["ReportReasonRanking"]> | null; "reasons": Record<string, Array<components["schemas"]["ReturnReason"]>>; "report_source_scope_id": string; "reporting_timezone": string; "return_sales_ratio"?: components["schemas"]["ReportReturnSalesRatio"] | null; "returned_entity_count": number; "schema_version"?: "clsen-sales-brief-v1"; "selected_entity_count": number; "site_code": string; "site_id": string; "site_quality": Record<string, number | string>; "snapshot": string; "source_reference": string; "trend_period_ids": Array<string>; "warnings": Array<string>; };
-    "SalesReportCalendarResponse": { "as_of": string; "days": Array<components["schemas"]["ReportCalendarDay"]>; "provenance": components["schemas"]["ReportProvenance"]; "report_source_scope_id": string; "reporting_timezone": string; "schema_version"?: "clsen-sales-calendar-v1"; "site_id": string; "snapshot": string; "source_reference": string; "window": components["schemas"]["ReportWindow"]; };
-    "SalesReportQualityResponse": { "counts": Record<string, number>; "has_more": boolean; "items": Array<components["schemas"]["ReportQualityItem"]>; "next_page": number | null; "notes": Array<string>; "page": number; "page_size": number; "provenance": components["schemas"]["ReportProvenance"]; "query": components["schemas"]["SalesReportQuery"]; "report_source_scope_id": string; "return_event_completeness": components["schemas"]["SourceCompleteness"]; "schema_version"?: "clsen-sales-report-quality-v1"; "selected_entity_count": number; "site_id": string; "site_quality": Record<string, number | string>; "snapshot": string; "source_reference": string; "total_items": number; "window": components["schemas"]["ReportWindow"]; };
-    "SalesReportQuery": { "anchor_date": string; "as_of"?: string | null; "breakdown"?: "day" | "week" | "month" | "quarter" | null; "comparison"?: "previous" | "year_over_year" | "none"; "comparison_dates"?: Array<string> | null; "comparison_modes"?: Array<"previous" | "year_over_year"> | null; "cycle"?: components["schemas"]["ReportCycle"]; "dimension"?: "style" | "sku"; "entity_periods"?: "all" | "comparison"; "entity_trend"?: boolean; "expected_snapshot"?: string | null; "expected_source"?: string | null; "from_date"?: string | null; "include_inactive"?: boolean; "include_reason_rankings"?: boolean; "include_return_sales_ratio"?: boolean; "page"?: number; "page_size"?: number; "quality_filter"?: "all" | "missing" | "unmapped" | "excluded" | null; "ranking_by"?: "returns" | "reason" | "units"; "ranking_limit"?: number; "reason_code"?: string | null; "return_basis"?: "event_date" | "report_date"; "sections"?: Array<"summary" | "comparisons" | "trend" | "rankings" | "reasons" | "entities">; "sku_ids"?: Array<components["schemas"]["StableId"]> | null; "style_ids"?: Array<components["schemas"]["StableId"]> | null; "to_date"?: string | null; "trend_basis"?: "calendar" | "same_elapsed"; "trend_periods"?: number; "view"?: "report" | "entities" | "sources" | "calendar" | "brief" | "quality" | "ranking"; };
-    "SalesReportRankingResponse": { "excluded_count": number; "has_more": boolean; "items": Array<components["schemas"]["ReportRankingItem"]>; "next_page": number | null; "page": number; "page_size": number; "ranking_by": "returns" | "reason" | "units"; "reason_code": string | null; "report_source_scope_id": string; "schema_version"?: "clsen-sales-report-ranking-v1"; "site_id": string; "snapshot": string; "source_reference": string; "total_items": number; "window": components["schemas"]["ReportWindow"]; };
-    "SalesReportResponse": { "as_of": string; "baseline_period_id": string | null; "breakdown_period_ids"?: Array<string>; "comparison": components["schemas"]["PeriodComparison"] | null; "comparisons"?: Array<components["schemas"]["PeriodComparison"]>; "current_period_id": string; "entities": Array<components["schemas"]["ReportEntity"]>; "periods": Array<components["schemas"]["ReportPeriod"]>; "platform_identity_review": Record<string, unknown> | null; "provenance": components["schemas"]["ReportProvenance"]; "query": components["schemas"]["SalesReportQuery"]; "rankings": Record<string, components["schemas"]["QuantityRanking"]>; "reason_rankings"?: Array<components["schemas"]["ReportReasonRanking"]> | null; "report_source_scope_id": string; "reporting_timezone": string; "return_sales_ratio"?: components["schemas"]["ReportReturnSalesRatio"] | null; "schema_version"?: "clsen-sales-report-v1"; "selected_entity_count": number; "site_code": string; "site_id": string; "site_quality": Record<string, number | string>; "snapshot": string; "source_reference"?: string | null; "trend_period_ids": Array<string>; "warnings": Array<string>; };
-    "SalesReportSourcesResponse": { "has_more": boolean; "items": Array<components["schemas"]["PublicationDay"]>; "next_page": number | null; "page": number; "page_size": number; "provenance": components["schemas"]["ReportProvenance"]; "report_source_scope_id": string; "schema_version"?: "clsen-sales-report-sources-v1"; "site_id": string; "snapshot": string; "source_reference": string; "total_items": number; };
-    "SalesSourceRecord": { "reason_label"?: string | null; "report_date": string; "report_type": "business_report" | "return_report"; "sku_id": string; "source_key_id": string; "standard_color": string; "standard_size": string; "style_code": string; "style_id": string; "values": Record<string, string | number | null>; "version_id": string; };
     "SaveCommand": { "changes": Array<components["schemas"]["LocationChange"] | components["schemas"]["DateChange"] | components["schemas"]["CutoffChange"] | components["schemas"]["SizeChange"] | components["schemas"]["TotalChange"] | components["schemas"]["ProductChange"] | components["schemas"]["RestoreChange"]>; "expected_revision": number; "preview_hash": string; "reason": string; "source_identity": string; };
     "SavePackingDraft": { "business_date"?: string; "business_number"?: string; "lines": Array<components["schemas"]["PackingDraftLine"]>; "notes"?: string; "revision": number; "source_digest": string; };
     "SaveReportSelection": { "action": "map" | "create" | "exclude"; "color"?: string; "expected_catalog_publication_revision": number; "expected_workflow_revision"?: number | null; "operation_token": string; "preview_digest": string; "reason": string; "replace_import_id"?: number | null; "scope_id": number; "selected_sku_id"?: number | null; "size"?: string; "source_key": string; "style_code"?: string; "version_ids": Array<number>; };
     "SaveSourceDraft": { "business_date": string; "business_number"?: string; "lines": Array<components["schemas"]["SourceDraftLine"]>; "notes"?: string; "revision": number; "source_digest": string; };
-    "SecretGrantResponse": { "access_token"?: string | null; "grant": components["schemas"]["GrantResponse"]; };
     "SeriesDimension": "total" | "color" | "size" | "sku";
     "SetFieldRequest": { "data_revision": number; "dataset_id": number; "field_name": string; "pointed_at": string; "reason": string; "review_revision": number; "row_id": number; "status": "draft" | "ready_for_publish"; "value": components["schemas"]["TypedFieldValueRequest"]; };
     "SetWorkbenchCellRequest": { "expected_cell_revision": number; "head": components["schemas"]["WorkbenchExpectedHeadRequest"]; "reason": string; "value": components["schemas"]["WorkbenchCellValueRequest"]; };
@@ -290,13 +227,11 @@ export interface components {
     "SiteReconciliation": { "duplicate_totals": components["schemas"]["MetricTotals"]; "excluded_totals": components["schemas"]["MetricTotals"]; "mapped_totals": components["schemas"]["MetricTotals"]; "metric_status": components["schemas"]["MetricEvaluability"]; "scope": "site"; "source_totals": components["schemas"]["MetricTotals"]; "unmatched_totals": components["schemas"]["MetricTotals"]; "unresolved_duplicate_totals": components["schemas"]["MetricTotals"]; };
     "SizeChange": { "size": "XS" | "S" | "M" | "L" | "XL" | "XXL" | "3XL"; "source_key": string; "type": "set_size_quantity"; "value": string | null; };
     "SortDirection": "asc" | "desc";
-    "SourceAvailability": { "first_published_date": string | null; "latest_published_date": string | null; "published_days_in_selection": number; "published_report_count": number; };
     "SourceBatchResponse": { "batch_id": number; };
     "SourceCompleteness": "complete" | "partial" | "indeterminate";
     "SourceDraftLine": { "expected_units": string; "review_note"?: string; "source_row": number; };
     "SourceReportCoverage": { "contributing_report_date_from": string | null; "contributing_report_date_to": string | null; "coverage_from": string; "coverage_to": string; "days": Array<components["schemas"]["PublicationDay"]>; };
     "SourceRestoreOptionResponse": { "parsed_source_row_id": number; "source_batch_id": number; "value": components["schemas"]["TypedFieldValueResponse"]; };
-    "StableId": string;
     "StartReview": { "source_digest": string; "source_manifest_digest": string; };
     "StyleCardResponse": { "available_series": Array<components["schemas"]["AvailableSeries"]>; "effective_return_basis": components["schemas"]["ReturnBasis"]; "permissions": components["schemas"]["AnalyticsPermissions"]; "platform_identity_review": Record<string, unknown> | null; "provenance": components["schemas"]["AnalyticsProvenance"]; "series": Array<components["schemas"]["TrendSeries"]>; "source_report_coverage": components["schemas"]["SourceReportCoverage"]; "style": components["schemas"]["StyleIdentity"]; "style_reconciliation": components["schemas"]["StyleReconciliation"]; "summary": components["schemas"]["StyleSummary"]; "trend_effective_return_basis": components["schemas"]["ReturnBasis"] | null; "variants": Array<components["schemas"]["StyleVariant"]>; };
     "StyleChangeApproveRequest": { "expected_catalog_publication_revision": number; "expected_draft_revision": number; "operation_token": string; "reason": string; };
@@ -357,17 +292,10 @@ export interface components {
   };
 }
 
-export type AccessActivity = components["schemas"]["AccessActivity"];
-export type AccessResponse = components["schemas"]["AccessResponse"];
 export type ActiveDraftMoveTargetRequest = components["schemas"]["ActiveDraftMoveTargetRequest"];
 export type ActiveDraftReassignmentTargetRequest = components["schemas"]["ActiveDraftReassignmentTargetRequest"];
-export type ActivityEntry = components["schemas"]["ActivityEntry"];
 export type AddRowRequest = components["schemas"]["AddRowRequest"];
 export type AdminCommandLookupRequest = components["schemas"]["AdminCommandLookupRequest"];
-export type AnalysisDimension = components["schemas"]["AnalysisDimension"];
-export type AnalysisGroup = components["schemas"]["AnalysisGroup"];
-export type AnalysisPeriod = components["schemas"]["AnalysisPeriod"];
-export type AnalysisVariant = components["schemas"]["AnalysisVariant"];
 export type AnalyticsPermissions = components["schemas"]["AnalyticsPermissions"];
 export type AnalyticsProvenance = components["schemas"]["AnalyticsProvenance"];
 export type AnalyticsReadiness = components["schemas"]["AnalyticsReadiness"];
@@ -377,17 +305,12 @@ export type ApplyDecisionsRequest = components["schemas"]["ApplyDecisionsRequest
 export type ApproveImportRequest = components["schemas"]["ApproveImportRequest"];
 export type AuditEventPageResponse = components["schemas"]["AuditEventPageResponse"];
 export type AuditEventResponse = components["schemas"]["AuditEventResponse"];
-export type AvailabilityDay = components["schemas"]["AvailabilityDay"];
-export type AvailabilityPublication = components["schemas"]["AvailabilityPublication"];
-export type AvailabilityReadiness = components["schemas"]["AvailabilityReadiness"];
 export type AvailableSeries = components["schemas"]["AvailableSeries"];
 export type BackupSnapshotStatus = components["schemas"]["BackupSnapshotStatus"];
 export type BatchReference = components["schemas"]["BatchReference"];
 export type BatchReviewItemResponse = components["schemas"]["BatchReviewItemResponse"];
 export type BatchReviewRunResponse = components["schemas"]["BatchReviewRunResponse"];
 export type BatchReviewSummaryResponse = components["schemas"]["BatchReviewSummaryResponse"];
-export type BriefPeriod = components["schemas"]["BriefPeriod"];
-export type CalendarCycle = components["schemas"]["CalendarCycle"];
 export type CalendarDayReason = components["schemas"]["CalendarDayReason"];
 export type CalendarDayResponse = components["schemas"]["CalendarDayResponse"];
 export type CalendarDayStatus = components["schemas"]["CalendarDayStatus"];
@@ -400,12 +323,8 @@ export type CategoryUpdateRequest = components["schemas"]["CategoryUpdateRequest
 export type CellComparisonResponse = components["schemas"]["CellComparisonResponse"];
 export type CellValue = components["schemas"]["CellValue"];
 export type ChangeDateRequest = components["schemas"]["ChangeDateRequest"];
-export type ChangeGrantRequest = components["schemas"]["ChangeGrantRequest"];
 export type ChangeRowStateRequest = components["schemas"]["ChangeRowStateRequest"];
 export type Command = components["schemas"]["Command"];
-export type CommentCounts = components["schemas"]["CommentCounts"];
-export type CommentGroup = components["schemas"]["CommentGroup"];
-export type CommentItem = components["schemas"]["CommentItem"];
 export type ComparisonRequest = components["schemas"]["ComparisonRequest"];
 export type ConfirmCatalogScopeRequest = components["schemas"]["ConfirmCatalogScopeRequest"];
 export type ConfirmParseRequest = components["schemas"]["ConfirmParseRequest"];
@@ -415,7 +334,6 @@ export type ConfirmationTotalRequest = components["schemas"]["ConfirmationTotalR
 export type CoverageBlock = components["schemas"]["CoverageBlock"];
 export type CoverageStatus = components["schemas"]["CoverageStatus"];
 export type CreateCatalogExportRequest = components["schemas"]["CreateCatalogExportRequest"];
-export type CreateGrantRequest = components["schemas"]["CreateGrantRequest"];
 export type CreateImportBatchNoteRequest = components["schemas"]["CreateImportBatchNoteRequest"];
 export type CreateNoteRequest = components["schemas"]["CreateNoteRequest"];
 export type CreateProductionSource = components["schemas"]["CreateProductionSource"];
@@ -452,7 +370,6 @@ export type DraftPointerRequest = components["schemas"]["DraftPointerRequest"];
 export type DraftWorkspaceHeadResponse = components["schemas"]["DraftWorkspaceHeadResponse"];
 export type EmptyMoveTargetRequest = components["schemas"]["EmptyMoveTargetRequest"];
 export type EmptyReassignmentTargetRequest = components["schemas"]["EmptyReassignmentTargetRequest"];
-export type ExpiryRequest = components["schemas"]["ExpiryRequest"];
 export type ExportRequest = components["schemas"]["ExportRequest"];
 export type FactBasis = components["schemas"]["FactBasis"];
 export type FieldChangeResponse = components["schemas"]["FieldChangeResponse"];
@@ -461,8 +378,6 @@ export type FinalizePublishedMoveRequest = components["schemas"]["FinalizePublis
 export type ForceRebuildDraftRequest = components["schemas"]["ForceRebuildDraftRequest"];
 export type FromExportImportRequest = components["schemas"]["FromExportImportRequest"];
 export type FullValidationResponse = components["schemas"]["FullValidationResponse"];
-export type Grain = components["schemas"]["Grain"];
-export type GrantResponse = components["schemas"]["GrantResponse"];
 export type HandoffCommand = components["schemas"]["HandoffCommand"];
 export type HeartbeatThresholdsResponse = components["schemas"]["HeartbeatThresholdsResponse"];
 export type ImportBatchNoteResponse = components["schemas"]["ImportBatchNoteResponse"];
@@ -474,10 +389,6 @@ export type JsonValue = components["schemas"]["JsonValue"];
 export type LatestNoteResponse = components["schemas"]["LatestNoteResponse"];
 export type LedgerReason = components["schemas"]["LedgerReason"];
 export type LineageType = components["schemas"]["LineageType"];
-export type LinkConfirmation = components["schemas"]["LinkConfirmation"];
-export type LinkEvidence = components["schemas"]["LinkEvidence"];
-export type LinkItem = components["schemas"]["LinkItem"];
-export type LinkResponse = components["schemas"]["LinkResponse"];
 export type ListingPreviewRequest = components["schemas"]["ListingPreviewRequest"];
 export type ListingSelection = components["schemas"]["ListingSelection"];
 export type LocationChange = components["schemas"]["LocationChange"];
@@ -490,7 +401,6 @@ export type MaterializeBaselineRequest = components["schemas"]["MaterializeBasel
 export type MergeConflictPreviewResponse = components["schemas"]["MergeConflictPreviewResponse"];
 export type MergeDecisionRequest = components["schemas"]["MergeDecisionRequest"];
 export type MergePreviewResponse = components["schemas"]["MergePreviewResponse"];
-export type MetricComparison = components["schemas"]["MetricComparison"];
 export type MetricEvaluability = components["schemas"]["MetricEvaluability"];
 export type MetricName = components["schemas"]["MetricName"];
 export type MetricStatus = components["schemas"]["MetricStatus"];
@@ -505,8 +415,6 @@ export type OverallLedgerStatus = components["schemas"]["OverallLedgerStatus"];
 export type PackingDraftLine = components["schemas"]["PackingDraftLine"];
 export type ParentRestoreOptionResponse = components["schemas"]["ParentRestoreOptionResponse"];
 export type ParseProductionSource = components["schemas"]["ParseProductionSource"];
-export type PeriodComparison = components["schemas"]["PeriodComparison"];
-export type PeriodCoverage = components["schemas"]["PeriodCoverage"];
 export type PreflightRequest = components["schemas"]["PreflightRequest"];
 export type PreviewCommand = components["schemas"]["PreviewCommand"];
 export type ProductCardResponse = components["schemas"]["ProductCardResponse"];
@@ -522,9 +430,6 @@ export type ProductReference = components["schemas"]["ProductReference"];
 export type ProductRowKind = components["schemas"]["ProductRowKind"];
 export type ProductTrendPoint = components["schemas"]["ProductTrendPoint"];
 export type ProductVariant = components["schemas"]["ProductVariant"];
-export type ProductionCorrectionInput = components["schemas"]["ProductionCorrectionInput"];
-export type ProductionCorrectionLine = components["schemas"]["ProductionCorrectionLine"];
-export type ProductionCorrectionOrder = components["schemas"]["ProductionCorrectionOrder"];
 export type ProductionSource = components["schemas"]["ProductionSource"];
 export type ProductionSourceRow = components["schemas"]["ProductionSourceRow"];
 export type ProfileRequest = components["schemas"]["ProfileRequest"];
@@ -551,37 +456,19 @@ export type PublishedRangeResponse = components["schemas"]["PublishedRangeRespon
 export type PublishedReassignmentTargetRequest = components["schemas"]["PublishedReassignmentTargetRequest"];
 export type PublishedRowsResponse = components["schemas"]["PublishedRowsResponse"];
 export type PublishedSummaryResponse = components["schemas"]["PublishedSummaryResponse"];
-export type QuantityMetrics = components["schemas"]["QuantityMetrics"];
-export type QuantityRanking = components["schemas"]["QuantityRanking"];
 export type QueueCapabilitiesResponse = components["schemas"]["QueueCapabilitiesResponse"];
 export type QueueStatusResponse = components["schemas"]["QueueStatusResponse"];
-export type RankingEntry = components["schemas"]["RankingEntry"];
 export type RawFilePreviewResponse = components["schemas"]["RawFilePreviewResponse"];
 export type ReassignDraftDateRequest = components["schemas"]["ReassignDraftDateRequest"];
 export type ReassignmentTargetRequest = components["schemas"]["ReassignmentTargetRequest"];
 export type RebaseImportRequest = components["schemas"]["RebaseImportRequest"];
 export type RebaseProductionSource = components["schemas"]["RebaseProductionSource"];
 export type RenameCatalogScopeRequest = components["schemas"]["RenameCatalogScopeRequest"];
-export type ReportCalendarDay = components["schemas"]["ReportCalendarDay"];
-export type ReportCycle = components["schemas"]["ReportCycle"];
-export type ReportEntity = components["schemas"]["ReportEntity"];
-export type ReportFacts = components["schemas"]["ReportFacts"];
 export type ReportLedgerStatus = components["schemas"]["ReportLedgerStatus"];
-export type ReportMetricQuality = components["schemas"]["ReportMetricQuality"];
-export type ReportObservation = components["schemas"]["ReportObservation"];
-export type ReportPeriod = components["schemas"]["ReportPeriod"];
-export type ReportProvenance = components["schemas"]["ReportProvenance"];
-export type ReportQuality = components["schemas"]["ReportQuality"];
-export type ReportQualityItem = components["schemas"]["ReportQualityItem"];
-export type ReportRankingItem = components["schemas"]["ReportRankingItem"];
-export type ReportReasonRanking = components["schemas"]["ReportReasonRanking"];
-export type ReportReturnSalesRatio = components["schemas"]["ReportReturnSalesRatio"];
 export type ReportSelection = components["schemas"]["ReportSelection"];
 export type ReportSource = components["schemas"]["ReportSource"];
 export type ReportStatus = components["schemas"]["ReportStatus"];
 export type ReportType = components["schemas"]["ReportType"];
-export type ReportValues = components["schemas"]["ReportValues"];
-export type ReportWindow = components["schemas"]["ReportWindow"];
 export type RestoreCatalogVersionRequest = components["schemas"]["RestoreCatalogVersionRequest"];
 export type RestoreChange = components["schemas"]["RestoreChange"];
 export type RestoreFieldRequest = components["schemas"]["RestoreFieldRequest"];
@@ -590,8 +477,6 @@ export type ResumeCatalogExportRequest = components["schemas"]["ResumeCatalogExp
 export type ResumeImportRequest = components["schemas"]["ResumeImportRequest"];
 export type ReturnBasis = components["schemas"]["ReturnBasis"];
 export type ReturnBreakdown = components["schemas"]["ReturnBreakdown"];
-export type ReturnCommentsQuery = components["schemas"]["ReturnCommentsQuery"];
-export type ReturnCommentsResponse = components["schemas"]["ReturnCommentsResponse"];
 export type ReturnDashboard = components["schemas"]["ReturnDashboard"];
 export type ReturnDedupDecisionRequest = components["schemas"]["ReturnDedupDecisionRequest"];
 export type ReturnDedupDecisionResponse = components["schemas"]["ReturnDedupDecisionResponse"];
@@ -603,7 +488,6 @@ export type ReturnDedupStagingRequest = components["schemas"]["ReturnDedupStagin
 export type ReturnDedupStagingResponse = components["schemas"]["ReturnDedupStagingResponse"];
 export type ReturnInitializationPreview = components["schemas"]["ReturnInitializationPreview"];
 export type ReturnInitializationRequest = components["schemas"]["ReturnInitializationRequest"];
-export type ReturnReason = components["schemas"]["ReturnReason"];
 export type ReturnToDraftRequest = components["schemas"]["ReturnToDraftRequest"];
 export type ReviewIssueRequest = components["schemas"]["ReviewIssueRequest"];
 export type ReviewRowResponse = components["schemas"]["ReviewRowResponse"];
@@ -615,22 +499,10 @@ export type RoleResponse = components["schemas"]["RoleResponse"];
 export type RollbackRequest = components["schemas"]["RollbackRequest"];
 export type RowChangeResponse = components["schemas"]["RowChangeResponse"];
 export type RunValidationRequest = components["schemas"]["RunValidationRequest"];
-export type SalesAnalysisResponse = components["schemas"]["SalesAnalysisResponse"];
-export type SalesAvailabilityResponse = components["schemas"]["SalesAvailabilityResponse"];
-export type SalesRecordsResponse = components["schemas"]["SalesRecordsResponse"];
-export type SalesReportBriefResponse = components["schemas"]["SalesReportBriefResponse"];
-export type SalesReportCalendarResponse = components["schemas"]["SalesReportCalendarResponse"];
-export type SalesReportQualityResponse = components["schemas"]["SalesReportQualityResponse"];
-export type SalesReportQuery = components["schemas"]["SalesReportQuery"];
-export type SalesReportRankingResponse = components["schemas"]["SalesReportRankingResponse"];
-export type SalesReportResponse = components["schemas"]["SalesReportResponse"];
-export type SalesReportSourcesResponse = components["schemas"]["SalesReportSourcesResponse"];
-export type SalesSourceRecord = components["schemas"]["SalesSourceRecord"];
 export type SaveCommand = components["schemas"]["SaveCommand"];
 export type SavePackingDraft = components["schemas"]["SavePackingDraft"];
 export type SaveReportSelection = components["schemas"]["SaveReportSelection"];
 export type SaveSourceDraft = components["schemas"]["SaveSourceDraft"];
-export type SecretGrantResponse = components["schemas"]["SecretGrantResponse"];
 export type SeriesDimension = components["schemas"]["SeriesDimension"];
 export type SetFieldRequest = components["schemas"]["SetFieldRequest"];
 export type SetWorkbenchCellRequest = components["schemas"]["SetWorkbenchCellRequest"];
@@ -641,13 +513,11 @@ export type SiteCoverage = components["schemas"]["SiteCoverage"];
 export type SiteReconciliation = components["schemas"]["SiteReconciliation"];
 export type SizeChange = components["schemas"]["SizeChange"];
 export type SortDirection = components["schemas"]["SortDirection"];
-export type SourceAvailability = components["schemas"]["SourceAvailability"];
 export type SourceBatchResponse = components["schemas"]["SourceBatchResponse"];
 export type SourceCompleteness = components["schemas"]["SourceCompleteness"];
 export type SourceDraftLine = components["schemas"]["SourceDraftLine"];
 export type SourceReportCoverage = components["schemas"]["SourceReportCoverage"];
 export type SourceRestoreOptionResponse = components["schemas"]["SourceRestoreOptionResponse"];
-export type StableId = components["schemas"]["StableId"];
 export type StartReview = components["schemas"]["StartReview"];
 export type StyleCardResponse = components["schemas"]["StyleCardResponse"];
 export type StyleChangeApproveRequest = components["schemas"]["StyleChangeApproveRequest"];
@@ -721,10 +591,6 @@ export const API_OPERATIONS = {
   "create_user_api_admin_users_post": { method: "POST", path: "/api/admin/users" },
   "update_user_api_admin_users__user_id__patch": { method: "PATCH", path: "/api/admin/users/{user_id}" },
   "create_published_move_revision_api_admin_versions__version_id__move_date_post": { method: "POST", path: "/api/admin/versions/{version_id}/move-date" },
-  "access_status_api_analytics_access_get": { method: "GET", path: "/api/analytics-access" },
-  "create_grant_api_analytics_access_grants_post": { method: "POST", path: "/api/analytics-access/grants" },
-  "change_expiry_api_analytics_access_grants__grant_id__expiry_patch": { method: "PATCH", path: "/api/analytics-access/grants/{grant_id}/expiry" },
-  "change_grant_api_analytics_access_grants__grant_id___action__post": { method: "POST", path: "/api/analytics-access/grants/{grant_id}/{action}" },
   "issue_login_csrf_token_api_auth_csrf_get": { method: "GET", path: "/api/auth/csrf" },
   "login_api_auth_login_post": { method: "POST", path: "/api/auth/login" },
   "logout_api_auth_logout_post": { method: "POST", path: "/api/auth/logout" },
@@ -796,22 +662,13 @@ export const API_OPERATIONS = {
   "list_catalog_versions_api_catalog_versions_get": { method: "GET", path: "/api/catalog/versions" },
   "get_catalog_version_diff_api_catalog_versions__version_id__diff_get": { method: "GET", path: "/api/catalog/versions/{version_id}/diff" },
   "restore_catalog_version_api_catalog_versions__version_id__restore_post": { method: "POST", path: "/api/catalog/versions/{version_id}/restore" },
-  "analysis_fields_api_dashboard_analysis_fields_get": { method: "GET", path: "/api/dashboard/analysis-fields" },
   "daily_ledger_api_dashboard_daily_ledger_get": { method: "GET", path: "/api/dashboard/daily-ledger" },
   "product_card_api_dashboard_product_card__style_code__get": { method: "GET", path: "/api/dashboard/product-card/{style_code}" },
   "product_ledger_api_dashboard_product_ledger_get": { method: "GET", path: "/api/dashboard/product-ledger" },
   "products_api_dashboard_products_get": { method: "GET", path: "/api/dashboard/products" },
-  "return_comments_api_dashboard_return_comments_get": { method: "GET", path: "/api/dashboard/return-comments" },
   "returns_api_dashboard_returns_get": { method: "GET", path: "/api/dashboard/returns" },
-  "sales_availability_api_dashboard_sales_availability_get": { method: "GET", path: "/api/dashboard/sales-availability" },
-  "identity_links_api_dashboard_sales_identity_links_get": { method: "GET", path: "/api/dashboard/sales-identity-links" },
-  "confirm_identity_link_api_dashboard_sales_identity_links_post": { method: "POST", path: "/api/dashboard/sales-identity-links" },
-  "sales_records_api_dashboard_sales_records_get": { method: "GET", path: "/api/dashboard/sales-records" },
-  "sales_report_api_dashboard_sales_report_get": { method: "GET", path: "/api/dashboard/sales-report" },
   "style_ledger_api_dashboard_style_ledger_get": { method: "GET", path: "/api/dashboard/style-ledger" },
   "style_readiness_api_dashboard_style_readiness_get": { method: "GET", path: "/api/dashboard/style-readiness" },
-  "sales_analysis_api_dashboard_styles__style_id__analysis_get": { method: "GET", path: "/api/dashboard/styles/{style_id}/analysis" },
-  "sales_analysis_preview_api_dashboard_styles__style_id__analysis_preview_get": { method: "GET", path: "/api/dashboard/styles/{style_id}/analysis-preview" },
   "style_card_api_dashboard_styles__style_id__card_get": { method: "GET", path: "/api/dashboard/styles/{style_id}/card" },
   "summary_api_dashboard_summary_get": { method: "GET", path: "/api/dashboard/summary" },
   "list_calendar_entries_api_data_calendar_get": { method: "GET", path: "/api/data-calendar" },
@@ -877,31 +734,21 @@ export const API_OPERATIONS = {
   "directory_detail_api_production_factories__entity_id__get": { method: "GET", path: "/api/production/factories/{entity_id}" },
   "directory_save_api_production_factories__entity_id__put": { method: "PUT", path: "/api/production/factories/{entity_id}" },
   "batch_api_production_fba_batches__batch_id__get": { method: "GET", path: "/api/production/fba/batches/{batch_id}" },
-  "analyze_receiving_api_production_fba_batches__batch_id__analyze_post": { method: "POST", path: "/api/production/fba/batches/{batch_id}/analyze" },
   "export_api_production_fba_batches__batch_id__export_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/export" },
   "original_api_production_fba_batches__batch_id__original_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/original" },
   "prepare_batch_api_production_fba_batches__batch_id__prepare_post": { method: "POST", path: "/api/production/fba/batches/{batch_id}/prepare" },
   "reimport_api_production_fba_batches__batch_id__reimport_post": { method: "POST", path: "/api/production/fba/batches/{batch_id}/reimport" },
-  "receiving_rows_api_production_fba_batches__batch_id__rows_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/rows" },
-  "receiving_summary_api_production_fba_batches__batch_id__summary_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/summary" },
   "approved_products_api_production_fba_catalog_products_get": { method: "GET", path: "/api/production/fba/catalog-products" },
   "classifications_api_production_fba_classifications_get": { method: "GET", path: "/api/production/fba/classifications" },
   "command_api_production_fba_commands__command__post": { method: "POST", path: "/api/production/fba/commands/{command}" },
   "published_daily_status_api_production_fba_daily_status_get": { method: "GET", path: "/api/production/fba/daily/status" },
   "update_daily_api_production_fba_daily_sync_post": { method: "POST", path: "/api/production/fba/daily/sync" },
   "upload_daily_api_production_fba_daily_uploads_post": { method: "POST", path: "/api/production/fba/daily/uploads" },
-  "inventory_report_preview_api_production_fba_inventory_report_preview_post": { method: "POST", path: "/api/production/fba/inventory-report-preview" },
-  "inventory_reports_api_production_fba_inventory_reports_get": { method: "GET", path: "/api/production/fba/inventory-reports" },
-  "inventory_report_original_api_production_fba_inventory_reports__scope_id___report_id__original_get": { method: "GET", path: "/api/production/fba/inventory-reports/{scope_id}/{report_id}/original" },
   "mapping_preview_api_production_fba_mapping_preview_post": { method: "POST", path: "/api/production/fba/mapping-preview" },
   "identity_original_api_production_fba_mapping_source__source_id__get": { method: "GET", path: "/api/production/fba/mapping-source/{source_id}" },
-  "receipt_tracking_api_production_fba_receipt_tracking_get": { method: "GET", path: "/api/production/fba/receipt-tracking" },
-  "receiving_events_api_production_fba_receiving_events_get": { method: "GET", path: "/api/production/fba/receiving-events" },
-  "receiving_template_api_production_fba_receiving_template_get": { method: "GET", path: "/api/production/fba/receiving-template" },
   "reconciliation_export_api_production_fba_reconciliation_export_get": { method: "GET", path: "/api/production/fba/reconciliation/export" },
   "snapshot_preview_api_production_fba_snapshot_preview_post": { method: "POST", path: "/api/production/fba/snapshot-preview" },
   "state_api_production_fba_state_get": { method: "GET", path: "/api/production/fba/state" },
-  "transit_opening_api_production_fba_transit_opening_get": { method: "GET", path: "/api/production/fba/transit-opening" },
   "upload_api_production_fba_uploads_post": { method: "POST", path: "/api/production/fba/uploads" },
   "confirm_preview_api_production_files_previews__preview_id__confirm_post": { method: "POST", path: "/api/production/files/previews/{preview_id}/confirm" },
   "export_api_production_files__kind__export_get": { method: "GET", path: "/api/production/files/{kind}/export" },
@@ -939,9 +786,6 @@ export const API_OPERATIONS = {
   "stock_read_api_production_inventory__resource__get": { method: "GET", path: "/api/production/inventory/{resource}" },
   "stock_create_api_production_inventory__resource__post": { method: "POST", path: "/api/production/inventory/{resource}" },
   "stock_change_api_production_inventory__resource___document_id___action__post": { method: "POST", path: "/api/production/inventory/{resource}/{document_id}/{action}" },
-  "production_correction_confirm_api_production_order_production_corrections_confirm_post": { method: "POST", path: "/api/production/order-production/corrections/confirm" },
-  "production_correction_preview_api_production_order_production_corrections_preview_post": { method: "POST", path: "/api/production/order-production/corrections/preview" },
-  "production_receipt_pending_api_production_order_production_receipt_pending_get": { method: "GET", path: "/api/production/order-production/receipt-pending" },
   "order_source_samples_api_production_order_source_drafts_get": { method: "GET", path: "/api/production/order-source-drafts" },
   "order_source_detail_api_production_order_source_drafts__sample_id__get": { method: "GET", path: "/api/production/order-source-drafts/{sample_id}" },
   "order_source_save_api_production_order_source_drafts__sample_id__post": { method: "POST", path: "/api/production/order-source-drafts/{sample_id}" },
@@ -1155,50 +999,6 @@ export interface operations {
     requestBody: components["schemas"]["CreatePublishedMoveRequest"];
     responses: {
       201: components["schemas"]["DraftCommandResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "access_status_api_analytics_access_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "all_members"?: boolean; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: components["schemas"]["AccessResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "create_grant_api_analytics_access_grants_post": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
-    requestBody: components["schemas"]["CreateGrantRequest"];
-    responses: {
-      201: components["schemas"]["GrantResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "change_expiry_api_analytics_access_grants__grant_id__expiry_patch": {
-    security: "SessionCookie";
-    path: { "grant_id": string; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
-    requestBody: components["schemas"]["ExpiryRequest"];
-    responses: {
-      200: components["schemas"]["GrantResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "change_grant_api_analytics_access_grants__grant_id___action__post": {
-    security: "SessionCookie";
-    path: { "grant_id": string; "action": "activate" | "rotate" | "revoke"; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
-    requestBody: components["schemas"]["ChangeGrantRequest"];
-    responses: {
-      200: components["schemas"]["SecretGrantResponse"];
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
@@ -1810,7 +1610,7 @@ export interface operations {
   "list_catalog_styles_api_catalog_styles_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; "picker"?: boolean; "search"?: string; "page"?: number; "page_size"?: number; };
+    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; };
     headers: Record<string, never>;
     requestBody: never;
     responses: {
@@ -1821,7 +1621,7 @@ export interface operations {
   "get_catalog_style_api_catalog_styles__style_id__get": {
     security: "SessionCookie";
     path: { "style_id": number; };
-    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; "picker"?: boolean; };
+    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; };
     headers: Record<string, never>;
     requestBody: never;
     responses: {
@@ -1983,17 +1783,6 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
-  "analysis_fields_api_dashboard_analysis_fields_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: Record<string, unknown>;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
   "daily_ledger_api_dashboard_daily_ledger_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -2038,17 +1827,6 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
-  "return_comments_api_dashboard_return_comments_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "from_date": string; "to_date": string; "style_ids"?: Array<string>; "sku_ids"?: Array<string>; "return_basis"?: "event_date" | "report_date"; "dimension"?: "style" | "sku"; "include_inactive"?: boolean; "filter_reason"?: boolean; "reason_code"?: string | null; "view"?: "summary" | "previews" | "detail"; "page_size"?: number; "page"?: number; "offset"?: number; "source_key_id"?: string | null; "text_offset"?: number; "expected_snapshot"?: string | null; "read_reference"?: string | null; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: components["schemas"]["ReturnCommentsResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
   "returns_api_dashboard_returns_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -2060,65 +1838,10 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
-  "sales_availability_api_dashboard_sales_availability_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "from"?: string | null; "to"?: string | null; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: components["schemas"]["SalesAvailabilityResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "identity_links_api_dashboard_sales_identity_links_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "style_id": string; "knowledge_base_id"?: string | null; "current_knowledge_revision"?: string | null; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: components["schemas"]["LinkResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "confirm_identity_link_api_dashboard_sales_identity_links_post": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
-    requestBody: components["schemas"]["LinkConfirmation"];
-    responses: {
-      200: Record<string, unknown>;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "sales_records_api_dashboard_sales_records_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "from": string; "to": string; "style_ids"?: Array<string> | null; "sku_ids"?: Array<string> | null; "fact_basis"?: "current" | "catalog_snapshot"; "return_basis"?: "event_date" | "report_date"; "catalog_version"?: string | null; "report_type"?: "business_report" | "return_report"; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: components["schemas"]["SalesRecordsResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "sales_report_api_dashboard_sales_report_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "cycle"?: components["schemas"]["ReportCycle"]; "anchor_date": string; "as_of"?: string | null; "from_date"?: string | null; "to_date"?: string | null; "comparison"?: "previous" | "year_over_year" | "none"; "comparison_modes"?: Array<"previous" | "year_over_year"> | null; "comparison_dates"?: Array<string> | null; "trend_periods"?: number; "style_ids"?: Array<components["schemas"]["StableId"]> | null; "sku_ids"?: Array<components["schemas"]["StableId"]> | null; "dimension"?: "style" | "sku"; "return_basis"?: "event_date" | "report_date"; "ranking_limit"?: number; "include_inactive"?: boolean; "include_reason_rankings"?: boolean; "entity_trend"?: boolean; "include_return_sales_ratio"?: boolean; "entity_periods"?: "all" | "comparison"; "breakdown"?: "day" | "week" | "month" | "quarter" | null; "trend_basis"?: "calendar" | "same_elapsed"; "sections"?: Array<"summary" | "comparisons" | "trend" | "rankings" | "reasons" | "entities">; "expected_source"?: string | null; "view"?: "report" | "entities" | "sources" | "calendar" | "brief" | "quality" | "ranking"; "quality_filter"?: "all" | "missing" | "unmapped" | "excluded" | null; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; "ranking_by"?: "returns" | "reason" | "units"; "reason_code"?: string | null; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: components["schemas"]["SalesReportResponse"] | components["schemas"]["SalesReportSourcesResponse"] | components["schemas"]["SalesReportCalendarResponse"] | components["schemas"]["SalesReportQualityResponse"] | components["schemas"]["SalesReportBriefResponse"] | components["schemas"]["SalesReportRankingResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
   "style_ledger_api_dashboard_style_ledger_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from"?: string | null; "to"?: string | null; "category_id"?: number | null; "search"?: string | null; "style_ids"?: Array<string> | null; "sku_ids"?: Array<string> | null; "sort"?: "style_code" | "standard_name" | "units" | "sales" | "returns" | "sessions" | "conversion"; "direction"?: "asc" | "desc"; "page"?: number; "page_size"?: number; "catalog_version"?: string | null; "fact_basis"?: components["schemas"]["FactBasis"]; "return_basis"?: components["schemas"]["ReturnBasis"]; };
+    query: { "from"?: string | null; "to"?: string | null; "category_id"?: number | null; "search"?: string | null; "sort"?: "style_code" | "standard_name" | "units" | "sales" | "returns" | "sessions" | "conversion"; "direction"?: "asc" | "desc"; "page"?: number; "page_size"?: number; "catalog_version"?: string | null; "fact_basis"?: components["schemas"]["FactBasis"]; "return_basis"?: components["schemas"]["ReturnBasis"]; };
     headers: Record<string, never>;
     requestBody: never;
     responses: {
@@ -2134,28 +1857,6 @@ export interface operations {
     requestBody: never;
     responses: {
       200: components["schemas"]["AnalyticsReadiness"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "sales_analysis_api_dashboard_styles__style_id__analysis_get": {
-    security: "SessionCookie";
-    path: { "style_id": string; };
-    query: { "from": string; "to": string; "sku_id"?: string | null; "grain"?: "day" | "week" | "month" | "quarter" | "year"; "dimension"?: "total" | "color" | "size" | "sku"; "fact_basis"?: "current" | "catalog_snapshot"; "return_basis"?: "event_date" | "report_date"; "catalog_version"?: string | null; "include_source_fields"?: boolean; "report_type"?: "business_report" | "return_report"; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: components["schemas"]["SalesAnalysisResponse"];
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "sales_analysis_preview_api_dashboard_styles__style_id__analysis_preview_get": {
-    security: "SessionCookie";
-    path: { "style_id": string; };
-    query: { "result_view"?: "summary" | "trend" | "breakdown"; "include_auxiliary"?: boolean; "include_source_fields"?: boolean; "from": string; "to": string; "sku_id"?: string | null; "grain"?: "day" | "week" | "month" | "quarter" | "year"; "dimension"?: "total" | "color" | "size" | "sku"; "fact_basis"?: "current" | "catalog_snapshot"; "return_basis"?: "event_date" | "report_date"; "catalog_version"?: string | null; "report_type"?: "business_report" | "return_report"; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: Record<string, unknown>;
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
@@ -2874,17 +2575,6 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
-  "analyze_receiving_api_production_fba_batches__batch_id__analyze_post": {
-    security: "SessionCookie";
-    path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
-    requestBody: Record<string, unknown>;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
   "export_api_production_fba_batches__batch_id__export_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
@@ -2929,28 +2619,6 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
-  "receiving_rows_api_production_fba_batches__batch_id__rows_get": {
-    security: "SessionCookie";
-    path: { "batch_id": number; };
-    query: { "analysis_id": string; "page"?: number; "q"?: string; "category"?: "all" | "MATCHED" | "INDEPENDENT" | "PROCESSED" | "REVIEW"; "kind"?: "rows" | "groups"; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "receiving_summary_api_production_fba_batches__batch_id__summary_get": {
-    security: "SessionCookie";
-    path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
   "approved_products_api_production_fba_catalog_products_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -2975,7 +2643,7 @@ export interface operations {
   };
   "command_api_production_fba_commands__command__post": {
     security: "SessionCookie";
-    path: { "command": "receiving-save" | "receiving-decisions" | "receiving-analyze" | "receipt-confirm-groups" | "receipt-link" | "receipt-track-create" | "receipt-track-record" | "receipt-track-import" | "receipt-track-review" | "receipt-track-reverse" | "inventory-report" | "transit-settle" | "transit-reverse" | "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "batch-history" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
+    path: { "command": "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
     query: Record<string, never>;
     headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
@@ -3017,39 +2685,6 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
-  "inventory_report_preview_api_production_fba_inventory_report_preview_post": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: { "X-CSRF-Token"?: string | null; };
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "inventory_reports_api_production_fba_inventory_reports_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "inventory_report_original_api_production_fba_inventory_reports__scope_id___report_id__original_get": {
-    security: "SessionCookie";
-    path: { "scope_id": number; "report_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
   "mapping_preview_api_production_fba_mapping_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -3065,39 +2700,6 @@ export interface operations {
     security: "SessionCookie";
     path: { "source_id": string; };
     query: { "report_source_scope_id": number; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "receipt_tracking_api_production_fba_receipt_tracking_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "scope_id": number; "tracking_id"?: number | null; "page"?: number; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "receiving_events_api_production_fba_receiving_events_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "scope_id": number; "page"?: number; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "receiving_template_api_production_fba_receiving_template_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: Record<string, never>;
     headers: Record<string, never>;
     requestBody: never;
     responses: {
@@ -3138,21 +2740,10 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
-  "transit_opening_api_production_fba_transit_opening_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: Record<string, never>;
-    requestBody: never;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
   "upload_api_production_fba_uploads_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; "prepare"?: boolean; "shipment_id"?: number | null; "analysis_mode"?: "legacy" | "auto"; };
+    query: { "scope_id": number; "prepare"?: boolean; "shipment_id"?: number | null; };
     headers: { "Idempotency-Key": string; "X-Original-Filename": string; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
@@ -3551,39 +3142,6 @@ export interface operations {
     query: Record<string, never>;
     headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "production_correction_confirm_api_production_order_production_corrections_confirm_post": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
-    requestBody: components["schemas"]["ProductionCorrectionInput"];
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "production_correction_preview_api_production_order_production_corrections_preview_post": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
-    requestBody: components["schemas"]["ProductionCorrectionInput"];
-    responses: {
-      200: unknown;
-      422: components["schemas"]["ApiErrorResponse"];
-    };
-  };
-  "production_receipt_pending_api_production_order_production_receipt_pending_get": {
-    security: "SessionCookie";
-    path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    requestBody: never;
     responses: {
       200: unknown;
       422: components["schemas"]["ApiErrorResponse"];

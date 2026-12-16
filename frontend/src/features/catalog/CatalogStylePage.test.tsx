@@ -7,20 +7,19 @@ import { CatalogStylePage } from "./CatalogStylePage";
 
 describe("CatalogStylePage", () => {
   afterEach(() => vi.unstubAllGlobals());
-  it.each(["/catalog/styles/8", "/catalog/styles/8?return_to=%2Fproducts%2Freports%3Fcycle%3Dmonth%26quality%3Dunmapped"])("shows actual variants and preserves the existing return slot for %s", async path => {
+  it("shows only actual variants returned for the stable style ID", async () => {
     const sourceSummary = { first_seen_date: "2026-06-01", latest_seen_date: "2026-07-01", observation_count: 4, source_report_count: 2 };
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/pending-items")) return Promise.resolve(new Response(JSON.stringify({ items: [], permissions: { can_review: false } }), { status: 200 }));
       return Promise.resolve(new Response(JSON.stringify({ catalog_version_id: 4, style: { revision: 1, seller_sku_count: 2, source_summary: sourceSummary, standard_name: "标准款", status: "active", style_code: "A", style_id: 8, variant_count: 1 }, skus: [{ internal_display_sku: "A-BLUE-S", revision: 1, seller_sku_count: 2, sku_id: 9, source_summary: sourceSummary, standard_color: "蓝", standard_size: "S", status: "active", style_id: 8 }] }), { status: 200 }));
     }));
-    render(<MemoryRouter initialEntries={[path]}><Routes><Route element={<CatalogStylePage />} path="/catalog/styles/:style_id" /></Routes></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/catalog/styles/8"]}><Routes><Route element={<CatalogStylePage />} path="/catalog/styles/:style_id" /></Routes></MemoryRouter>);
     await waitFor(() => expect(screen.getByRole("heading", { name: "标准款" })).toBeVisible());
     expect(within(screen.getByRole("article", { name: "变体 A-BLUE-S" })).getByText("已启用")).toBeVisible();
     expect(screen.getAllByText("款号").length).toBeGreaterThan(0);
     expect(screen.getByText("A-BLUE-S")).toBeVisible();
     expect(screen.getByText("系统内部ID #9", { exact: false })).toBeVisible();
-    if (path.includes("return_to")) expect(screen.getByRole("link", { name: "返回经营报告" })).toHaveAttribute("href", "/products/reports?cycle=month&quality=unmapped");
   });
 
   it("loads N:1 Seller SKU aliases and source evidence only when requested", async () => {

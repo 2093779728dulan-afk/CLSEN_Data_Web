@@ -366,8 +366,7 @@ class InventoryContractsTest {
         opening("0");var order=order();
         assertEquals("OPEN",order.path("production_completion_state").asText());
         assertFalse(order.path("production_completion_ready").asBoolean());
-        var early=body(Map.of("expected_revision",order.path("revision").asText()));
-        assertEquals("completion_reason_required",assertThrows(ProductionError.class,()->production.command(context,"orders",order.path("id").asLong(),"complete-production",early.path("operation_token").asText(),early)).code);
+        assertEquals("production_completion_not_ready",assertThrows(ProductionError.class,()->orderAction(order,"complete-production",Map.of())).code);
         var progress=orderAction(order,"production-progress",Map.of("effective_date","2026-10-14","lines",List.of(Map.of("order_line_id",order.path("lines").get(0).path("id").asText(),"produced_units","20"))));
         assertFalse(progress.path("production_completion_ready").asBoolean());
         var draft=receiptDraft(receiptLine("20",List.of(receiptAllocation(order,"20"))));
@@ -390,7 +389,7 @@ class InventoryContractsTest {
         assertEquals(events,db.queryForObject("SELECT COUNT(*) FROM inventory_event WHERE site_id=?",Long.class,context.site()));
         var stale=body(Map.of("expected_revision",ready.path("revision").asText()));
         assertEquals("revision_conflict",assertThrows(ProductionError.class,()->production.command(context,"orders",order.path("id").asLong(),"reopen-production",stale.path("operation_token").asText(),stale)).code);
-        var correction=orderAction(completed,"production-progress",Map.of("progress_intent","CORRECTION","effective_date","2026-10-14","lines",List.of(Map.of("order_line_id",order.path("lines").get(0).path("id").asText(),"produced_units","18"))));
+        var correction=orderAction(completed,"production-progress",Map.of("effective_date","2026-10-14","lines",List.of(Map.of("order_line_id",order.path("lines").get(0).path("id").asText(),"produced_units","18"))));
         assertFalse(correction.path("production_completion_ready").asBoolean());assertEquals("COMPLETED",correction.path("production_completion_state").asText());
         var listed=json.valueToTree(production.list(context,"orders","","","","","","",1,20));assertEquals("COMPLETED",listed.path("items").get(0).path("production_completion_state").asText());
         var reopened=orderAction(correction,"reopen-production",Map.of());assertEquals("OPEN",reopened.path("production_completion_state").asText());
@@ -485,7 +484,7 @@ class InventoryContractsTest {
         var draft=command("documents",Map.of("kind","IN","business_date","2026-10-14","reason","fictional multi SKU receipt","lines",List.of(receiptLine("20",List.of(Map.of("order_line_id",a,"units","20"))),Map.of("sku_id","1002","quality","QUALIFIED","units","20","purpose","PRODUCTION_RECEIPT","production_allocations",List.of(Map.of("order_line_id",b,"units","20"))))));
         String path="documents/"+draft.path("id").asText();var preview=command(path+"/preview",Map.of("expected_revision","1"));command(path+"/confirm",Map.of("expected_revision","1","preview_hash",preview.path("preview_hash").asText()));
         var detail=orderDetail(order);assertEquals("40",detail.path("received_units").asText());assertFalse(detail.path("production_completion_ready").asBoolean());
-        var ended=orderAction(detail,"complete-production",Map.of());assertEquals("COMPLETED",ended.path("production_completion_state").asText());assertFalse(ended.path("production_completion_ready").asBoolean());
+        assertEquals("production_completion_not_ready",assertThrows(ProductionError.class,()->orderAction(detail,"complete-production",Map.of())).code);
     }
     @Test void productionReceiptSeparatesReceiptFromDispatchAndSupportsCorrectionAndReverse(){
         opening("10");var one=order();var two=order();

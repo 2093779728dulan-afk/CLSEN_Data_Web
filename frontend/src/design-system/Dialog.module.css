@@ -24,7 +24,6 @@
 }
 
 .body {
-  flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -132,19 +131,19 @@
 
 /* Radix Dialog / shadcn Sheet pattern; identical focus and dismiss semantics. */
 .content.drawer {
-  top: var(--space-4);
-  right: var(--space-4);
+  top: 0;
+  right: 0;
   left: auto;
-  width: min(560px, calc(100vw - var(--space-8)));
+  width: min(560px, 100vw);
   max-width: none;
-  height: auto;
-  max-height: calc(100dvh - var(--space-8));
-  border-radius: var(--radius-card);
+  height: 100dvh;
+  max-height: none;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
   transform: none;
 }
 .drawer[data-state="open"] { animation: drawer-in var(--motion-overlay-enter) var(--motion-ease-enter); }
 .drawer[data-state="closed"] { animation: drawer-out var(--motion-overlay-exit) var(--motion-ease-exit); }
 @keyframes drawer-in { from { opacity: 0; transform: translateX(100%); } }
 @keyframes drawer-out { to { opacity: 0; transform: translateX(100%); } }
-@media (max-width: 600px) { .content.drawer { top: var(--space-2); right: var(--space-2); width:calc(100vw - var(--space-4)); max-height:calc(100dvh - var(--space-4)); } }
+@media (max-width: 600px) { .content.drawer { border: 0; border-radius: 0; } }
 @media (prefers-reduced-motion: reduce) { .drawer[data-state] { animation: none; } }

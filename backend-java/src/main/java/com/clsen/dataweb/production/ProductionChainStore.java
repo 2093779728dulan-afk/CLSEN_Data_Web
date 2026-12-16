@@ -95,8 +95,7 @@ final class ProductionChainStore {
 
     private static boolean orderCompleted(Map<String,Object> o){
         return str(o,"status").equals("CONFIRMED")&&!children(o,"lines").isEmpty()
-            &&str(o,"production_completion_state").equals("COMPLETED")
-            &&children(o,"lines").stream().allMatch(l->ProductionService.receiptMetrics(l).get("production_unreceived_units")!=null&&number(l,"production_unreceived_units").signum()==0)
+            &&children(o,"lines").stream().allMatch(l->l.get("produced_units")!=null&&number(l,"produced_units").compareTo(number(l,"expected_units"))>=0&&number(l,"received_units").add(number(l,"production_direct_units")).compareTo(number(l,"expected_units"))>=0)
             &&children(o,"fulfillment_lines").stream().allMatch(l->l.get("received_units")!=null&&number(l,"shipped_units").compareTo(number(l,"expected_units"))>=0&&number(l,"received_units").compareTo(number(l,"expected_units"))>=0);
     }
 

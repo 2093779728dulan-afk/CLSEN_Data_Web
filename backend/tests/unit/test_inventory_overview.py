@@ -269,35 +269,6 @@ def test_summary_read_preserves_history_version_and_details_contract(
     assert set(calls) == {"100", "124"}
     assert {row["style_id"] for row in configured["rows"]} == {"30", "54"}
     assert len(configured["display_styles"]) == 26
-    all_styles = overview.read_sheet(
-        settings, context, MagicMock(), query, include_details=False
-    )
-    grouped = sheet_summary(all_styles, styles_only=True)
-    assert grouped["rows"] == [] and "pagination" not in grouped
-    assert {style["style_id"] for style in grouped["style_summaries"]} == {"30", "54"}
-    assert grouped["totals"] == all_styles["totals"]
-    assert grouped["version"] == configured["version"]
-    assert all(
-        set(member["values"]) == {"available"}
-        for style in grouped["style_summaries"]
-        for member in style["members"]
-    )
-    narrowed = overview.read_sheet(
-        settings,
-        context,
-        MagicMock(),
-        {**query, "style_id": "54"},
-        include_details=False,
-    )
-    assert {row["sku_id"] for row in narrowed["rows"]} == {"124"}
-    forbidden_style = overview.read_sheet(
-        settings,
-        context,
-        MagicMock(),
-        {**query, "style_id": "2"},
-        include_details=False,
-    )
-    assert forbidden_style["rows"] == []
     with pytest.raises(ApiError) as stale:
         overview.read_sheet(
             settings,
@@ -395,35 +366,6 @@ def test_summary_preserves_quantities_states_and_version_without_detail_payload(
     assert result["rows"][0]["values"] == original["rows"][0]["values"]
     assert "records" not in result["rows"][0] and "daily_rows" not in result
     assert original["rows"][0]["records"] and original["daily_rows"]
-    original["rows"][0].update(
-        style_id="7",
-        style_code="SIM-7",
-        sku="SIM-7-Blue-M",
-        standard_color="Blue",
-        standard_size="M",
-        alert={"level": "unknown"},
-    )
-    original["rows"].append(
-        {
-            **original["rows"][0],
-            "sku_id": "21",
-            "sku": "SIM-7-Blue-L",
-            "standard_size": "L",
-            "values": {"available": quantity("9007199254740993")},
-        }
-    )
-    styles = sheet_summary(original, styles_only=True)
-    style = styles["style_summaries"][0]
-    assert style["sku_count"] == 2 and style["style_id"] == "7"
-    assert style["values"]["available"]["value"] is None
-    assert style["values"]["available"]["known_units"] == "9007199254740993"
-    assert {member["sku_id"] for member in style["members"]} == {"20", "21"}
-    packed = sheet_summary(original, styles_only=True, compact=True)
-    packed_style = packed["style_summaries"][0]
-    assert (
-        packed["quantity_pool"][packed_style["values"]["available"]]
-        == style["values"]["available"]
-    )
 
 
 def test_compact_summary_preserves_quantities_and_source_metadata() -> None:

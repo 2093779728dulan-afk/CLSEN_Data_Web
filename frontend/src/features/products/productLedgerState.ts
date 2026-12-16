@@ -2,14 +2,11 @@ import type { StyleLedgerQuery } from "./productAnalyticsTypes";
 
 export const PRODUCT_LEDGER_KEYS = [
   "from", "to", "category_id", "search", "sort", "direction", "page", "page_size",
-  "return_basis", "catalog_version", "fact_basis", "style_ids", "sku_ids", "report_type",
+  "return_basis", "catalog_version", "fact_basis",
 ] as const;
 
 export type ProductLedgerView = {
-  report_type?: "business_report" | "return_report";
   category_id?: number | null;
-  style_ids?: string[];
-  sku_ids?: string[];
   catalog_version: string | null;
   direction: NonNullable<StyleLedgerQuery["direction"]>;
   fact_basis: NonNullable<StyleLedgerQuery["fact_basis"]>;
@@ -22,7 +19,7 @@ export type ProductLedgerView = {
   to: string;
 };
 
-const SORTS = new Set(["style_code", "standard_name", "units", "returns", "sessions", "conversion"]);
+const SORTS = new Set(["style_code", "standard_name", "units", "sales", "returns", "sessions", "conversion"]);
 const DIRECTIONS = new Set(["asc", "desc"]);
 const RETURN_BASES = new Set(["event_date", "report_date"]);
 const FACT_BASES = new Set(["current", "catalog_snapshot"]);
@@ -70,10 +67,7 @@ export function parseProductLedgerSearch(parameters: URLSearchParams, today: str
   const catalogVersion = parameters.get("catalog_version");
   return {
     ...fallback,
-    report_type: parameters.get("report_type") === "return_report" ? "return_report" : "business_report",
     category_id: positiveInt(parameters.get("category_id"), 0) || null,
-    style_ids: parameters.has("style_ids") ? parameters.getAll("style_ids") : undefined,
-    sku_ids: parameters.has("sku_ids") ? parameters.getAll("sku_ids") : undefined,
     from: validRange ? (from as string) : fallback.from,
     to: validRange ? (to as string) : fallback.to,
     search: search.length <= 100 ? search : search.slice(0, 100),
@@ -91,11 +85,8 @@ export function serializeProductLedgerSearch(view: ProductLedgerView): URLSearch
   const parameters = new URLSearchParams();
   parameters.set("from", view.from);
   parameters.set("to", view.to);
-  if (view.report_type === "return_report") parameters.set("report_type", view.report_type);
   if (view.category_id) parameters.set("category_id", String(view.category_id));
   if (view.search) parameters.set("search", view.search);
-  for (const id of view.style_ids ?? []) parameters.append("style_ids", id);
-  for (const id of view.sku_ids ?? []) parameters.append("sku_ids", id);
   parameters.set("sort", view.sort);
   parameters.set("direction", view.direction);
   parameters.set("page", String(view.page));
@@ -110,7 +101,7 @@ export function updateProductLedgerView(
   current: ProductLedgerView,
   change: Partial<ProductLedgerView>,
 ): ProductLedgerView {
-  const resetsPage = ["from", "to", "style_ids", "sku_ids", "category_id", "search", "sort", "direction", "page_size", "return_basis", "catalog_version", "fact_basis"]
+  const resetsPage = ["from", "to", "category_id", "search", "sort", "direction", "page_size", "return_basis", "catalog_version", "fact_basis"]
     .some((key) => key in change && change[key as keyof ProductLedgerView] !== current[key as keyof ProductLedgerView]);
   return { ...current, ...change, page: resetsPage ? 1 : (change.page ?? current.page) };
 }

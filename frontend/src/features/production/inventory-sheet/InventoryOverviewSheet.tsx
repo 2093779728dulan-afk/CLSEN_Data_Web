@@ -5,7 +5,7 @@ import { RequestGate } from '../../../api/requestGate';
 import { useAuthzGeneration } from '../../../app/AuthzGenerationContext';
 import { LinkButton, Menu, Pagination } from '../../../design-system';
 import { useProductionLeave } from '../useProductionLeave';
-import { ArrowDown, ArrowRightLeft, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Download, Filter, LoaderCircle, Maximize2, Minimize2, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowRightLeft, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Download, Filter, LoaderCircle, Maximize2, Minimize2, Search, X } from "lucide-react";
 import { Button } from '../../../design-system/Button';
 import { Input } from '../../../design-system/Input';
 import { Table } from '../../../design-system/Table';
@@ -255,7 +255,6 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   const { generation, productionReads } = useAuthzGeneration();
   const dataRevision = useSyncExternalStore(productionReads.subscribe, productionReads.version);
   const [params, setParams] = useSearchParams();
-  const allStylesView = params.get('sheet_view') === 'styles' || (!params.has('sheet_view') && !params.has('sheet_page'));
   const gate = useRef<RequestGate | undefined>(undefined);
   useEffect(() => {
     gate.current = new RequestGate();
@@ -272,7 +271,6 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   const cacheRefresh = useRef(`${refresh}:${dataRevision}`);
   const [saving, setSaving] = useState(false);
   const [saveUnknown, setSaveUnknown] = useState(false);
-  const [resetStylePage, setResetStylePage] = useState(false);
   const operationKeys = useRef(new StableOperationKeyStore());
   const dateParam = params.get('as_of');
   const queryParam = params.get('q') ?? '';
@@ -286,18 +284,18 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     setParams(current => {
       const value = new URLSearchParams(current);
       value.set('as_of', next.cutoff);
-      value.set('sheet_view', allStylesView ? 'styles' : 'skus');
       value.delete('sheet_page');
       if (next.query) value.set('q', next.query); else value.delete('q');
       if (next.stockFilter !== 'all') value.set('stock_filter', next.stockFilter); else value.delete('stock_filter');
       return value;
     }, { replace: true });
-  }, [conditions, setParams, allStylesView]);
+  }, [conditions, setParams]);
   const [searchText, setSearchText] = useState(conditions.query);
   const { cutoff, query, stockFilter } = snapshot?.filters ?? conditions;
   const [showLoading, setShowLoading] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const stockSettings: StockSettings = useMemo(() => data?.settings.sku_alert_settings[data.resolved_scope.fba.id] ?? {}, [data?.settings.sku_alert_settings, data?.resolved_scope.fba.id]);
+  const catalog = useMemo(() => data?.rows ?? [], [data?.rows]);
   const MAX_DATE = data?.today ?? today;
   const [navigationReset, setNavigationReset] = useState(0);
   const [weekView, setWeekView] = useState<WeekView>('units');
@@ -327,11 +325,6 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   const pendingDetailScroll = useRef<{ left: number; top: number } | undefined>(undefined);
   const leave = useProductionLeave(settingsDirty, saving, saveUnknown);
   useEffect(() => {
-    if (!resetStylePage || settingsDirty || saving || saveUnknown) return;
-    setResetStylePage(false);
-    setParams(current => { const next = new URLSearchParams(current); next.set('sheet_view', allStylesView ? 'styles' : 'skus'); next.delete('sheet_page'); return next; }, { replace: true });
-  }, [resetStylePage, settingsDirty, saving, saveUnknown, setParams, allStylesView]);
-  useEffect(() => {
     if (!fullscreen || !sheet.current) return;
     const trigger = fullscreenTrigger.current;
     const overflow = document.body.style.overflow;
@@ -357,30 +350,19 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   }, [fullscreen]);
   const stylePage = /^[1-9][0-9]{0,5}$/.test(params.get('sheet_page') || '') ? params.get('sheet_page')! : '1';
   const requestQuery = new URLSearchParams(scopeQuery);
-  if (allStylesView) requestQuery.set('style_overview', '1');
-  else requestQuery.set('style_page', stylePage);
+  requestQuery.set('style_page', stylePage);
   requestQuery.set('sort', sort.key); requestQuery.set('direction', String(sort.direction));
   requestQuery.set('as_of', conditions.cutoff);
   requestQuery.set('q', conditions.query);
   requestQuery.set('stock_filter', conditions.stockFilter);
   const requestQueryText = requestQuery.toString();
   const displayedQuery = new URLSearchParams(scopeQuery);
-  if (data?.style_summaries || !data && allStylesView) displayedQuery.set('style_overview', '1');
-  else displayedQuery.set('style_page', String(data?.pagination?.page ?? stylePage));
+  displayedQuery.set('style_page', String(data?.pagination?.page ?? stylePage));
   displayedQuery.set('sort', sort.key); displayedQuery.set('direction', String(sort.direction));
   displayedQuery.set('as_of', cutoff);
   displayedQuery.set('q', query);
   displayedQuery.set('stock_filter', stockFilter);
   const queryText = displayedQuery.toString();
-  const expandedStyle = data?.style_summaries ? expandedStyles.at(-1) : undefined;
-  const styleQuery = new URLSearchParams(queryText);
-  styleQuery.delete('style_overview'); styleQuery.delete('style_page');
-  styleQuery.set('style_id', expandedStyle ?? ''); styleQuery.set('summary', '1');
-  styleQuery.set('version', data?.version ?? '');
-  const [styleRefresh, setStyleRefresh] = useState(0);
-  const styleRead = useLoad<SheetResponse>(`/api/production/inventory/overview-sheet?${styleQuery}`, `${refresh}:${styleRefresh}`, Boolean(expandedStyle) && allStylesView, false);
-  const styleValue = styleRead.current ? styleRead.value : undefined;
-  const catalog = useMemo(() => data?.style_summaries ? styleValue?.version === data.version ? styleValue.rows : [] : data?.rows ?? [], [data, styleValue]);
   const totalsQuery = new URLSearchParams(queryText);
   totalsQuery.delete('style_page'); totalsQuery.delete('sort'); totalsQuery.delete('direction'); totalsQuery.set('summary','1'); totalsQuery.set('totals_only','1');
   const totalsRead = useLoad<{version:string;totals:Record<string,Quantity>}>(`/api/production/inventory/overview-sheet?${totalsQuery}`,`${refresh}:${dataRevision}:${totalsRevision}`,allTotals&&!!data,true,true);
@@ -471,16 +453,9 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   }, [filtered]);
   const total = useMemo(() => {
     const value=aggregateRows('total', '合计', rows);
-    const quantities = data?.style_summaries ? data.totals : completeTotals;
-    return quantities?{...value,states:quantities,values:Object.fromEntries(Object.entries(quantities).map(([key,quantity])=>[key,quantity.value===null?null:BigInt(quantity.value)]))}:value;
-  }, [rows,completeTotals,data]);
+    return completeTotals?{...value,states:completeTotals,values:Object.fromEntries(Object.entries(completeTotals).map(([key,quantity])=>[key,quantity.value===null?null:BigInt(quantity.value)]))}:value;
+  }, [rows,completeTotals]);
   const styles = useMemo(() => {
-    if (data?.style_summaries) return data.style_summaries.map(style => ({
-      id: style.style_id, code: style.style_code, skus: rows.filter(row => row.items[0]?.style_id === style.style_id),
-      partial: style.sku_count < (data.display_styles.find(item => item.id === style.style_id)?.sku_count ?? style.sku_count),
-      row: { id: `style:${style.style_id}`, sku: style.style_code, items: style.members, states: style.values,
-        values: Object.fromEntries(Object.entries(style.values).map(([key, value]) => [key, value.value === null ? null : BigInt(value.value)])) },
-    }));
     const byStyle = new Map<string, GridRow[]>();
     for (const row of rows) {
       const id = row.items[0]!.style_id;
@@ -491,7 +466,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
       const count = data?.display_styles.find(style=>style.id===id)?.sku_count ?? new Set(catalog.filter(item => item.style_id === id).map(item => item.sku_id)).size;
       return { id, code, skus, partial: skus.length < count, row: aggregateRows(`style:${id}`, code, skus) };
     });
-  }, [rows, catalog, data]);
+  }, [rows, catalog, data?.display_styles]);
   const stockAlerts = useMemo(() => new Map([...rows, ...styles.map(style => style.row)].map(row => [row.id, rowStockAlerts(row, cutoff, stockSettings)])), [rows, styles, cutoff, stockSettings]);
   const sortDefinition = columns.find(column => column.key === sort.key);
   function compareRows(a: GridRow, b: GridRow) {
@@ -554,8 +529,8 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     }));
   }
   useLayoutEffect(() => {
-    if (!data?.style_summaries && (stockFilter !== 'all' || query)) setExpandedStyles([...new Set(filtered.map(item => item.style_id))]);
-  }, [filtered, stockFilter, query, data?.style_summaries]);
+    if (stockFilter !== 'all' || query) setExpandedStyles([...new Set(filtered.map(item => item.style_id))]);
+  }, [filtered, stockFilter, query]);
   useLayoutEffect(() => {
     const element = sheet.current;
     if (!element) return;
@@ -563,7 +538,6 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     let wideScroll = 0;
     const measure = () => {
       element.style.setProperty('--sheet-top', `${Math.round(element.getBoundingClientRect().top + window.scrollY)}px`);
-      element.style.setProperty('--sheet-tools-height', `${Math.ceil(element.querySelector('.sheet-viewbar')?.getBoundingClientRect().height || 0)}px`);
       const nextNarrow = window.matchMedia('(max-width: 760px)').matches;
       const scroller = element.querySelector<HTMLElement>(':scope > section > div');
       const available = element.querySelector<HTMLElement>('thead th[data-column="available"]');
@@ -582,7 +556,6 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(element);
     if (element.parentElement) observer.observe(element.parentElement);
     window.addEventListener('resize', measure);
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
@@ -684,15 +657,9 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   }
   function sortBy(key: string) {
     afterSettings(()=>{
-      setParams(current=>{const next=new URLSearchParams(current);next.set('sheet_view',allStylesView?'styles':'skus');next.delete("sheet_page");return next;},{replace:true});
+      setParams(current=>{const next=new URLSearchParams(current);next.delete("sheet_page");return next;},{replace:true});
       setSort(current => nextSort(current, key));
       setDetail(undefined);
-    });
-  }
-  function changeView(view: 'styles' | 'skus') {
-    afterSettings(() => {
-      setParams(current => { const next = new URLSearchParams(current); next.set('sheet_view', view); next.delete('sheet_page'); return next; });
-      setExpandedStyles([]); setDetail(undefined);
     });
   }
   async function saveSettings(styleIds: string[], changes?: StockSettings): Promise<string | undefined> {
@@ -714,7 +681,6 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
         confirmedSnapshot.current = next; return next;
       });
       setSaveUnknown(false); setPendingAction(undefined); setSettingsDirty(false);
-      if (!changes) setResetStylePage(true);
       setRefresh(value => value + 1);
       return undefined;
     } catch (error) {
@@ -754,7 +720,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     });
   }
   async function exportExcel() {
-    if (!data || !styles.length || exporting || updating || !gate.current) return;
+    if (!data || !rows.length || exporting || updating || !gate.current) return;
     const ticket = gate.current.begin(['export'], generation);
     const exportQuery = new URLSearchParams(queryText);
     exportQuery.delete('style_page');
@@ -764,7 +730,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     exportQuery.set('expanded_styles', expandedStyles.join(','));
     if (!data.pagination || (data.pagination.total_pages ?? Math.ceil(data.pagination.total_styles/data.pagination.page_size)) <= 1) {
       exportQuery.set('style_order', sortedStyles.map(style => style.id).join(','));
-      if (!data.style_summaries) exportQuery.set('sku_order', sortedStyles.flatMap(style => [...style.skus].sort(compareSkus).map(row => row.items[0]!.sku_id)).join(','));
+      exportQuery.set('sku_order', sortedStyles.flatMap(style => [...style.skus].sort(compareSkus).map(row => row.items[0]!.sku_id)).join(','));
     }
     setExporting(true); setExportError('');
     try {
@@ -844,10 +810,10 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     <div className="toolbar" role="search" aria-label="筛选总表">
       <label className="search-field"><Search size={16} aria-hidden="true" /><Input aria-label="搜索SKU或款号" placeholder="搜索 SKU、款号、颜色" value={loadError ? query : searchText} onChange={event => search(event.target.value)} />
         {(loadError ? query : searchText) && <button className="clear-search" aria-label="清除搜索" onClick={() => search('')}><X size={16} /></button>}</label>
-      <label className="stock-filter" data-active={(loadError ? stockFilter : conditions.stockFilter) !== 'all' || undefined} title={`${STOCK_FILTER_LABELS[stockFilter]} · ${styles.length}款 / ${data?.style_summaries?.reduce((count, style) => count + style.sku_count, 0) ?? rows.length} SKU`}>
+      <label className="stock-filter" data-active={(loadError ? stockFilter : conditions.stockFilter) !== 'all' || undefined} title={`${STOCK_FILTER_LABELS[stockFilter]} · ${styles.length}款 / ${rows.length} SKU`}>
         <Filter size={16} aria-hidden="true" />
         <select aria-label="库存状态筛选" value={loadError ? stockFilter : conditions.stockFilter} onChange={event => filterStock(event.target.value as StockFilter, loadError ? query : searchText)}>
-          {Object.entries(STOCK_FILTER_LABELS).map(([key, label]) => <option key={key} value={key}>{key === 'all' ? '全部库存' : label}</option>)}
+          {Object.entries(STOCK_FILTER_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>
       <DateNavigation key={navigationReset} date={selectedDate} maxDate={MAX_DATE} onDateChange={changeDate} jumpTo={jumpTo} prepare={prepareDates} />
@@ -855,8 +821,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
         <div className="update-state" role="status" aria-live="polite" title={loadError || undefined}>
           {loadError ? <><span>更新失败</span><Button variant="quiet" onClick={() => setRefresh(value => value + 1)}>重试</Button></> : showLoading && <LoaderCircle size={16} className="loading-spinner" aria-label="正在更新" />}
         </div>
-        {(data?.settings.can_manage_styles ?? data?.settings.can_manage) && <Button variant="secondary" icon={<SlidersHorizontal size={15} />} disabled={saving || saveUnknown || updating} onClick={() => afterSettings(() => { setDetail(undefined); setStylePicker(true); })}>设置款号</Button>}
-        <Button className="export-toggle" icon={<Download size={16} />} onClick={() => void exportExcel()} disabled={!styles.length || updating || settingsDirty} loading={exporting} loadingLabel="导出中…" aria-label="导出 Excel"><span className="action-label">导出</span></Button>
+        <Button icon={<Download size={16} />} onClick={() => void exportExcel()} disabled={!rows.length || updating || settingsDirty} loading={exporting} loadingLabel="导出中…" aria-label="导出 Excel"><span className="action-label">导出</span></Button>
         <Button ref={fullscreenTrigger} className="fullscreen-toggle" icon={<Maximize2 size={16} />} aria-label="全屏查看" title="表格全屏" aria-pressed={fullscreen} onClick={() => setFullscreen(true)}><span className="action-label">全屏</span></Button>
         <Menu label="更多" items={[
           ...((data?.settings.can_manage_styles ?? data?.settings.can_manage) ? [{ id: 'styles', label: '设置展示款号', disabled: saving || saveUnknown || updating, onSelect: () => afterSettings(() => { setDetail(undefined); setStylePicker(true); }) }] : []),
@@ -867,6 +832,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
       </div>
     </div>
     {leave.prompt}
+    {data?.stock_status && <p className={`stock-data-status${fullscreen ? ' is-fullscreen' : ''}`} role="status">{data.stock_status.label}{data.stock_status.pending_count > 0 && data.resolved_scope.fba.warehouse_id && <LinkButton variant="quiet" to={`/production/warehouses/${data.resolved_scope.fba.warehouse_id}?owner=${data.resolved_scope.fba.owner_id}&tab=stock&fba_view=updates`}>核对</LinkButton>}</p>}
     {stylePicker && data && <StyleDisplayPicker styles={data.display_styles} selected={data.settings.style_ids} busy={saving || updating} unknown={saveUnknown} save={ids => saveSettings(ids)} close={() => setStylePicker(false)} onDirtyChange={setSettingsDirty} />}
     {sourceOpen && data && <section className="source-review" aria-label="数据来源与口径">
       <div className="detail-header"><h3>数据来源与口径</h3><Button variant="quiet" icon={<X size={16} />} aria-label="关闭数据来源" onClick={() => setSourceOpen(false)} /></div>
@@ -883,13 +849,6 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     <div className={`sheet${!data && loading ? ' sheet-loading' : ''}${fullscreen ? ' is-fullscreen' : ''}`} ref={sheet} aria-busy={updating}
       style={{ '--available-width': `${fixedColumnWidth('available')}px`, '--transit-width': `${fixedColumnWidth('transit')}px` } as CSSProperties}>
       {fullscreen && <Button ref={fullscreenExit} className="fullscreen-exit" icon={<Minimize2 size={16} />} aria-label="退出全屏" title="退出全屏（Esc）" onClick={() => setFullscreen(false)} />}
-      {data && <div className="sheet-page-actions sheet-viewbar">
-        <div className="sheet-view-toggle" role="group" aria-label="款式显示方式"><Button variant="quiet" aria-pressed={allStylesView} disabled={updating} onClick={() => changeView('styles')}>全部款式</Button><Button variant="quiet" aria-pressed={!allStylesView} disabled={updating} onClick={() => changeView('skus')}>分页明细</Button></div>
-        <div className="sheet-view-meta"><span className="sheet-style-count" role="status">{data.style_summaries ? `已展示 ${styles.length} 款` : data.pagination ? `本页 ${styles.length} 款 / 共 ${data.pagination.total_styles} 款` : `共 ${styles.length} 款`}{query || stockFilter !== 'all' ? '（筛选后）' : ''}</span>
-          {data.stock_status && <p className={`stock-data-status${fullscreen ? ' is-fullscreen' : ''}`} role="status">{data.stock_status.label}{data.stock_status.pending_count > 0 && data.resolved_scope.fba.warehouse_id && <LinkButton variant="quiet" to={`/production/warehouses/${data.resolved_scope.fba.warehouse_id}?owner=${data.resolved_scope.fba.owner_id}&tab=stock&fba_view=updates`}>核对</LinkButton>}</p>}
-        </div>
-        {data.pagination && <Pagination itemLabel="款式" page={data.pagination.page} totalItems={data.pagination.total_styles} totalPages={data.pagination.total_pages ?? Math.ceil(data.pagination.total_styles/data.pagination.page_size)} loading={updating} onPageChange={page=>afterSettings(()=>{setParams(current=>{const next=new URLSearchParams(current);next.set('sheet_view','skus');next.set("sheet_page",String(page));return next;});setDetail(undefined);})}/>}
-      </div>}
       <Table className="inventory-sheet" aria-label="完整库存销售退货总表" aria-rowcount={visibleRows.length + 4 + (detailIndex >= 0 ? 1 : 0)}>
         <colgroup>{groups.map(group => <Fragment key={group.key}>
           {group.columns.map(column => <col key={column.key} data-column={column.key} />)}
@@ -943,12 +902,11 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
                   data-alert={column.key === 'available' ? stockAlerts.get(row.id)!.level : undefined}
                   data-zero={column.headerLabel && row.values[column.key] === 0n || undefined} className={index === 0 ? 'group-start' : ''}>{cellValue(row, column)}</td>)}
                 {group.key === 'inventory' && <th className="identity-cell" scope="row">{isStyle ? <button className="style-button" aria-label={`${styleOpen ? '收起' : '展开'}款号${style.code}`} aria-expanded={styleOpen}
-                onClick={() => afterSettings(() => { setExpandedStyles(current => styleOpen ? current.filter(id => id !== style.id) : data?.style_summaries ? [style.id] : [...current, style.id]); setDetail(undefined); })}>
-                <ChevronRight size={13} aria-hidden="true" />{style.code}{style.partial&&<small> · 部分SKU</small>}
+                onClick={() => afterSettings(() => { setExpandedStyles(current => styleOpen ? current.filter(id => id !== style.id) : [...current, style.id]); setDetail(undefined); })}>
+                {style.code}{style.partial&&<small> · 部分SKU</small>}
               </button> : <span className="sku-label">{row.sku}{row.items[0]?.production_statuses?.length ? <span className="production-label" title={row.items[0].production_statuses.map(item => `${item.order_number}：${item.status}`).join("；")}>{[...new Set(row.items[0].production_statuses.map(item => item.status))].join(" / ")}</span> : null}</span>}</th>}
               </Fragment>)}
             </tr>
-            {isStyle && styleOpen && data?.style_summaries && !styleRead.current && <tr><td colSpan={columns.length + 1}>{styleRead.error ? <p role="alert">{styleRead.error}<Button variant="quiet" onClick={() => setStyleRefresh(value => value + 1)}>重试规格明细</Button><Button variant="quiet" onClick={() => setRefresh(value => value + 1)}>刷新总表</Button></p> : <p role="status">正在读取该款颜色、尺码明细…</p>}</td></tr>}
             {expanded && <tr className="expanded-row"><td colSpan={columns.length + 1}>
               {detail.type === 'alerts' ? <StockAlertPanel key={`${row.id}:${detail.skuId ?? ''}:${cutoff}`}
                 label={detail.label} items={detail.skuId ? row.items.filter(item => item.sku_id === detail.skuId) : row.items} cutoff={cutoff}
@@ -961,13 +919,13 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
             </td></tr>}
           </Fragment>;
         })}
-        {!data && loading ? <tr aria-hidden="true"><td colSpan={columns.length + 1}><div className="sheet-skeleton" /></td></tr> : !styles.length && <tr><td colSpan={columns.length + 1} className="empty"><span>没有匹配的 SKU</span><Button variant="quiet" onClick={() => filterStock('all', '')}>清除筛选</Button></td></tr>}</tbody>
-        {!!styles.length && <tfoot><tr>{groups.map(group => <Fragment key={group.key}>
+        {!data && loading ? <tr aria-hidden="true"><td colSpan={columns.length + 1}><div className="sheet-skeleton" /></td></tr> : !rows.length && <tr><td colSpan={columns.length + 1} className="empty"><span>没有匹配的 SKU</span><Button variant="quiet" onClick={() => filterStock('all', '')}>清除筛选</Button></td></tr>}</tbody>
+        {!!rows.length && <tfoot><tr>{groups.map(group => <Fragment key={group.key}>
           {group.columns.map((column, index) => <td key={column.key} data-column={column.key} data-tone={column.tone} className={index === 0 ? 'group-start' : ''}>{cellValue(total, column, true)}</td>)}
-          {group.key === 'inventory' && <th className="identity-cell" scope="row">{completeTotals || data?.style_summaries ? "全部合计" : data?.pagination ? "本页合计" : "合计"}</th>}
+          {group.key === 'inventory' && <th className="identity-cell" scope="row">{completeTotals ? "全部合计" : data?.pagination ? "本页合计" : "合计"}</th>}
         </Fragment>)}</tr></tfoot>}
       </Table>
-    {data?.pagination && <div className="sheet-page-actions"><Button variant="quiet" loading={allTotals&&totalsRead.loading} disabled={updating} onClick={()=>setAllTotals(value=>!value)}>{allTotals?"返回本页合计":"查看全部合计"}</Button>{allTotals&&totalsRead.current&&totalsRead.value&&data&&totalsRead.value.version!==data.version&&<span role="status">数据已更新<Button variant="quiet" onClick={()=>setRefresh(value=>value+1)}>刷新总表</Button></span>}{allTotals&&totalsRead.error&&<span role="alert">合计读取失败<Button variant="quiet" onClick={()=>setTotalsRevision(value=>value+1)}>重试</Button></span>}</div>}
+    {data?.pagination && <div className="sheet-page-actions"><Button variant="quiet" loading={allTotals&&totalsRead.loading} disabled={updating} onClick={()=>setAllTotals(value=>!value)}>{allTotals?"返回本页合计":"查看全部合计"}</Button>{allTotals&&totalsRead.current&&totalsRead.value&&data&&totalsRead.value.version!==data.version&&<span role="status">数据已更新<Button variant="quiet" onClick={()=>setRefresh(value=>value+1)}>刷新总表</Button></span>}{allTotals&&totalsRead.error&&<span role="alert">合计读取失败<Button variant="quiet" onClick={()=>setTotalsRevision(value=>value+1)}>重试</Button></span>}<Pagination itemLabel="款式" page={data.pagination.page} totalItems={data.pagination.total_styles} totalPages={data.pagination.total_pages ?? Math.ceil(data.pagination.total_styles/data.pagination.page_size)} loading={updating} onPageChange={page=>afterSettings(()=>{setParams(current=>{const next=new URLSearchParams(current);next.set("sheet_page",String(page));return next;});setDetail(undefined);})}/></div>}
     </div>
   </main>;
 }

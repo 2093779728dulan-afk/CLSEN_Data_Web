@@ -33,7 +33,7 @@ final class FbaDispatchPlanStore {
         var quantities=rows("""
             WITH refs AS (SELECT r.id FROM fba_reference r JOIN production_shipment s ON s.site_id=r.site_id AND s.id=r.shipment_id AND s.revision=r.shipment_revision WHERE r.site_id=? AND r.shipment_id=?),
             planned AS (SELECT d.reference_id,b.sku_id,SUM(d.units) units FROM fba_reference_dispatch_line d JOIN refs r ON r.id=d.reference_id JOIN destination_shipment_binding b ON b.site_id=d.site_id AND b.id=d.binding_id WHERE d.site_id=? AND b.is_active=TRUE GROUP BY d.reference_id,b.sku_id),
-            actual AS (SELECT e.reference_id,e.sku_id,SUM(CASE WHEN e.fact_key IS NULL THEN e.units ELSE COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0) END) units FROM fba_receipt_event e JOIN refs r ON r.id=e.reference_id WHERE e.site_id=? AND e.shipment_id=? GROUP BY e.reference_id,e.sku_id),
+            actual AS (SELECT e.reference_id,e.sku_id,SUM(e.units) units FROM fba_receipt_event e JOIN refs r ON r.id=e.reference_id WHERE e.site_id=? AND e.shipment_id=? GROUP BY e.reference_id,e.sku_id),
             closed AS (SELECT d.reference_id,b.sku_id,SUM(z.units) units,MAX(d.units<>b.units OR EXISTS(SELECT 1 FROM fba_reference_dispatch_line other WHERE other.site_id=b.site_id AND other.binding_id=b.id AND other.reference_id<>d.reference_id) OR EXISTS(SELECT 1 FROM fba_event_allocation v JOIN fba_receipt_event e ON e.site_id=v.site_id AND e.id=v.event_id WHERE v.site_id=b.site_id AND v.binding_id=b.id AND (e.reference_id IS NULL OR e.reference_id<>d.reference_id))) ambiguous FROM fba_reference_dispatch_line d JOIN refs r ON r.id=d.reference_id JOIN destination_shipment_binding b ON b.site_id=d.site_id AND b.id=d.binding_id JOIN destination_receipt_settlement z ON z.site_id=b.site_id AND z.binding_id=b.id AND z.status='ACTIVE' WHERE d.site_id=? AND b.is_active=TRUE GROUP BY d.reference_id,b.sku_id),
             keys_sku AS (SELECT reference_id,sku_id FROM planned UNION SELECT reference_id,sku_id FROM actual)
             SELECT k.reference_id,k.sku_id,COALESCE(p.units,0) shipped_units,COALESCE(a.units,0) received_units,
@@ -92,7 +92,7 @@ final class FbaDispatchPlanStore {
               JOIN destination_shipment_binding b ON b.site_id=d.site_id AND b.id=d.binding_id
               WHERE d.site_id=? AND d.reference_id=? AND b.is_active=TRUE AND b.shipment_revision=? GROUP BY b.sku_id
             ), actual AS (
-              SELECT e.sku_id,SUM(CASE WHEN e.fact_key IS NULL THEN e.units ELSE COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0) END) units FROM fba_receipt_event e WHERE e.site_id=? AND e.reference_id=? AND e.shipment_id=? GROUP BY e.sku_id
+              SELECT sku_id,SUM(units) units FROM fba_receipt_event WHERE site_id=? AND reference_id=? AND shipment_id=? GROUP BY sku_id
             ), closed AS (
               SELECT b.sku_id,SUM(z.units) units,
               MAX(d.units<>b.units OR EXISTS(SELECT 1 FROM fba_reference_dispatch_line other WHERE other.site_id=b.site_id AND other.binding_id=b.id AND other.reference_id<>d.reference_id) OR EXISTS(SELECT 1 FROM fba_event_allocation v JOIN fba_receipt_event e ON e.site_id=v.site_id AND e.id=v.event_id WHERE v.site_id=b.site_id AND v.binding_id=b.id AND (e.reference_id IS NULL OR e.reference_id<>d.reference_id))) ambiguous
@@ -157,7 +157,7 @@ final class FbaDispatchPlanStore {
               JOIN destination_shipment_binding b ON b.site_id=d.site_id AND b.id=d.binding_id AND b.is_active=TRUE AND b.shipment_revision=r.shipment_revision
               WHERE r.plan_revision IS NOT NULL GROUP BY r.id,b.sku_id
             ), actual AS (
-              SELECT e.reference_id,e.sku_id,SUM(CASE WHEN e.fact_key IS NULL THEN e.units ELSE COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0) END) units FROM fba_receipt_event e JOIN refs r ON r.site_id=e.site_id AND r.id=e.reference_id
+              SELECT e.reference_id,e.sku_id,SUM(e.units) units FROM fba_receipt_event e JOIN refs r ON r.site_id=e.site_id AND r.id=e.reference_id
               WHERE e.site_id=? AND e.business_date<=? GROUP BY e.reference_id,e.sku_id
             ), closed AS (
               SELECT r.id reference_id,b.sku_id,SUM(z.units) units,
@@ -213,7 +213,7 @@ final class FbaDispatchPlanStore {
             ), plan_units AS (
              SELECT b.shipment_id,d.reference_id,b.sku_id,SUM(d.units) units FROM fba_reference_dispatch_line d JOIN destination_shipment_binding b ON b.site_id=d.site_id AND b.id=d.binding_id JOIN shipments s ON s.site_id=b.site_id AND s.id=b.shipment_id AND s.revision=b.shipment_revision WHERE b.is_active=TRUE GROUP BY b.shipment_id,d.reference_id,b.sku_id
             ), received_units AS (
-             SELECT e.shipment_id,e.reference_id,e.sku_id,SUM(CASE WHEN e.fact_key IS NULL THEN e.units ELSE COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0) END) units FROM fba_receipt_event e JOIN shipments s ON s.site_id=e.site_id AND s.id=e.shipment_id GROUP BY e.shipment_id,e.reference_id,e.sku_id
+             SELECT e.shipment_id,e.reference_id,e.sku_id,SUM(e.units) units FROM fba_receipt_event e JOIN shipments s ON s.site_id=e.site_id AND s.id=e.shipment_id GROUP BY e.shipment_id,e.reference_id,e.sku_id
             ), closed AS (
              SELECT b.shipment_id,b.sku_id,SUM(z.units) units FROM destination_receipt_settlement z JOIN destination_shipment_binding b ON b.site_id=z.site_id AND b.id=z.binding_id JOIN shipments s ON s.site_id=b.site_id AND s.id=b.shipment_id AND s.revision=b.shipment_revision WHERE z.status='ACTIVE' AND b.is_active=TRUE GROUP BY b.shipment_id,b.sku_id
             ), reference_closed AS (

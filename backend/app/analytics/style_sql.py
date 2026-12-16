@@ -380,59 +380,7 @@ def _style_page_statement(
     ],
     direction: Literal["asc", "desc"],
     return_basis: Literal["event_date", "report_date"] = "report_date",
-    filter_styles: bool = False,
-    filter_skus: bool = False,
 ) -> TextClause:
-    selected_styles = (
-        "AND styles.style_id IN :selected_style_ids" if filter_styles else ""
-    )
-    selected_skus = "AND sku_id IN :selected_sku_ids" if filter_skus else ""
-    mapped_business = (
-        f"""
-            SELECT style_id, SUM(units) AS units, SUM(sales) AS sales,
-                   SUM(sessions) AS sessions,
-                   SUM(business_fact_rows) AS business_fact_rows,
-                   MAX(latest_business_date) AS latest_business_date
-            FROM business_facts WHERE result_bucket = 'mapped' {selected_skus}
-            GROUP BY style_id
-    """
-        if filter_skus
-        else """
-            SELECT style_id, units, sales, sessions, business_fact_rows,
-                   latest_business_date
-            FROM business_buckets WHERE result_bucket = 'mapped'
-    """
-    )
-    mapped_returns = (
-        f"""
-            SELECT style_id, SUM(returns) AS returns, COUNT(*) AS return_fact_rows,
-                   MAX(report_date) AS latest_return_date
-            FROM return_facts WHERE result_bucket = 'mapped' {selected_skus}
-            GROUP BY style_id
-    """
-        if filter_skus
-        else """
-            SELECT style_id, SUM(returns) AS returns,
-                   SUM(return_fact_rows) AS return_fact_rows,
-                   MAX(latest_return_date) AS latest_return_date
-            FROM return_buckets WHERE result_bucket = 'mapped' GROUP BY style_id
-    """
-    )
-    unresolved = (
-        f"""
-            SELECT style_id, COUNT(*) AS unresolved_return_rows
-            FROM return_facts WHERE result_bucket = 'unresolved'
-              AND identity_bucket = 'mapped' {selected_skus}
-            GROUP BY style_id
-    """
-        if filter_skus
-        else """
-            SELECT style_id, SUM(return_fact_rows) AS unresolved_return_rows
-            FROM return_buckets WHERE result_bucket = 'unresolved'
-              AND identity_bucket = 'mapped'
-            GROUP BY style_id
-    """
-    )
     sort_sql = {
         "style_code": "revisions.style_code",
         "standard_name": "revisions.standard_name",
@@ -485,7 +433,7 @@ def _style_page_statement(
                      source_keys.seller_sku_match_bytes
         ),
         business_facts AS (
-            SELECT sku_members.style_id, sku_members.sku_id, source_totals.units,
+            SELECT sku_members.style_id, source_totals.units,
                    source_totals.sales, source_totals.sessions,
                    source_totals.business_fact_rows,
                    source_totals.latest_business_date,
@@ -522,7 +470,12 @@ def _style_page_statement(
             FROM business_facts
             GROUP BY style_id, result_bucket
         ),
-        mapped_business AS ({mapped_business}),
+        mapped_business AS (
+            SELECT style_id, units, sales, sessions, business_fact_rows,
+                   latest_business_date
+            FROM business_buckets
+            WHERE result_bucket = 'mapped'
+        ),
         business_site_totals AS (
             SELECT
                 COALESCE(SUM(IF(result_bucket = 'mapped',
@@ -628,8 +581,21 @@ def _style_page_statement(
             FROM return_facts
             GROUP BY style_id, identity_bucket, result_bucket, dedup_bucket
         ),
-        mapped_returns AS ({mapped_returns}),
-        unresolved_by_style AS ({unresolved}),
+        mapped_returns AS (
+            SELECT style_id, SUM(returns) AS returns,
+                   SUM(return_fact_rows) AS return_fact_rows,
+                   MAX(latest_return_date) AS latest_return_date
+            FROM return_buckets
+            WHERE result_bucket = 'mapped'
+            GROUP BY style_id
+        ),
+        unresolved_by_style AS (
+            SELECT style_id,
+                   SUM(return_fact_rows) AS unresolved_return_rows
+            FROM return_buckets
+            WHERE result_bucket = 'unresolved' AND identity_bucket = 'mapped'
+            GROUP BY style_id
+        ),
         return_site_totals AS (
             SELECT
                 COALESCE(SUM(IF(identity_bucket = 'mapped',
@@ -840,7 +806,6 @@ def _style_page_statement(
                      AND search_revisions.internal_display_sku LIKE
                          :search_pattern
                ))
-          {selected_styles}
         GROUP BY styles.style_id, revisions.style_code, revisions.standard_name,
                  revisions.status, business.units, business.sales,
                  business.sessions, business.business_fact_rows,
@@ -853,12 +818,6 @@ def _style_page_statement(
     ).bindparams(
         sa.bindparam("business_version_ids", expanding=True),
         sa.bindparam("return_version_ids", expanding=True),
-        *(
-            [sa.bindparam("selected_style_ids", expanding=True)]
-            if filter_styles
-            else []
-        ),
-        *([sa.bindparam("selected_sku_ids", expanding=True)] if filter_skus else []),
     )
 
 
@@ -1228,24 +1187,12 @@ def style_page_sql(
     ],
     direction: Literal["asc", "desc"],
     return_basis: Literal["event_date", "report_date"] = "report_date",
-    filter_styles: bool = False,
-    filter_skus: bool = False,
 ) -> TextClause:
     return _style_page_statement(
-        filter_styles=filter_styles,
-        filter_skus=filter_skus,
         sort=sort,
         direction=direction,
         return_basis=return_basis,
     )
-
-
-def style_count_sql(*, filtered: bool = False) -> TextClause:
-    if not filtered:
-        return STYLE_COUNT_SQL
-    return sa.text(
-        str(STYLE_COUNT_SQL) + " AND styles.style_id IN :selected_style_ids"
-    ).bindparams(sa.bindparam("selected_style_ids", expanding=True))
 
 
 __all__ = (

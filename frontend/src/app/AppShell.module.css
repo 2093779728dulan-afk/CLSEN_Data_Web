@@ -451,7 +451,7 @@
 .connectionIndicator { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-body); font-size: var(--font-size-xs); }
 .connectionIndicator i { width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--color-warning); }
 .connected i { background: var(--color-success); }
-.navigationDrawer.navigationDrawer { top:0; right:0; width:min(380px,100vw); height:100dvh; max-height:none; border-radius:var(--radius-card) 0 0 var(--radius-card); }
+.navigationDrawer.navigationDrawer { width: min(380px, 100vw); }
 .drawerNavigation { display: grid; flex: none; min-height: auto; overflow-y: visible; padding: var(--space-4); gap: var(--space-2); }
 .drawerNavigation .navigationLink { min-height: 48px; }
 .drawerNavigation .navigationLink::after { right: 0; }
@@ -461,4 +461,4 @@
 .drawerFailure { margin: var(--space-4); }
 @media (prefers-reduced-motion: reduce) { .navigationLink { transition: none; } }
 
-@media (max-width: 600px) { .navigationDrawer.navigationDrawer { width:100vw; border:0; border-radius:0; } }
+@media (max-width: 600px) { .navigationDrawer.navigationDrawer { width: 100vw; } }

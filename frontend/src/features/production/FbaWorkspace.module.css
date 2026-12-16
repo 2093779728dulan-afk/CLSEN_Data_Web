@@ -315,6 +315,3 @@
   .historicalReview tbody td:nth-child(4)::before { content:"本次 "; }
   .historicalReview tbody td:last-child { grid-column:2 / -1; grid-row:3; }
 }
-
-/* Receipt actions use the same control typography as the local toolbar. */
-section.receivingWorkspace .stockInfo > summary[class] { font-size:var(--font-size-sm); }

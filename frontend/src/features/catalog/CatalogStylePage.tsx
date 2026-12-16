@@ -43,7 +43,7 @@ function CatalogStyleResource({ styleId }: { styleId: number }) {
     void refresh().catch(() => undefined); // The resource owns the visible error state.
     return () => { mounted.current = false; };
   }, [refresh]);
-  return <CatalogStyleView onNameSuggestion={setNameSuggestion} value={value} failure={error} reading={reading} styleReturn={(returnTo?.startsWith("/catalog/") || returnTo && /^\/products(?:\/reports)?\?/.test(returnTo)) ? returnTo : scopeId ? `/catalog?scope=${scopeId}` : styleReturn} onRefresh={() => void refresh().catch(() => undefined)}
+  return <CatalogStyleView onNameSuggestion={setNameSuggestion} value={value} failure={error} reading={reading} styleReturn={returnTo?.startsWith("/catalog/") ? returnTo : scopeId ? `/catalog?scope=${scopeId}` : styleReturn} onRefresh={() => void refresh().catch(() => undefined)}
     pending={pending && !error && <CatalogPendingItems canReview={pending.permissions.can_review} items={pending.items} />}
     actions={value && (value.permissions?.can_edit || value.permissions?.can_manage_categories) && <>{value.permissions.can_edit && <CatalogChangeReview nameSuggestion={nameSuggestion} restoredDraftId={restoredDraftId} catalogPublicationRevision={value.catalog_publication_revision ?? 0} onApproved={refresh} style={value.style} />}{value.permissions.can_manage_categories && <CatalogCategoryEditor />}</>} />;
 }

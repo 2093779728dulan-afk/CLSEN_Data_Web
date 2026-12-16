@@ -51,8 +51,8 @@ class DatabaseSettings:
         cls,
         variable_name: str = "APP_DATABASE_URL",
         *,
-        pool_size: int | None = None,
-        max_overflow: int | None = None,
+        pool_size: int = 10,
+        max_overflow: int = 20,
     ) -> DatabaseSettings:
         """Load a named URL contract without silently selecting another account."""
 
@@ -61,12 +61,8 @@ class DatabaseSettings:
             raise ValueError(f"{variable_name} must be configured")
         return cls.from_url(
             value,
-            pool_size=pool_size
-            if pool_size is not None
-            else int(os.getenv("APP_DATABASE_POOL_SIZE", "10")),
-            max_overflow=max_overflow
-            if max_overflow is not None
-            else int(os.getenv("APP_DATABASE_MAX_OVERFLOW", "20")),
+            pool_size=pool_size,
+            max_overflow=max_overflow,
         )
 
     @property

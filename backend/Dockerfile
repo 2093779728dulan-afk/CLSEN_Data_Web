@@ -44,6 +44,9 @@ COPY .gitignore /app/.gitignore
 RUN python -m pip install --no-deps . \
     && chown -R app:app /app
 
+ARG APP_RECOVERY_READ_ONLY=false
+ENV APP_RECOVERY_READ_ONLY=${APP_RECOVERY_READ_ONLY}
+
 USER app
 
 ENTRYPOINT ["python", "-m", "app.deployment.entrypoint"]

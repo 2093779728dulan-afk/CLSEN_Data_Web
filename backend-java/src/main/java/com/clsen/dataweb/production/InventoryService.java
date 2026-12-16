@@ -50,8 +50,6 @@ public class InventoryService {
     private List<Map<String,Object>> rows(String sql,Object...args){return db.query(sql,this::row,args);}
     private long inserted(){return db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);}
     void lockSite(long site){db.update("INSERT INTO inventory_site_lock(site_id) VALUES(?) ON DUPLICATE KEY UPDATE site_id=site_id",site);rows("SELECT site_id FROM inventory_site_lock WHERE site_id=? FOR UPDATE",site);}
-    String commandFingerprint(String path,JsonNode body){return hashValue(List.of("stock/"+path,canonical(body)));}
-    void requireReceiving(){if(!fbaEnabled)throw error(403,"fba_disabled","FBA收货尚未启用。");}
     private String hash(JsonNode body){return hashValue(canonical(body));}
     private String hashValue(Object value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsString(value).getBytes(StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     private Object canonical(JsonNode b){if(b.isObject()){var v=new TreeMap<String,Object>();for(var e:b.properties())if(!Set.of("_catalog","operation_token","_actor_name","_auto_setup").contains(e.getKey()))v.put(e.getKey(),canonical(e.getValue()));return v;}if(b.isArray()){var v=new ArrayList<Object>();b.forEach(x->v.add(canonical(x)));return v;}if(b.isNull())return null;return b.isBoolean()?b.asBoolean():b.asText();}
@@ -317,14 +315,8 @@ public class InventoryService {
             if(!Set.of("full","balances").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
             return new FbaInventoryStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("warehouse_id","")),"warehouse_id"),projection);
         }
-        if(resource.equals("fba-receipt-tracking"))return new FbaReceiptTrackingStore(db,json,this).read(c,q);
-        if(resource.equals("fba-receiving-export"))return new FbaReceivingStore(db,json,this).exportRecord(c,Long.parseLong(q.get("batch_id")));
-        if(resource.equals("fba-receiving-events"))return new FbaReceivingStore(db,json,this).events(c,q);
-        if(resource.equals("fba-receiving-summary"))return new FbaReceivingStore(db,json,this).summary(c,Long.parseLong(q.get("batch_id")));
-        if(resource.equals("fba-receiving-rows"))return new FbaReceivingStore(db,json,this).page(c,q);
         if(resource.startsWith("fba-batches/"))return new FbaInventoryStore(db,json,this).batch(c,Long.parseLong(resource.substring("fba-batches/".length())));
         if(resource.startsWith("fba-action-scopes/"))return new FbaInventoryStore(db,json,this).actionScopeContext(c,Long.parseLong(resource.substring("fba-action-scopes/".length())));
-        if(resource.startsWith("fba-inventory-reports/"))return new FbaInventoryStore(db,json,this).currentInventoryReport(c,Long.parseLong(resource.substring("fba-inventory-reports/".length())));
         if(resource.startsWith("fba-scopes/"))return new FbaInventoryStore(db,json,this).scopeContext(c,Long.parseLong(resource.substring("fba-scopes/".length())));
         if(resource.equals("fba-classifications"))return new FbaInventoryStore(db,json,this).classifications(c,q);
         if(resource.equals("transport-state"))return new ShipmentTransportStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("shipment_id","")),"shipment_id"));
@@ -446,7 +438,7 @@ public class InventoryService {
         if(input.hasNonNull("warehouse_id") && !path.startsWith("destination-receipts") && !path.startsWith("fba-")&&!countRecovery)ProductionDirectory.requireOperational(db,c.site(),positive(input,"warehouse_id"));
         if(path.startsWith("fba-")){
             if(!fbaEnabled)throw error(403,"fba_disabled","FBA库存适配尚未启用，原件和普通库存均未修改。");
-            result=path.startsWith("fba-receipt-track-")?new FbaReceiptTrackingStore(db,json,this).command(c,path,input,token):new FbaInventoryStore(db,json,this).command(c,path,input,token);
+            result=new FbaInventoryStore(db,json,this).command(c,path,input,token);
         }
         else if(path.equals("identity-rebindings")){
             if(!identityRebindingEnabled)throw error(403,"identity_rebinding_disabled","本地身份衔接尚未启用，未修改库存。");

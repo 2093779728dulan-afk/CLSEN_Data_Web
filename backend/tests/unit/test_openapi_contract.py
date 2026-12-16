@@ -295,12 +295,6 @@ def test_all_write_operations_expose_csrf_and_expected_idempotency(
     no_idempotency_header = {
         ("/api/auth/login", "post"),
         ("/api/auth/logout", "post"),
-        # Issuance locks the account; secret and identity changes use CAS versions.
-        # These web commands never automatically replay a secret response.
-        ("/api/analytics-access/grants", "post"),
-        ("/api/analytics-access/grants/{grant_id}/{action}", "post"),
-        ("/api/analytics-access/grants/{grant_id}/expiry", "patch"),
-        ("/api/dashboard/sales-identity-links", "post"),
         ("/api/imports", "post"),
         ("/api/imports/{batch_id}/inspect", "post"),
         # These existing source creations deduplicate by content/source digest.
@@ -308,14 +302,12 @@ def test_all_write_operations_expose_csrf_and_expected_idempotency(
         ("/api/production/inventory-reviews", "post"),
         ("/api/production/fba/mapping-preview", "post"),
         ("/api/production/fba/snapshot-preview", "post"),
-        ("/api/production/fba/inventory-report-preview", "post"),
         # Preparation/preview POSTs do not confirm business facts.
         ("/api/production/inventory-reviews/{review_id}/preview", "post"),
         ("/api/production/inventory/count-table/preview", "post"),
         ("/api/production/inventory/count-exchange/preview", "post"),
         ("/api/production/inventory/opening-table/parse", "post"),
         ("/api/production/receipt-batches/table/preview", "post"),
-        ("/api/production/order-production/corrections/preview", "post"),
         ("/api/production/shipments/table/preview", "post"),
         ("/api/production/shipments/table/combine", "post"),
         ("/api/production/shipments/table/reviews", "post"),
@@ -657,14 +649,6 @@ def test_server_side_permission_dependencies_are_part_of_route_contract(
         ("/api/workbench/versions/{version_id}/changes", "get"),
     }
     viewer_safe_routes = {
-        ("/api/dashboard/return-comments", "get"),
-        ("/api/dashboard/sales-records", "get"),
-        ("/api/dashboard/analysis-fields", "get"),
-        ("/api/dashboard/styles/{style_id}/analysis", "get"),
-        ("/api/dashboard/styles/{style_id}/analysis-preview", "get"),
-        ("/api/dashboard/sales-identity-links", "get"),
-        ("/api/dashboard/sales-availability", "get"),
-        ("/api/dashboard/sales-report", "get"),
         ("/api/dashboard/style-readiness", "get"),
         ("/api/data-calendar/site-context", "get"),
         ("/api/dashboard/daily-ledger", "get"),
@@ -720,8 +704,6 @@ def test_style_analytics_openapi_keeps_new_and_legacy_resources_separate(
         "to",
         "category_id",
         "search",
-        "style_ids",
-        "sku_ids",
         "sort",
         "direction",
         "page",

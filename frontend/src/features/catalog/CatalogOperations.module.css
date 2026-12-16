@@ -34,7 +34,7 @@
 /* Keep supplemental copy out of the primary workflow. */
 .operations [data-field-hint], .heading p { display:none; }
 
-.guidedDialog {width:min(1000px,calc(100vw - 32px));max-width:1000px;height:auto;max-height:calc(100dvh - 32px);border-radius:24px;}
+.guidedDialog {width:min(1000px,calc(100vw - 32px));max-width:1000px;height:min(760px,calc(100dvh - 32px));border-radius:24px;}
 .guidedDialog>div:last-child {display:flex;flex:1;min-height:0;overflow:hidden;}
 .guidedFlow {display:flex;flex-direction:column;min-height:0;min-width:0;width:100%;}
 .guidedSteps {display:flex;gap:28px;list-style:none;padding:8px 28px 20px;margin:0;border-bottom:1px solid var(--color-border-subtle);color:var(--color-text-muted);}

@@ -13,7 +13,7 @@ export function OrderProgressDialog({ order, catalog, focusLine, returnFocus, cl
   readBlocked?: boolean; order: Document; catalog: Sku[]; focusLine?: string; returnFocus: HTMLElement | null; close: () => void; saved: (result: Document) => void;
 }) {
   const lines = order.lines || [];
-  const [mode,setMode]=useState<"increment"|"cumulative">(order.production_completion_state==="COMPLETED"?"cumulative":"increment");
+  const [mode,setMode]=useState<"increment"|"cumulative">("increment");
   const [values,setValues]=useState<Record<string,string>>({});
   const [selected,setSelected]=useState(lines.filter(line=>line.tracking_state!=="CLOSED").map(line=>line.id));
   const [statuses,setStatuses]=useState<Record<string,string>>(Object.fromEntries(lines.map(line=>[line.id,line.production_status||""])));
@@ -33,7 +33,7 @@ export function OrderProgressDialog({ order, catalog, focusLine, returnFocus, cl
     return Object.keys(change).length>1?[change]:[];
   });
   const invalid=lines.some(line=>values[line.id]!==undefined&&values[line.id]!==""&&(!progressNumber(values[line.id]!)||mode==="increment"&&line.produced_units!=null&&progressNumber(values[line.id]!)&&BigInt(values[line.id]!)+BigInt(line.produced_units)>9223372036854775807n));
-  const reasonRequired=mode==="cumulative"&&(order.production_completion_state==="COMPLETED"||!invalid&&lines.some(line=>line.produced_units!=null&&values[line.id]!==undefined&&values[line.id]!==""&&BigInt(values[line.id]!)<BigInt(line.produced_units)));
+  const reasonRequired=mode==="cumulative"&&!invalid&&lines.some(line=>line.produced_units!=null&&values[line.id]!==undefined&&values[line.id]!==""&&BigInt(values[line.id]!)<BigInt(line.produced_units));
   const dirty=changes.length>0||!!bulk||!!bulkStatus||!!reason||date!==initialDate.current||editingPresets!==null;
   const command=useCommand<Document>(result=>{leave.allowLeave();saved(result);});
   const locked=command.busy||command.unknown||presetCommand.busy||presetCommand.unknown;
@@ -42,12 +42,11 @@ export function OrderProgressDialog({ order, catalog, focusLine, returnFocus, cl
   function nextValue(line:typeof lines[number]){const value=values[line.id];if(!value||!progressNumber(value))return line.produced_units;return mode==="increment"&&line.produced_units!=null?(BigInt(line.produced_units)+BigInt(value)).toString():value;}
   function changeMode(next:typeof mode){
     if(next===mode)return;
-    if(next==="increment"&&order.production_completion_state==="COMPLETED"){setError("本单生产已完成；新增生产请先恢复，更正历史可使用更正累计。");return;}
     if(next==="increment"&&lines.some(line=>line.produced_units!=null&&values[line.id]&&progressNumber(values[line.id]!)&&BigInt(values[line.id]!)<BigInt(line.produced_units))){setError("减少数量请使用更正累计。");return;}
     setValues(previous=>Object.fromEntries(lines.flatMap(line=>{const value=previous[line.id];if(!value)return next==="cumulative"&&line.produced_units!=null?[[line.id,line.produced_units]]:[];if(!progressNumber(value)||line.produced_units==null)return [[line.id,value]];return [[line.id,(next==="cumulative"?BigInt(line.produced_units)+BigInt(value):BigInt(value)-BigInt(line.produced_units)).toString()]];})));
     setMode(next);setError("");
   }
-  function submit(){if(locked||readBlocked)return;if(invalid||!changes.length||!date||reasonRequired&&!reason.trim()){setError(invalid?"请检查数量。":reasonRequired?"减少累计数请填写原因。":"请填写本次更新。");return;}command.submit(`/api/production/orders/${order.id}/production-progress`,{expected_revision:order.revision,effective_date:date,reason,progress_intent:mode==="cumulative"&&reasonRequired?"CORRECTION":"REPORT",lines:changes});}
+  function submit(){if(locked||readBlocked)return;if(invalid||!changes.length||!date||reasonRequired&&!reason.trim()){setError(invalid?"请检查数量。":reasonRequired?"减少累计数请填写原因。":"请填写本次更新。");return;}command.submit(`/api/production/orders/${order.id}/production-progress`,{expected_revision:order.revision,effective_date:date,reason,lines:changes});}
   const editableLines=lines.filter(line=>line.tracking_state!=="CLOSED");
   const allSelected=editableLines.length>0&&editableLines.every(line=>selected.includes(line.id));
   const before=knownOrderSum(lines.map(line=>line.produced_units));const after=knownOrderSum(lines.map(nextValue));

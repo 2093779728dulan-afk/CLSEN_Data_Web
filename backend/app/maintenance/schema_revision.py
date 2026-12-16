@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_REVISION = "0039"
+CURRENT_SCHEMA_REVISION = "0037"
 BACKUP_READER_SCHEMA_REVISIONS = (
     "0020",
     "0021",
@@ -22,8 +22,6 @@ BACKUP_READER_SCHEMA_REVISIONS = (
     "0035",
     "0036",
     "0037",
-    "0038",
-    "0039",
 )
 
 __all__ = ("BACKUP_READER_SCHEMA_REVISIONS", "CURRENT_SCHEMA_REVISION")

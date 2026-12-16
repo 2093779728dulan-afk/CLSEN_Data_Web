@@ -7,18 +7,4 @@ const ledger={coverage:{scope:"site",business:block("business_report"),returns:b
 
 async function install(page:Page){await page.route((url)=>url.pathname.startsWith("/api/"),async(route:Route)=>{const path=new URL(route.request().url()).pathname;if(path==="/api/auth/me")return route.fulfill({json:{id:1,username:"viewer",display_name:"查看人员",roles:["viewer"]}});if(path==="/api/data-calendar/site-context")return route.fulfill({json:{site_id:1,site_code:"US",display_name:"美国站",site_config_version_id:2,source_timezone:"America/Los_Angeles",reporting_timezone:"America/Los_Angeles",currency_code:"USD"}});if(path==="/api/catalog/categories")return route.fulfill({json:{categories:[]}});if(path==="/api/dashboard/style-ledger")return route.fulfill({json:ledger});return route.fulfill({json:{}});});}
 
-for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 900 }, { width: 390, height: 844 }]) test(`direct product ledger is usable at ${viewport.width}px`, async ({ page }) => {
-  await page.setViewportSize(viewport); await install(page);
-  await page.goto("/products?from=2026-07-25&to=2026-08-24&search=夹克&unknown=drop");
-  const locator = page.getByRole("dialog", { name: "查找款式", exact: true });
-  await expect(locator).toBeVisible();
-  await page.getByRole("button", { name: "查看款号 10001 商品信息" }).click();
-  await expect(page.getByText("标准轻量夹克", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "查看日报记录", exact: true })).toHaveAttribute("href", /style_ids=501/);
-  await page.getByRole("button", { name: "关闭商品信息" }).click();
-  await locator.getByRole("button", { name: "关闭对话框", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "经营数据核对" })).toBeVisible();
-  await page.getByRole("button", { name: "数据核对", exact: true }).click();
-  await expect(page.getByRole("rowheader", { name: "待判定重复" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-});
+for(const viewport of [{width:1440,height:900},{width:768,height:900},{width:390,height:844}])test(`direct product ledger is usable at ${viewport.width}px`,async({page})=>{await page.setViewportSize(viewport);await install(page);await page.goto("/products?search=夹克&unknown=drop");await expect(page.getByRole("heading",{level:1,name:"产品总表"})).toBeVisible();await page.getByRole("button",{name:"查看款号 10001 商品信息"}).click();await expect(page.getByText("标准轻量夹克",{exact:true})).toBeVisible();await expect(page.getByRole("link",{name:/进入款式详情/})).toBeVisible();await page.getByRole("button",{name:"关闭商品信息"}).click();await expect(page.getByText("部分数据")).toBeVisible();await expect(page.getByRole("rowheader",{name:"待判定重复"})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);});

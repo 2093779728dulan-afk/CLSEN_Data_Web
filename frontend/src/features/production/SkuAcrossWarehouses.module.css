@@ -92,7 +92,7 @@
 @media(max-width:700px) { .unifiedTable .moreHeading { width: 48px; padding: 0; }.moreHeading button { width: 44px; min-width: 44px; min-height: 44px; }.popoverHeader button { width: 44px; min-height: 44px; } }
 
 /* One stable window: content changes scroll its body, never reposition the shell. */
-.detailWindow { position: fixed; inset: auto; top: 50%; left: 50%; transform: translate(-50%,-50%); margin: 0; padding: 0; width: min(780px,calc(100vw - 40px)); height:auto; max-width:none; max-height:calc(100dvh - 48px); overflow: hidden; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-raised); }
+.detailWindow { position: fixed; inset: auto; top: 50%; left: 50%; transform: translate(-50%,-50%); margin: 0; padding: 0; width: min(780px,calc(100vw - 40px)); height: min(760px,calc(100dvh - 48px)); max-width: none; max-height: none; overflow: hidden; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-raised); }
 .detailWindow[open] { display: flex; flex-direction: column; }
 .detailWindow::backdrop { background: var(--color-overlay); }
 .windowHeader { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--color-border); background: var(--color-surface-muted); }
@@ -107,7 +107,7 @@
 .scopeContext { color: var(--color-text-muted); margin: 0; font-size: 13px; }
 .windowBody .popoverMetrics { gap: 16px; }.windowBody .popoverMetrics dd { font-size: 24px; }.windowBody .popoverMetrics dt { font-size: 13px; }
 .windowBody .secondaryMetrics { font-size: 12px; }.windowBody .recordDetails { padding-top: 14px; }.windowBody .recordDetails summary { min-height: 36px; }.windowBody .popoverActions { gap: 14px; padding-top: 16px; }.windowBody .popoverActions select { min-height: 44px; }
-@media(max-width:700px) { .detailWindow { width: calc(100vw - 24px); height:auto; max-height:calc(100dvh - 24px); }.windowHeader { padding: 10px 12px; }.windowHeader h2 { font-size: 17px; }.windowBody { padding: 14px; }.windowBody .popoverMetrics { gap: 14px 8px; }.windowTabs { gap: 6px; }.windowTabs button { min-height: 44px; } }
+@media(max-width:700px) { .detailWindow { width: calc(100vw - 24px); height: calc(100dvh - 24px); }.windowHeader { padding: 10px 12px; }.windowHeader h2 { font-size: 17px; }.windowBody { padding: 14px; }.windowBody .popoverMetrics { gap: 14px 8px; }.windowTabs { gap: 6px; }.windowTabs button { min-height: 44px; } }
 
 .windowHeader h2:focus { outline: none; }
 .windowAction fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

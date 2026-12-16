@@ -107,9 +107,7 @@
       "backend/tests/integration/test_production_formal_reports.py",
       "backend/tests/integration/test_catalog_shop_membership.py",
       "backend/tests/integration/test_catalog_shop_membership_backfill.py",
-      "backend/tests/integration/test_fba_daily_import.py",
-      "backend/tests/integration/test_sales_analysis.py",
-      "backend/tests/integration/test_analytics_mcp_access.py"
+      "backend/tests/integration/test_fba_daily_import.py"
     ],
     "mysql-schema-startup": [
       "backend/tests/integration/test_schema_compatibility.py",

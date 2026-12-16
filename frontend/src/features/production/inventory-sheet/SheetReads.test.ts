@@ -53,12 +53,6 @@ it('unpacks pooled quantities without losing nulls, provenance or integer precis
   const decoded = await new SheetReads().read('scope=1').promise;
   expect(decoded.rows[0]!.values).toEqual({ zero: pool[0], missing: pool[1], large: pool[2] });
   expect(decoded.totals.large).toEqual(pool[2]); expect(decoded.version).toBe('original-version');
-  vi.mocked(requestApi).mockResolvedValue({ ...value('styles-version'), quantity_pool: pool, rows: [], totals: { large: 2 }, style_summaries: [{ style_id: '7', style_code: 'SIM-7', sku_count: 1, values: { large: 2, missing: 1 }, members: [{ sku_id: '1', style_id: '7', values: { available: 0 } }] }] });
-  const styles = await new SheetReads().read('style_overview=1').promise;
-  expect(styles.rows).toEqual([]);
-  expect(styles.style_summaries?.[0]?.values.large).toEqual(pool[2]);
-  expect(styles.style_summaries?.[0]?.values.missing).toEqual(pool[1]);
-  expect(styles.style_summaries?.[0]?.members[0]?.values.available).toEqual(pool[0]);
 });
 
 

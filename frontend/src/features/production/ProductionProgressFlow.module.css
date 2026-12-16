@@ -178,8 +178,7 @@
 .fulfillmentTable .orderIdentityColumn { width:40%; }
 
 /* Only an active receipt editor needs room for quantity entry. */
-.traceDrawer.receiptDrawer[role="dialog"] { width:min(1040px,calc(100vw - var(--space-8))); }
-@media(max-width:700px) { .traceDrawer.receiptDrawer[role="dialog"] { width:calc(100vw - var(--space-4)); } }
+.traceDrawer.receiptDrawer[role="dialog"] { width:min(1040px,100vw); }
 .receiptDrawer .details { padding:0; gap:0; }
 
 .traceDrawer.receiptDrawer[role="dialog"] > header { padding:var(--space-3) var(--space-6); }

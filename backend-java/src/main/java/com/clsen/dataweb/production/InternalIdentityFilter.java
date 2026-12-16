@@ -24,6 +24,8 @@ record ProductionContext(long site, long actor, Set<String> roles, String actorN
 
 @Component
 class InternalIdentityFilter extends OncePerRequestFilter {
+    @Value("${PRODUCTION_RECOVERY_READ_ONLY:false}")
+    private boolean recoveryReadOnly;
     private final byte[] credential;
     private final boolean writesEnabled;
     private final boolean openingEnabled;
@@ -63,13 +65,18 @@ class InternalIdentityFilter extends OncePerRequestFilter {
             response.setStatus(403);response.setContentType("application/json");
             response.getWriter().write("{\"error\":{\"code\":\"service_context_invalid\",\"message\":\"Internal context invalid.\"}}");return;
         }
+        boolean recoveryRead=request.getMethod().equals("POST") && request.getRequestURI().equals("/internal/production/inventory/availability-batch");
+        if(recoveryReadOnly && !Set.of("GET","HEAD","OPTIONS").contains(request.getMethod()) && !recoveryRead) {
+            response.setStatus(503);response.setContentType("application/json");response.setCharacterEncoding("UTF-8");
+            response.getWriter().write("{\"error\":{\"code\":\"recovery_read_only\",\"message\":\"当前为只读恢复模式，业务写入已暂停。\"}}");return;
+        }
         boolean opening=openingEnabled && request.getMethod().equals("POST") && Set.of("/internal/production/inventory/openings/preview","/internal/production/inventory/openings/confirm").contains(request.getRequestURI());
         String inventoryPrefix="/internal/production/inventory/",path=request.getRequestURI();
         boolean inventory=inventoryWritesEnabled && request.getMethod().equals("POST") && Set.of("documents","holds","reservations","loans","plans","destination-bindings","destination-receipts","destination-settlements","destination-uploads").stream().anyMatch(resource->path.equals(inventoryPrefix+resource)||path.startsWith(inventoryPrefix+resource+"/"));
         boolean transport=inventoryWritesEnabled && request.getMethod().equals("POST") && path.matches("/internal/production/inventory/transport-(records|events)(/[1-9][0-9]*/correct)?");
         boolean displaySettings=inventoryWritesEnabled && request.getMethod().equals("POST") && path.equals(inventoryPrefix+"display-settings");
         boolean directory=(orderShipmentWritesEnabled||inventoryWritesEnabled)&&(path.matches("/internal/production/(factories|warehouses)(/[1-9][0-9]*)?")&&(request.getMethod().equals("POST")||request.getMethod().equals("PUT")));
-        boolean orderShipment=orderShipmentWritesEnabled && (path.equals("/internal/production/production-status-presets")||path.startsWith("/internal/production/order-production/corrections/")||path.equals("/internal/production/orders")||path.startsWith("/internal/production/orders/")||path.equals("/internal/production/shipments")||path.startsWith("/internal/production/shipments/"));
+        boolean orderShipment=orderShipmentWritesEnabled && (path.equals("/internal/production/production-status-presets")||path.equals("/internal/production/orders")||path.startsWith("/internal/production/orders/")||path.equals("/internal/production/shipments")||path.startsWith("/internal/production/shipments/"));
         boolean sourceCheck=orderShipmentWritesEnabled && request.getMethod().equals("POST") && Set.of("/internal/production/sources/orders/check","/internal/production/sources/shipments/check").contains(path);
         boolean files=orderShipmentWritesEnabled && request.getMethod().equals("POST") && (path.matches("/internal/production/files/(orders|shipments)/preview")||path.matches("/internal/production/files/previews/[0-9a-f-]{36}/confirm"));
         boolean fba=inventoryWritesEnabled && request.getMethod().equals("POST") && path.startsWith(inventoryPrefix+"fba-");

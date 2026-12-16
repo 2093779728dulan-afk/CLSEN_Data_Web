@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ProductionConfirmDialog } from "./ProductionConfirmDialog";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button, StatusMessage } from "../../design-system";
 import { DestinationReceiptDialog } from "./DestinationReceiptDialog";
 import { FbaReceipts } from "./FbaReceipts";
 import { StockDetailWindow } from "./StockDetailWindow";
 import { useLoad } from "./useProductionApi";
-import type { OverviewGuard } from "./stockOverview";
+import { useProductionLeave } from "./useProductionLeave";
+import { overviewSearchParams, type OverviewGuard } from "./stockOverview";
 import type { TransitItem } from "./WarehouseTransit";
 import type { DirectoryRecord } from "./directoryTypes";
 import type { FbaState } from "./fbaTypes";
@@ -44,7 +46,8 @@ function FbaArrival({ item, refresh, saved, onGuardChange }: { item: ArrivalBatc
   const receiveGuard = useCallback((value: OverviewGuard) => setGuard(value), []);
   const data = useLoad<FbaState>(`/api/production/fba/state?warehouse_id=${item.destination_id}&stock_projection=balances`, `${refresh}:${revision}`, true, true);
   const catalog = useLoad<{ items: Sku[] }>("/api/production/skus?contract_version=2", `${refresh}:${revision}`, true, true);
-  useEffect(() => { onGuardChange(guard); }, [guard,onGuardChange]);
+  const leave = useProductionLeave(guard.dirty, guard.busy, guard.unknown, overviewSearchParams);
+  useEffect(() => { onGuardChange({ ...guard, blocked: leave.blocked }); }, [guard, leave.blocked, onGuardChange]);
   const scope = data.value?.scopes.find(value => value.warehouse_id === item.destination_id && value.owner_id === item.owner_id);
   if (!data.value || !catalog.value) return <StatusMessage kind={data.error || catalog.error ? "danger" : "info"} title={data.error || catalog.error ? "FBA核验资料读取未完成" : "正在读取FBA核验资料"}>{data.error || catalog.error || "正在载入本批来源与原接收流程。"}</StatusMessage>;
   if (!data.value.enabled || !data.value.initialized || !scope) return <StatusMessage kind="warning" title="FBA接收范围尚未就绪">请先在原仓库完成FBA范围与身份核对；普通仓入库不能代替FBA接收。</StatusMessage>;
@@ -53,17 +56,16 @@ function FbaArrival({ item, refresh, saved, onGuardChange }: { item: ArrivalBatc
     <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} disabled={!data.current || !catalog.current}>
       <FbaReceipts embedded referenceId={item.fba_reference_id} shipmentId={item.id} data={data.value} scope={scope} catalog={catalog.value.items} canWrite refresh={refresh + revision} reload={() => setRevision(value => value + 1)} onReceived={saved} onGuardChange={receiveGuard} />
     </fieldset>
+    {leave.prompt}
   </>;
 }
 
 export function ArrivalVerificationWindow({ item, canWrite, refresh, saved, close, returnFocus }: { item: ArrivalBatch; canWrite: boolean; refresh: number; saved: () => void; close: () => void; returnFocus: HTMLElement | null }) {
   const [guard, setGuard] = useState<OverviewGuard>({ dirty: false, busy: false, unknown: false });
   const [closing, setClosing] = useState(false);
-  const continueButton=useRef<HTMLButtonElement>(null);
-  useEffect(()=>{if(closing)continueButton.current?.focus();},[closing]);
   const receiveGuard = useCallback((value: OverviewGuard) => setGuard(value), []);
   return <StockDetailWindow open title="收货入库" closeLabel="关闭收货入库" viewKey={`arrival:${item.id}`} dismissDisabled={guard.busy || guard.unknown} returnFocus={returnFocus} onClose={() => { if (guard.busy || guard.unknown) return; if(closing){setClosing(false);return;} if (guard.dirty) setClosing(true); else close(); }}>
-    {closing&&<section aria-label="还有未保存的核验内容"><h3>还有未保存的核验内容</h3><p>继续填写，或明确放弃当前输入后关闭。</p><Button ref={continueButton} onClick={() => setClosing(false)}>继续核验</Button><Button variant="danger" onClick={close}>放弃并关闭核验</Button></section>}
-    <div hidden={closing}><ArrivalVerification item={item} refresh={refresh} canWrite={canWrite} saved={saved} onGuardChange={receiveGuard} /></div>
+    <ProductionConfirmDialog open={closing} onOpenChange={setClosing} title="还有未保存的核验内容" description="继续填写，或明确放弃当前输入后关闭。"><Button onClick={() => setClosing(false)}>继续核验</Button><Button variant="danger" onClick={close}>放弃并关闭核验</Button></ProductionConfirmDialog>
+    <div><ArrivalVerification item={item} refresh={refresh} canWrite={canWrite} saved={saved} onGuardChange={receiveGuard} /></div>
   </StockDetailWindow>;
 }

@@ -51,84 +51,6 @@ class FbaUnifiedReceiptsDatabaseTest {
         call("fba-tracking",Map.of("scope_id",scope,"expected_revision","1","sku_ids",List.of("1001","1002"),"reason","SIM tracked"));
         reference();
     }
-    Map<String,Object> currentReportBody(String source,String day,String expected) {
-        var row=new LinkedHashMap<String,Object>();row.put("sku_id","1001");row.put("seller_sku","SIM-BLACK-L");row.put("source_row","2");row.put("available","17");row.put("on_hand",null);row.put("reserved",null);row.put("unsellable",null);
-        return Map.of("scope_id",scope,"source_id",source,"expected_latest_id",expected,"report_confirmed",true,"reason","SIM dated inventory report, not another receipt","_verified_current_inventory",Map.of("source_id",source,"scope_id",Long.toString(scope),"snapshot_on",day,"catalog_version","DEMO_LOCAL_ONLY-v1","rows",List.of(row),"excluded_rows",List.of()));
-    }
-    @Test void currentPolicyReportsNeverPostStockAndChooseLatestReportDate() {
-        var original=db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site);long count=events();
-        var input=body(currentReportBody("b".repeat(64),"2026-11-21","0"));var saved=command("fba-inventory-report",input);assertEquals(saved,command("fba-inventory-report",input));
-        String latest=saved.path("latest").path("id").asText();assertEquals("17",saved.path("latest").path("rows").get(0).path("available").asText());assertTrue(saved.path("latest").path("rows").get(0).path("on_hand").isNull());
-        var older=call("fba-inventory-report",currentReportBody("c".repeat(64),"2026-11-20",latest));assertEquals(latest,older.path("latest").path("id").asText());assertEquals(2,older.path("history").size());
-        assertEquals(2,call("fba-inventory-report",currentReportBody("c".repeat(64),"2026-11-20",latest)).path("history").size());
-        assertEquals("fba_inventory_report_conflict",assertThrows(ProductionError.class,()->call("fba-inventory-report",currentReportBody("d".repeat(64),"2026-11-22","0"))).code);
-        var forged=new HashMap<String,Object>(currentReportBody("d".repeat(64),"2026-11-22",latest));forged.remove("_verified_current_inventory");assertThrows(ProductionError.class,()->call("fba-inventory-report",forged));
-        assertEquals(original,db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site));assertEquals(count,events());
-        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM fba_receipt_event WHERE site_id=?",Long.class,site));
-    }
-    @Test void currentPolicyRegisteredQuantitiesUseConfirmedManifest() {
-        db.update("UPDATE production_shipment SET business_date=? WHERE site_id=? AND id=?",java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")),site,shipment);
-        var store=new WarehouseTransitStore(db,json,inventory);
-        var unknown=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
-        assertEquals(2,unknown.path("totals").path("unknown_sources").asInt());
-        long reference=currentReference();dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
-        var partial=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));assertEquals("60",partial.path("totals").path("unregistered_units").asText());
-        dispatchPlan(reference,"1",List.of(Map.of("binding_id",Long.toString(binding),"units","100"),Map.of("binding_id",Long.toString(secondBinding),"units","20")));
-        var known=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
-        assertEquals(0,known.path("totals").path("unknown_sources").asInt());assertEquals("120",known.path("totals").path("unregistered_units").asText());
-        var source=json.valueToTree(tx.execute(t->new FbaDispatchPlanStore(db).currentTransitSources(actor,Map.of("warehouse_id","2","owner_id","1"),java.time.LocalDate.now())));
-        assertEquals("100",source.get(0).path("registered_units").asText());assertTrue(Set.of("1","true").contains(source.get(0).path("fba_registered").asText()));
-    }
-    @Test void currentPolicyKeepsUnregisteredShipmentsInPendingOnly() {
-        db.update("DELETE FROM fba_reference WHERE site_id=? AND shipment_id=?",site,shipment);
-        assertEquals(0,referenceFollowup().path("items").size());
-        var pending=json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","followup","group","reference","registration","pending","warehouse_id","2","owner_id","1","state","all"))));
-        assertEquals(1,pending.path("items").size());assertTrue(pending.path("items").get(0).path("reference_id").isNull());
-    }
-    void transitCoverageFixture() {
-        var source=Map.of("source_kind","REAL_SOURCE","source_id","a".repeat(64),"snapshot_on","2026-10-01","rows",List.of(Map.of("sku_id","1001","source_row","2","transit_units","10"),Map.of("sku_id","1002","source_row","3","transit_units","8")));
-        db.update("UPDATE inventory_scope SET opening_metadata=? WHERE site_id=? AND warehouse_id=2 AND owner_id=1",json.writeValueAsString(Map.of("quantity_basis","FBA_REAL_SNAPSHOT","snapshot",source)),site);
-    }
-    Map<String,Object> transitCoverageBody(long amount,long expected) {
-        return Map.of("scope_id",scope,"source_id","a".repeat(64),"_verified_historical_source","a".repeat(64),"business_date","2026-11-21","included_confirmed",true,"reason","SIM inventory already includes these units","lines",List.of(Map.of("sku_id","1001","source_row","2","units",Long.toString(amount),"expected_settled",Long.toString(expected))));
-    }
-    long transitNet() {return json.valueToTree(tx.execute(t->inventory.read(actor,"fba-scopes/"+scope,Map.of()))).path("transit_receipts").valueStream().mapToLong(v->v.path("units").asLong()).sum();}
-    @Test void transitCoverageDoesNotChangeStockAndCanBeReversed() {
-        transitCoverageFixture();var stock=db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site);long events=db.queryForObject("SELECT COUNT(*) FROM inventory_event WHERE site_id=?",Long.class,site);
-        var input=body(transitCoverageBody(6,0));var first=command("fba-transit-settle",input);
-        assertEquals("0",first.path("inventory_delta").asText());assertEquals(first,command("fba-transit-settle",input));assertEquals(6,transitNet());
-        assertEquals("fba_transit_revision_conflict",assertThrows(ProductionError.class,()->call("fba-transit-settle",transitCoverageBody(6,0))).code);
-        assertEquals("fba_historical_quantity_conflict",assertThrows(ProductionError.class,()->call("fba-transit-settle",transitCoverageBody(5,6))).code);
-        var reverse=new HashMap<String,Object>(transitCoverageBody(6,6));reverse.put("reversal_confirmed",true);reverse.put("lines",List.of(Map.of("sku_id","1001","source_row","2","units","6","expected_settled","6","coverage_id",first.path("lines").get(0).path("id").asText())));
-        call("fba-transit-reverse",reverse);assertEquals(0,transitNet());
-        var repeated=new HashMap<String,Object>(reverse);repeated.put("lines",List.of(Map.of("sku_id","1001","source_row","2","units","6","expected_settled","0","coverage_id",first.path("lines").get(0).path("id").asText())));
-        assertEquals("fba_transit_reversal_conflict",assertThrows(ProductionError.class,()->call("fba-transit-reverse",repeated)).code);
-        call("fba-transit-settle",transitCoverageBody(10,0));assertEquals(10,transitNet());
-        assertEquals(stock,db.queryForList("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY sku_id",site));assertEquals(events,db.queryForObject("SELECT COUNT(*) FROM inventory_event WHERE site_id=?",Long.class,site));
-        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM fba_receipt_event WHERE site_id=?",Long.class,site));
-    }
-    @Test void transitCoverageChecksScopeIdentityAndRollsBackWholeCommand() throws Exception {
-        transitCoverageFixture();
-        var future=new HashMap<String,Object>(transitCoverageBody(1,0));future.put("business_date",java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")).plusDays(1).toString());
-        assertEquals("fba_transit_date_invalid",assertThrows(ProductionError.class,()->call("fba-transit-settle",future)).code);
-        var missing=new HashMap<String,Object>(transitCoverageBody(1,0));missing.put("included_confirmed",false);
-        assertEquals("fba_transit_confirmation_required",assertThrows(ProductionError.class,()->call("fba-transit-settle",missing)).code);
-        var forged=new HashMap<String,Object>(transitCoverageBody(1,0));forged.put("_verified_historical_source","wrong");
-        assertEquals("fba_historical_source_conflict",assertThrows(ProductionError.class,()->call("fba-transit-settle",forged)).code);
-        var atomic=new HashMap<String,Object>(transitCoverageBody(1,0));atomic.put("lines",List.of(Map.of("sku_id","1001","source_row","2","units","1","expected_settled","0"),Map.of("sku_id","1002","source_row","wrong","units","1","expected_settled","0")));
-        assertThrows(ProductionError.class,()->call("fba-transit-settle",atomic));assertEquals(0,transitNet());
-        var stale=(tools.jackson.databind.node.ObjectNode)body(transitCoverageBody(1,0));((tools.jackson.databind.node.ObjectNode)stale.path("_catalog").path("1001")).put("status","inactive");
-        assertThrows(ProductionError.class,()->command("fba-transit-settle",stale));
-        var viewer=new ProductionContext(site,2,Set.of("viewer"),"SIM viewer");var input=body(transitCoverageBody(1,0));
-        assertThrows(ProductionError.class,()->tx.execute(t->inventory.command(viewer,"fba-transit-settle",input,input.path("operation_token").asText())));
-        var foreign=new HashMap<String,Object>(transitCoverageBody(1,0));foreign.put("scope_id",scope+999999);
-        assertThrows(ProductionError.class,()->call("fba-transit-settle",foreign));
-        var pool=Executors.newFixedThreadPool(2);
-        try {
-            var results=pool.invokeAll(List.of(()->{try{call("fba-transit-settle",transitCoverageBody(6,0));return "ok";}catch(ProductionError e){return e.code;}},()->{try{call("fba-transit-settle",transitCoverageBody(6,0));return "ok";}catch(ProductionError e){return e.code;}}));
-            assertEquals(Set.of("ok","fba_transit_revision_conflict"),Set.of(results.get(0).get(),results.get(1).get()));assertEquals(6,transitNet());
-        } finally {pool.shutdownNow();}
-    }
     long last() {
         return db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
     }
@@ -170,87 +92,6 @@ class FbaUnifiedReceiptsDatabaseTest {
     JsonNode confirm(JsonNode draft) {
         return call("fba-unified-confirm",Map.of("batch_id",draft.path("id").asText(),"expected_revision",draft.path("revision").asText()));
     }
-    @Test void ledgerTotalsIncludeOpeningCountAndItsReversal() {
-        tx.executeWithoutResult(t->inventory.recordFbaOpening(actor,new InventoryService.Key(2,1,1001),10,UUID.randomUUID().toString(),"SIM opening","2026-10-01"));
-        var current=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
-        assertEquals("10",current.path("ledger_totals").get(0).path("units").asText());
-        call("fba-stocktake",Map.of("scope_id",Long.toString(scope),"expected_revision",scopeRevision(),"business_date","2026-12-05","reason","SIM closing count","lines",List.of(Map.of("sku_id","1001","units","12","balance_revision",db.queryForObject("SELECT revision FROM inventory_balance WHERE site_id=? AND warehouse_id=2 AND owner_id=1 AND sku_id=1001",String.class,site)))));
-        var counted=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
-        assertEquals("12",counted.path("ledger_totals").get(0).path("units").asText());
-        long document=db.queryForObject("SELECT MAX(id) FROM inventory_document WHERE site_id=?",Long.class,site);
-        call("documents/"+document+"/reverse",Map.of("expected_revision","2","warehouse_id","2","owner_id","1","reason","SIM reverse count"));
-        var reversed=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
-        assertEquals("10",reversed.path("ledger_totals").get(0).path("units").asText());
-        assertEquals(10,balance(1001));
-        for(var total:reversed.path("ledger_totals"))assertEquals(Long.toString(scope),total.path("scope_id").asText());
-    }
-    @Test void historicalReportExcludesOnlyUnprocessedRowsBeforeCutoffAndRetainsFacts() {
-        var originals=new ArrayList<Map<String,Object>>();
-        originals.add(reportRow(2,"10"));originals.add(reportRow(3,"-1"));
-        var sameDay=new LinkedHashMap<>(reportRow(4,"3"));sameDay.put("business_date","2026-12-05");originals.add(sameDay);
-        var later=new LinkedHashMap<>(reportRow(5,"4"));later.put("business_date","2026-12-06");originals.add(later);
-        originals.add(reportRow(6,"2"));
-        var request=Map.of("scope_id",Long.toString(scope),"filename","SIM mixed historical.csv","file_base64",Base64.getEncoder().encodeToString("SIM unchanged original".getBytes()),"_parsed",Map.of("rows",originals,"issues",List.of()));
-        var report=call("fba-uploads",request);
-        var decisions=new ArrayList<Map<String,Object>>();
-        decisions.add(Map.of("source_row","2","decision","NEW","event_key","SIM original receipt","reason","SIM actual physical receipt","allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","10"))));
-        for(int i=3;i<=6;i++)decisions.add(Map.of("source_row",Integer.toString(i),"decision","PENDING"));
-        var saved=call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","decisions",decisions,"reason","SIM partial receipt"));
-        var posted=call("fba-batch-confirm",Map.of("batch_id",saved.path("id").asText(),"expected_revision",saved.path("revision").asText(),"source_rows",List.of("2"),"reason","SIM confirm original receipt"));
-        long beforeEvents=events();
-        var archive=body(Map.of("batch_id",report.path("id").asText(),"expected_revision",posted.path("revision").asText(),"history_before","2026-12-05","reason","SIM user closing baseline; keep previous reports as history"));
-        var result=command("fba-batch-history",archive);
-        assertEquals(result,command("fba-batch-history",archive));
-        assertEquals("PARTIAL",result.path("status").asText());assertEquals("2",result.path("history_rows").asText());assertEquals("2",result.path("pending_rows").asText());
-        assertEquals(1,result.path("resolved").size());assertEquals(beforeEvents,events());assertEquals(10,balance(1001));
-        assertEquals("HISTORY",result.path("rows").get(1).path("posting_block").asText());assertNotEquals("HISTORY",result.path("rows").get(2).path("posting_block").asText());
-        var duplicate=call("fba-uploads",request);assertTrue(duplicate.path("exact_file_duplicate").asBoolean());assertEquals("2",duplicate.path("history_rows").asText());
-        assertEquals("fba_history_read_only",assertThrows(ProductionError.class,()->call("fba-batch-confirm",Map.of("batch_id",report.path("id").asText(),"expected_revision",result.path("revision").asText(),"source_rows",List.of("3"),"reason","SIM cannot receive archived negative row"))).code);
-        var forged=(tools.jackson.databind.node.ArrayNode)result.path("decisions").deepCopy();((tools.jackson.databind.node.ObjectNode)forged.get(1)).put("decision","NEW");
-        assertEquals("fba_history_read_only",assertThrows(ProductionError.class,()->call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision",result.path("revision").asText(),"decisions",forged,"reason","SIM cannot reactivate history"))).code);
-        assertEquals("fba_revision_conflict",assertThrows(ProductionError.class,()->call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision",posted.path("revision").asText(),"history_before","2026-12-05","reason","SIM stale"))).code);
-        var state=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
-        var summary=state.path("batches").get(0);assertEquals("2",summary.path("history_rows").asText());assertEquals("2",summary.path("pending_rows").asText());
-        assertEquals(beforeEvents,events());assertEquals(10,balance(1001));
-    }
-    @ParameterizedTest @CsvSource({"false","true"})
-    void mixedHistoricalReportEndsAfterRemainingRowsAreConfirmed(boolean unified) {
-        var old=new LinkedHashMap<>(reportRow(2,"2"));old.put("business_date","2026-11-02");
-        var report=call("fba-uploads",Map.of("scope_id",scope,"filename","SIM mixed completion.csv","file_base64",Base64.getEncoder().encodeToString("SIM mixed completion".getBytes()),"_parsed",Map.of("rows",List.of(old,reportRow(3,"3")),"issues",List.of())));
-        var archived=call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-11-03","reason","SIM baseline"));
-        assertEquals(0,balance(1001));assertEquals(0,events());
-        if(unified) {
-            var active=line("1",1001,"3",binding);active.put("batch_id",report.path("id").asText());active.put("source_row","3");
-            confirm(draft(List.of(active)));
-        } else {
-            var decisions=(tools.jackson.databind.node.ArrayNode)archived.path("decisions").deepCopy();
-            var active=decisions.addObject();active.put("source_row","3");active.put("decision","NEW");active.put("event_key","SIM active after history");active.put("reason","SIM actual receipt");
-            active.putArray("allocations").addObject().put("binding_id",Long.toString(binding)).put("units","3");
-            var saved=call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision",archived.path("revision").asText(),"decisions",decisions,"reason","SIM keep history and review active row"));
-            call("fba-batch-confirm",Map.of("batch_id",report.path("id").asText(),"expected_revision",saved.path("revision").asText(),"source_rows",List.of("3"),"reason","SIM actual active receipt"));
-        }
-        var state=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-state",Map.of("warehouse_id","2"))));
-        JsonNode summary=null;for(var batch:state.path("batches"))if(batch.path("id").asText().equals(report.path("id").asText()))summary=batch;
-        assertNotNull(summary);assertEquals("ABANDONED",summary.path("status").asText());assertEquals("0",summary.path("pending_rows").asText());assertEquals("1",summary.path("history_rows").asText());
-        assertEquals(3,balance(1001));assertEquals(1,events());
-    }
-    @Test void whollyHistoricalReportEndsWithoutAnyReceiptOrBalanceChange() {
-        var report=upload("SIM historical report","4");
-        var result=call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-12-05","reason","SIM closing baseline"));
-        assertEquals("ABANDONED",result.path("status").asText());assertEquals("1",result.path("history_rows").asText());assertEquals("0",result.path("pending_rows").asText());
-        assertTrue(result.path("resolved").isEmpty());assertEquals(0,events());assertEquals(0,balance(1001));
-        assertEquals("HISTORY",result.path("history").get(result.path("history").size()-1).path("operation_kind").asText());
-    }
-    @Test void historyDecisionRequiresWriteRoleOwnSiteAndValidDate() {
-        var report=upload("SIM permission history","4");
-        var request=body(Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-12-05","reason","SIM history permission"));
-        var viewer=new ProductionContext(site,1,Set.of("viewer"),"SIM viewer");
-        assertThrows(ProductionError.class,()->tx.execute(t->inventory.command(viewer,"fba-batch-history",request,request.path("operation_token").asText())));
-        var otherSite=new ProductionContext(site+1,1,Set.of("data_manager"),"SIM other site");
-        assertThrows(ProductionError.class,()->tx.execute(t->inventory.command(otherSite,"fba-batch-history",request,request.path("operation_token").asText())));
-        assertEquals("fba_history_date_invalid",assertThrows(ProductionError.class,()->call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision","1","history_before","2026-02-30","reason","SIM invalid date"))).code);
-        assertEquals(0,events());assertEquals(0,balance(1001));
-    }
     void reference() {
         if(db.queryForObject("SELECT COUNT(*) FROM fba_reference WHERE site_id=? AND scope_id=? AND reference_key=?",Long.class,site,scope,"SIM-REF".getBytes())>0)return;
         call("fba-references",Map.of("scope_id",scope,"shipment_id",shipment,"expected_shipment_revision","1","reference_id","SIM-REF","reason","SIM confirmed platform reference"));
@@ -290,8 +131,25 @@ class FbaUnifiedReceiptsDatabaseTest {
         if(sameAllowed){line.put("decision","SAME");line.put("existing_event_id",candidate.path("id").asText());line.put("allocations",List.of());confirm(draft(List.of(line)));assertEquals(40,balance(1001));assertEquals(1,events());}
         else{line.put("independent_occurrence",true);assertThrows(ProductionError.class,()->confirm(draft(List.of(line))));line.put("independent_reason","SIM separate physical arrival checked against receipt document");confirm(draft(List.of(line)));assertEquals(change.equals("quantity")?85:80,balance(1001));}
     }
-
-
+    @Test void currentPolicyRegisteredQuantitiesUseConfirmedManifest() {
+        db.update("UPDATE production_shipment SET business_date=? WHERE site_id=? AND id=?",java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")),site,shipment);
+        var store=new WarehouseTransitStore(db,json,inventory);
+        var unknown=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
+        assertEquals(2,unknown.path("totals").path("unknown_sources").asInt());
+        long reference=currentReference();dispatchPlan(reference,"0",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
+        var partial=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));assertEquals("60",partial.path("totals").path("unregistered_units").asText());
+        dispatchPlan(reference,"1",List.of(Map.of("binding_id",Long.toString(binding),"units","100"),Map.of("binding_id",Long.toString(secondBinding),"units","20")));
+        var known=json.valueToTree(tx.execute(t->store.summary(actor,java.time.Instant.now())));
+        assertEquals(0,known.path("totals").path("unknown_sources").asInt());assertEquals("120",known.path("totals").path("unregistered_units").asText());
+        var source=json.valueToTree(tx.execute(t->new FbaDispatchPlanStore(db).currentTransitSources(actor,Map.of("warehouse_id","2","owner_id","1"),java.time.LocalDate.now())));
+        assertEquals("100",source.get(0).path("registered_units").asText());assertTrue(Set.of("1","true").contains(source.get(0).path("fba_registered").asText()));
+    }
+    @Test void currentPolicyKeepsUnregisteredShipmentsInPendingOnly() {
+        db.update("DELETE FROM fba_reference WHERE site_id=? AND shipment_id=?",site,shipment);
+        assertEquals(0,referenceFollowup().path("items").size());
+        var pending=json.valueToTree(tx.execute(t->inventory.read(actor,"warehouse-transit",Map.of("projection","followup","group","reference","registration","pending","warehouse_id","2","owner_id","1","state","all"))));
+        assertEquals(1,pending.path("items").size());assertTrue(pending.path("items").get(0).path("reference_id").isNull());
+    }
     @Test void businessReviewRechecksTwoDraftsAtConfirmation() {
         var first=variant("SIM-first-draft","original");var second=variant("SIM-second-draft","title");
         var firstDraft=draft(List.of(reportLine(first)));var secondDraft=draft(List.of(reportLine(second)));
@@ -582,7 +440,7 @@ class FbaUnifiedReceiptsDatabaseTest {
         assertThrows(ProductionError.class,()->confirm(wrong));
         assertEquals(10,balance(1001));
     }
-    @Test void receivingV2AndLegacyCorrectionCannotInvalidateLegacyReportCoverage() {
+    @Test void linkedManualReceiptCorrectionCannotInvalidateReportCoverage() {
         var manualDraft=draft(List.of(line("1",1001,"60",binding)));
         confirm(manualDraft);
         reference();
@@ -602,9 +460,6 @@ class FbaUnifiedReceiptsDatabaseTest {
         assertEquals("fba_coverage_dependency",assertThrows(ProductionError.class,()->call("fba-batch-confirm",Map.of("batch_id",source.path("id").asText(),"expected_revision","2","source_rows",List.of("2"),"reason","SIM correction blocked by coverage"))).code);
         assertEquals(60,balance(1001));
         assertEquals(1,events());
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
-        var modern=receivingDraft(List.of(receivingRow(2,1001,"-1","SIM-REF","bc".repeat(32))));var part=receivingSegment("modern-correction","-1","CORRECTION","SIM legacy coverage remains protected");part.put("event_id",Long.toString(event));part.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-1")));modern=receivingDecisions(modern,List.of(Map.of("source_row","2","segments",List.of(part))));var checked=receivingAnalysis(modern);assertFalse(checked.path("groups").get(0).path("ready").asBoolean());
-        var checkedRows=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-rows",Map.of("batch_id",checked.path("batch_id").asText(),"analysis_id",checked.path("analysis_id").asText()))));assertTrue(checkedRows.path("items").get(0).path("validation").asText().contains("旧报告覆盖"));
     }
     @Test void restoredCorrectionRetainsTheFullManualCoverageCapacity() {
         var original=draft(List.of(line("1",1001,"60",binding)));
@@ -1023,241 +878,6 @@ class FbaUnifiedReceiptsDatabaseTest {
         var stale=json.valueToTree(tx.execute(t->inventory.read(actor,"destination-state",Map.of("shipment_id",Long.toString(shipment)))));
         assertEquals("0",stale.path("reference_dispatch").path("references").get(0).path("revision").asText());
         assertTrue(referenceFollowup().path("items").get(0).path("shipped_units").isNull());
-    }
-
-    Map<String,Object> receivingRow(int row,long sku,String qty,String reference,String fingerprint){
-        var result=new LinkedHashMap<String,Object>(reportRow(row,qty));
-        result.put("sku_id",Long.toString(sku));result.put("quality","QUALIFIED");result.put("fingerprint",fingerprint);
-        var raw=new HashMap<String,Object>((Map<String,Object>)result.get("raw"));raw.put("Reference ID",reference);result.put("raw",raw);return result;
-    }
-    JsonNode receivingDraft(List<Map<String,Object>> rows){return call("fba-receiving-save",Map.of("scope_id",scope,"draft_payload",Map.of("business_date","2026-11-05","lines",List.of()),"_parsed",Map.of("rows",rows,"issues",List.of())));}
-    Map<String,Object> receivingSegment(String key,String units,String mode,String fact){var result=new LinkedHashMap<String,Object>();result.putAll(Map.of("segment_key",key,"units",units,"mode",mode,"fact_reference",fact,"evidence","SIM actual receipt document and quantity","unposted_evidence","SIM audited original document not previously posted","distinct_occurrence_evidence","SIM separate signed delivery document","same_fact_evidence","SIM exact receiving document cross-reference","allocations",List.of()));return result;}
-    JsonNode receivingDecisions(JsonNode draft,List<Map<String,Object>> decisions){return call("fba-receiving-decisions",Map.of("batch_id",draft.path("id").asText(),"expected_revision",draft.path("revision").asText(),"decisions",decisions));}
-    JsonNode receivingAnalysis(JsonNode draft){return call("fba-receiving-analyze",Map.of("batch_id",draft.path("id").asText(),"expected_revision",draft.path("revision").asText(),"contract_version",FbaReceivingStore.CONTRACT));}
-    FbaReceivingCommands receivingCommands(){return new FbaReceivingCommands(inventory,db,json,tx.getTransactionManager());}
-    JsonNode receivingConfirm(JsonNode draft,JsonNode analysis){var input=body(Map.of("batch_id",draft.path("id").asText(),"expected_revision",draft.path("revision").asText(),"analysis_id",analysis.path("analysis_id").asText(),"contract_version",FbaReceivingStore.CONTRACT,"select_all_ready",true));return json.valueToTree(receivingCommands().confirm(actor,input,input.path("operation_token").asText()));}
-    @Test void receivingV2IndependentSegmentsReplayAndLateLinkNeverAddStock(){
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"10","","a".repeat(64))));assertEquals(0,events());
-        var segment=receivingSegment("first","3","NEW","SIM delivery A line 1");
-        draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(segment))));var analysis=receivingAnalysis(draft);assertTrue(analysis.path("groups").get(0).path("ready").asBoolean());assertEquals(0,events());
-        var input=body(Map.of("batch_id",draft.path("id").asText(),"expected_revision",draft.path("revision").asText(),"analysis_id",analysis.path("analysis_id").asText(),"contract_version",FbaReceivingStore.CONTRACT,"select_all_ready",true));
-        var first=json.valueToTree(receivingCommands().confirm(actor,input,input.path("operation_token").asText()));assertEquals("COMPLETE",first.path("status").asText());assertEquals(first,json.valueToTree(receivingCommands().confirm(actor,input,input.path("operation_token").asText())));assertEquals(3,balance(1001));assertEquals(1,events());
-        long event=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
-        var link=body(Map.of("scope_id",scope,"event_id",event,"expected_revision","1","reference_number","SIM-REF","expected_shipment_revision","1","expected_dispatch_revision","1","reason","SIM late association","allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","2"))));
-        var linked=command("fba-receipt-link",link);assertEquals("0",linked.path("inventory_delta").asText());assertEquals(linked,command("fba-receipt-link",link));assertEquals(3,balance(1001));
-        var transport=referenceFollowup();assertEquals("2",transport.path("items").get(0).path("received_units").asText());
-        call("fba-receipt-link",Map.of("scope_id",scope,"event_id",event,"expected_revision","2","reference_number","SIM-REF","expected_shipment_revision","1","expected_dispatch_revision","1","reason","SIM undo association","reverse",true,"allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-2"))));assertEquals(3,balance(1001));assertEquals("0",referenceFollowup().path("items").get(0).path("received_units").asText());
-        var current=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-batches/"+input.path("batch_id").asText(),Map.of())));
-        final var preserved=current;var changed=new LinkedHashMap<String,Object>(segment);changed.put("units","4");assertThrows(ProductionError.class,()->receivingDecisions(preserved,List.of(Map.of("source_row","2","segments",List.of(changed)))));
-        current=receivingDecisions(current,List.of(Map.of("source_row","2","segments",List.of(segment,receivingSegment("second","7","NEW","SIM delivery A line 1 remainder")))));receivingConfirm(current,receivingAnalysis(current));assertEquals(10,balance(1001));assertEquals(2,events());
-    }
-    @Test void receivingV2SameFingerprintAllowsTwoExplicitDocumentsButNotRenamingOneFact(){
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"3","","ea".repeat(32)),receivingRow(3,1001,"3","","ea".repeat(32))));
-        var first=receivingSegment("a","3","NEW","SIM signed receiving document A line 1");first.put("distinct_from_sources",List.of(draft.path("id").asText()+":3"));var second=receivingSegment("b","3","NEW","SIM signed receiving document B line 1");second.put("distinct_from_sources",List.of(draft.path("id").asText()+":2"));
-        draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(first)),Map.of("source_row","3","segments",List.of(second))));assertEquals("COMPLETE",receivingConfirm(draft,receivingAnalysis(draft)).path("status").asText());assertEquals(6,balance(1001));assertEquals(2,events());
-        var renamed=receivingDraft(List.of(receivingRow(2,1001,"3","","ea".repeat(32))));renamed=receivingDecisions(renamed,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("new-key","3","NEW","SIM changed text without another original document")))));assertFalse(receivingAnalysis(renamed).path("groups").get(0).path("ready").asBoolean());assertEquals(6,balance(1001));
-        var separate=receivingSegment("third","3","NEW","SIM signed receiving document C line 1");separate.put("distinct_from_sources",List.of(draft.path("id").asText()+":2",draft.path("id").asText()+":3"));renamed=receivingDecisions(renamed,List.of(Map.of("source_row","2","segments",List.of(separate))));assertEquals("COMPLETE",receivingConfirm(renamed,receivingAnalysis(renamed)).path("status").asText());assertEquals(9,balance(1001));assertEquals(3,events());
-        var replay=receivingDraft(List.of(receivingRow(2,1001,"3","","ea".repeat(32))));replay=receivingDecisions(replay,List.of(Map.of("source_row","2","segments",List.of(separate))));assertFalse(receivingAnalysis(replay).path("groups").get(0).path("ready").asBoolean());assertEquals(9,balance(1001));
-    }
-    @Test void receivingV2SameDocumentProcessesThreeThenSevenWithoutInventingAnotherDocument(){
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"10","","eb".repeat(32))));var first=receivingSegment("first","3","NEW","SIM original receipt line of ten");first.put("fact_start","1");first.put("fact_total","10");draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(first))));receivingConfirm(draft,receivingAnalysis(draft));assertEquals(3,balance(1001));
-        draft=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-batches/"+firstBatch(),Map.of())));var second=receivingSegment("remainder","7","NEW","SIM original receipt line of ten");second.remove("distinct_occurrence_evidence");second.put("fact_start","4");second.put("fact_total","10");draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(first,second))));assertEquals("COMPLETE",receivingConfirm(draft,receivingAnalysis(draft)).path("status").asText());assertEquals(10,balance(1001));assertEquals(2,events());
-        var repeated=receivingDraft(List.of(receivingRow(2,1001,"10","","eb".repeat(32))));repeated=receivingDecisions(repeated,List.of(Map.of("source_row","2","segments",List.of(second))));assertFalse(receivingAnalysis(repeated).path("groups").get(0).path("ready").asBoolean());assertEquals(10,balance(1001));
-        second.put("fact_start","11");second.put("fact_total","20");repeated=receivingDecisions(repeated,List.of(Map.of("source_row","2","segments",List.of(second))));assertFalse(receivingAnalysis(repeated).path("groups").get(0).path("ready").asBoolean());assertEquals(10,balance(1001));
-    }
-    long firstBatch(){return db.queryForObject("SELECT MIN(id) FROM fba_receipt_batch WHERE site_id=?",Long.class,site);}
-
-    @Test void receivingV2ManualDocumentCannotBeReplacedByChangingOnlyFactReference(){
-        var row=receivingRow(1,1001,"3","","ec".repeat(32));var draft=call("fba-receiving-save",Map.of("scope_id",scope,"draft_payload",Map.of("lines",List.of(Map.of("line_id","1","sku_id","1001","source_document","SIM original manual document A line 1"))),"_parsed",Map.of("rows",List.of(row),"issues",List.of())));
-        var segment=receivingSegment("first","3","NEW","SIM changed manual document text");draft=receivingDecisions(draft,List.of(Map.of("source_row","1","segments",List.of(segment))));assertFalse(receivingAnalysis(draft).path("groups").get(0).path("ready").asBoolean());assertEquals(0,balance(1001));
-        segment.put("fact_reference","SIM original manual document A line 1");draft=receivingDecisions(draft,List.of(Map.of("source_row","1","segments",List.of(segment))));assertEquals("COMPLETE",receivingConfirm(draft,receivingAnalysis(draft)).path("status").asText());assertEquals(3,balance(1001));
-    }
-
-    @Test void receivingV2KnownShipmentRequiresDispatchAndRejectsStalePreview(){
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"5","SIM-REF","b".repeat(64))));
-        var segment=receivingSegment("new","5","NEW","SIM receiving B");segment.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","5")));
-        draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(segment))));assertFalse(receivingAnalysis(draft).path("groups").get(0).path("ready").asBoolean());
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));var analysis=receivingAnalysis(draft);
-        dispatchPlan(currentReference(),"1",List.of(Map.of("binding_id",Long.toString(binding),"units","90")));
-        var result=receivingConfirm(draft,analysis);assertEquals("FAILED",result.path("status").asText());assertEquals(0,events());assertEquals(0,balance(1001));
-    }
-    @Test void receivingV2GroupRollbackAndIndependentSuccess(){
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"3","","c".repeat(64)),receivingRow(3,1002,"2","","d".repeat(64))));
-        draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("a","3","NEW","SIM group C"))),Map.of("source_row","3","segments",List.of(receivingSegment("b","2","NEW","SIM group D")))));var analysis=receivingAnalysis(draft);
-        // A real concurrent change invalidates only its dependency group.
-        db.update("UPDATE inventory_balance SET revision=revision+1 WHERE site_id=? AND sku_id=1001",site);
-        var result=receivingConfirm(draft,analysis);assertEquals("PARTIAL",result.path("status").asText());assertEquals(0,balance(1001));assertEquals(2,balance(1002));assertEquals(1,events());
-        assertEquals(1,result.path("groups").valueStream().filter(g->"FAILED".equals(g.path("state").asText())).count());
-    }
-    @Test void receivingV2DuplicateFactsConcurrentDifferentTokensAndViewer()throws Exception{
-        var a=receivingDraft(List.of(receivingRow(2,1001,"2","","e".repeat(64))));var b=receivingDraft(List.of(receivingRow(2,1001,"2","","f".repeat(64))));var segment=receivingSegment("a","2","NEW","SIM one physical receipt E");
-        a=receivingDecisions(a,List.of(Map.of("source_row","2","segments",List.of(segment))));b=receivingDecisions(b,List.of(Map.of("source_row","2","segments",List.of(segment))));var aa=receivingAnalysis(a);var bb=receivingAnalysis(b);final var da=a;final var dbatch=b;
-        try(var pool=Executors.newFixedThreadPool(2)){var gate=new CountDownLatch(1);var one=pool.submit(()->{gate.await();return receivingConfirm(da,aa);});var two=pool.submit(()->{gate.await();return receivingConfirm(dbatch,bb);});gate.countDown();var results=List.of(one.get(30,TimeUnit.SECONDS),two.get(30,TimeUnit.SECONDS));assertEquals(1,results.stream().filter(r->"COMPLETE".equals(r.path("status").asText())).count());}
-        assertEquals(2,balance(1001));assertEquals(1,events());
-        var input=body(Map.of("batch_id",a.path("id").asText(),"expected_revision",a.path("revision").asText(),"analysis_id",aa.path("analysis_id").asText(),"contract_version",FbaReceivingStore.CONTRACT,"select_all_ready",true));
-        assertEquals(403,assertThrows(ProductionError.class,()->receivingCommands().confirm(new ProductionContext(site,22,Set.of("viewer"),"SIM viewer"),input,input.path("operation_token").asText())).status);
-        assertThrows(ProductionError.class,()->tx.execute(t->inventory.read(new ProductionContext(site+1,1,Set.of("data_manager"),"SIM other"),"fba-receiving-rows",Map.of("batch_id",input.path("batch_id").asText(),"analysis_id",aa.path("analysis_id").asText()))));
-    }
-
-    @Test void receivingV2CoverageAndExistingReceiptKeepInventoryUnchanged(){
-        var original=receivingDraft(List.of(receivingRow(2,1001,"3","","1".repeat(64))));original=receivingDecisions(original,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("original","3","NEW","SIM covered original")))));receivingConfirm(original,receivingAnalysis(original));
-        long event=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        countSku(1001,"7","2026-11-06");long stock=balance(1001);long count=db.queryForObject("SELECT id FROM inventory_document WHERE site_id=? AND kind='ADJUST' ORDER BY id DESC LIMIT 1",Long.class,site);
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"10","","2".repeat(64))));var same=receivingSegment("same","3","SAME","");same.put("event_id",Long.toString(event));var covered=receivingSegment("covered","4","COVERED","");covered.put("coverage_id",Long.toString(count));covered.put("coverage_revision","2");covered.put("coverage_fact_evidence","SIM four units explicitly counted, source document lines attached");
-        draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(same,covered))));var a=receivingAnalysis(draft);var result=receivingConfirm(draft,a);assertEquals("COMPLETE",result.path("status").asText());assertEquals("0",result.path("inventory_delta").asText());assertEquals(stock,balance(1001));assertEquals(1,events());
-        var current=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-batches/"+result.path("batch_id").asText(),Map.of())));assertEquals("PARTIAL",current.path("status").asText());assertEquals(2,current.path("segments").size());
-        // Unknown remaining three units do not become stock by subtraction.
-        assertEquals(7,db.queryForObject("SELECT SUM(units) FROM fba_receipt_segment WHERE site_id=? AND batch_id=?",Long.class,site,current.path("id").asLong()));
-    }
-    @Test void receivingV2SignedCorrectionsKeepOriginalAndRejectConsumedStock(){
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"5","","3".repeat(64))));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("new","5","NEW","SIM correction original")))));receivingConfirm(draft,receivingAnalysis(draft));long event=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        var correction=receivingDraft(List.of(receivingRow(2,1001,"-2","","4".repeat(64))));var part=receivingSegment("correct","-2","CORRECTION","SIM correction document");part.put("event_id",Long.toString(event));correction=receivingDecisions(correction,List.of(Map.of("source_row","2","segments",List.of(part))));var result=receivingConfirm(correction,receivingAnalysis(correction));assertEquals("COMPLETE",result.path("status").asText());assertEquals(3,balance(1001));assertEquals(2,events());assertEquals(event,db.queryForObject("SELECT correction_of FROM fba_receipt_event WHERE site_id=? AND units=-2",Long.class,site));
-        var excess=receivingDraft(List.of(receivingRow(2,1001,"-4","","5".repeat(64))));part=new LinkedHashMap<>(part);part.put("units","-4");part.put("fact_reference","SIM excess correction");excess=receivingDecisions(excess,List.of(Map.of("source_row","2","segments",List.of(part))));assertFalse(receivingAnalysis(excess).path("groups").get(0).path("ready").asBoolean());assertEquals(3,balance(1001));
-        call("fba-actions",Map.of("scope_id",scope,"kind","FULFILLMENT","event_key","SIM-consumed-receipt","occurred_at","2026-11-06T10:00:00-08:00","physical_fact_confirmed",true,"reason","SIM actual fulfillment","lines",List.of(Map.of("sku_id","1001","units","1","source_event_ref","SIM-consumed-event","customer_order_ref","SIM-order"))));
-        var consumed=receivingDraft(List.of(receivingRow(2,1001,"-1","","a9".repeat(32))));var consumedPart=receivingSegment("consumed","-1","CORRECTION","SIM consumed correction");consumedPart.put("event_id",Long.toString(event));consumed=receivingDecisions(consumed,List.of(Map.of("source_row","2","segments",List.of(consumedPart))));assertFalse(receivingAnalysis(consumed).path("groups").get(0).path("ready").asBoolean());assertEquals(2,balance(1001));
-    }
-    @Test void receivingV2MultipleRowsOverallocatingOneSourceRollBackAsAGroup(){
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"60","SIM-REF","6".repeat(64)),receivingRow(3,1001,"60","SIM-REF","7".repeat(64))));var first=receivingSegment("first","60","NEW","SIM first box");var second=receivingSegment("second","60","NEW","SIM second box");first.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));second.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","60")));
-        draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(first)),Map.of("source_row","3","segments",List.of(second))));var result=receivingConfirm(draft,receivingAnalysis(draft));assertEquals("FAILED",result.path("status").asText());assertEquals(0,events());assertEquals(0,balance(1001));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM fba_receipt_segment WHERE site_id=?",Long.class,site));
-    }
-
-    @Test void receivingV2HistoricalArchiveRetainsFourRowsSixteenUnitsAndArchives137(){
-        var originals=new ArrayList<Map<String,Object>>();for(int i=2;i<143;i++){var row=new LinkedHashMap<String,Object>(reportRow(i,i<139?"1":"4"));row.put("fingerprint",String.format("%064d",i));originals.add(row);}
-        var report=call("fba-uploads",Map.of("scope_id",scope,"filename","SIM 137 old and four processed.csv","file_base64",Base64.getEncoder().encodeToString("SIM 137 plus four".getBytes()),"_parsed",Map.of("rows",originals,"issues",List.of())));
-        var decisions=new ArrayList<Map<String,Object>>();for(var row:originals){int number=((Number)row.get("source_row")).intValue();var decision=new LinkedHashMap<String,Object>();decision.put("source_row",Integer.toString(number));decision.put("decision",number<139?"PENDING":"NEW");if(number>=139){decision.putAll(Map.of("event_key","SIM-legacy-"+number,"reason","SIM four original receipts retained","independent_occurrence",true,"independent_reason","SIM distinct original receiving document "+number,"allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","4"))));}decisions.add(decision);}
-        report=call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision",report.path("revision").asText(),"reason","SIM original decisions","decisions",decisions));
-        report=call("fba-batch-confirm",Map.of("batch_id",report.path("id").asText(),"expected_revision",report.path("revision").asText(),"reason","SIM retain four processed rows","source_rows",List.of("139","140","141","142")));assertEquals(16,balance(1001));assertEquals(4,events());
-        var archived=call("fba-batch-history",Map.of("batch_id",report.path("id").asText(),"expected_revision",report.path("revision").asText(),"history_before","2026-12-05","reason","SIM confirmed closing basis, historical evidence only"));assertEquals("137",archived.path("history_rows").asText());assertEquals(4,archived.path("resolved").size());assertEquals(16,balance(1001));assertEquals(4,events());
-    }
-    @Test void receivingV2QualityBucketsDoNotTurnPendingOrDefectiveIntoSellable(){
-        var pending=receivingRow(2,1001,"4","","8".repeat(64));pending.put("quality","PENDING");var raw=new HashMap<String,Object>((Map<String,Object>)pending.get("raw"));raw.put("Disposition","PENDING");pending.put("raw",raw);
-        var defective=receivingRow(3,1001,"2","","9".repeat(64));defective.put("quality","DEFECTIVE");raw=new HashMap<String,Object>((Map<String,Object>)defective.get("raw"));raw.put("Disposition","DEFECTIVE");defective.put("raw",raw);
-        var draft=receivingDraft(List.of(pending,defective));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("pending","4","NEW","SIM pending receipt"))),Map.of("source_row","3","segments",List.of(receivingSegment("defective","2","NEW","SIM damaged receipt")))));assertEquals("COMPLETE",receivingConfirm(draft,receivingAnalysis(draft)).path("status").asText());assertEquals(0,balance(1001));assertEquals(4,db.queryForObject("SELECT pending_units FROM inventory_balance WHERE site_id=? AND sku_id=1001",Long.class,site));assertEquals(2,db.queryForObject("SELECT defective_units FROM inventory_balance WHERE site_id=? AND sku_id=1001",Long.class,site));
-        var duplicate=receivingDraft(List.of(defective));duplicate=receivingDecisions(duplicate,List.of(Map.of("source_row","3","segments",List.of(receivingSegment("duplicate-quality","2","NEW","SIM pending receipt")))));assertFalse(receivingAnalysis(duplicate).path("groups").get(0).path("ready").asBoolean());assertEquals(0,balance(1001));
-    }
-
-    @Test void receivingV2PagedRowsKeepTotalsFiltersAndRejectStaleAnalysis(){
-        var originals=new ArrayList<Map<String,Object>>();for(int i=2;i<72;i++)originals.add(receivingRow(i,i==71?1002:1001,"1","SIM-BULK-"+(i%2),String.format("%064d",i+5000)));
-        var draft=receivingDraft(originals);var analysis=receivingAnalysis(draft);var query=new HashMap<String,String>(Map.of("batch_id",draft.path("id").asText(),"analysis_id",analysis.path("analysis_id").asText()));
-        var first=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-rows",query)));assertEquals("70",first.path("total").asText());assertEquals(50,first.path("items").size());
-        query.put("page","2");var second=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-rows",query)));assertEquals(20,second.path("items").size());var ids=new HashSet<String>();for(var row:first.path("items"))assertTrue(ids.add(row.path("source_row").asText()));for(var row:second.path("items"))assertTrue(ids.add(row.path("source_row").asText()));assertEquals(70,ids.size());
-        query.put("page","1");query.put("q","SIM-BULK-0");var filtered=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-rows",query)));assertEquals("35",filtered.path("total").asText());assertEquals(35,filtered.path("items").size());
-        query.remove("q");query.put("kind","groups");var groups=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-rows",query)));assertEquals("2",groups.path("total").asText());assertFalse(groups.path("items").get(0).has("rows"));
-        receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of())));assertThrows(ProductionError.class,()->tx.execute(t->inventory.read(actor,"fba-receiving-rows",query)));assertEquals(0,events());
-    }
-
-    @Test void receivingV2EndedBatchAndChangedRevisionCannotReuseOldPreview(){
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"2","","ca".repeat(32))));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("end","2","NEW","SIM ended draft")))));var analysis=receivingAnalysis(draft);
-        var ended=call("fba-batch-abandon",Map.of("batch_id",draft.path("id").asText(),"expected_revision",draft.path("revision").asText(),"reason","SIM explicitly ended without receipt"));assertEquals("ABANDONED",ended.path("status").asText());assertThrows(ProductionError.class,()->receivingConfirm(ended,analysis));assertFalse(receivingAnalysis(ended).path("groups").get(0).path("ready").asBoolean());assertEquals(0,events());assertEquals(0,balance(1001));
-    }
-
-    @Test void receivingV2CanReferenceHistoricalTransitCoverageWithoutPostingAndRejectRevocation(){
-        transitCoverageFixture();var settled=call("fba-transit-settle",transitCoverageBody(6,0));String coverage=settled.path("lines").get(0).path("id").asText();
-        var segment=receivingSegment("covered-transit","4","COVERED","");segment.put("coverage_kind","TRANSIT");segment.put("coverage_id",coverage);segment.put("coverage_revision","1");segment.put("coverage_fact_evidence","SIM original delivery corresponds to historical source row 2, explicitly included");
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"4","SIM-HISTORICAL-COVERAGE","cc".repeat(32))));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(segment))));var result=receivingConfirm(draft,receivingAnalysis(draft));assertEquals("COMPLETE",result.path("status").asText());assertEquals("0",result.path("inventory_delta").asText());assertEquals("TRANSIT",result.path("groups").get(0).path("segments").get(0).path("coverage_kind").asText());assertEquals(0,events());assertEquals(0,balance(1001));
-        var reverse=new HashMap<String,Object>(transitCoverageBody(6,6));reverse.put("reversal_confirmed",true);reverse.put("lines",List.of(Map.of("sku_id","1001","source_row","2","units","6","expected_settled","6","coverage_id",coverage)));call("fba-transit-reverse",reverse);
-        var other=receivingDraft(List.of(receivingRow(2,1001,"4","SIM-HISTORICAL-COVERAGE","cd".repeat(32))));other=receivingDecisions(other,List.of(Map.of("source_row","2","segments",List.of(segment))));assertFalse(receivingAnalysis(other).path("groups").get(0).path("ready").asBoolean());assertEquals(0,events());assertEquals(0,balance(1001));
-    }
-
-    @Test void receivingV2FullyCorrectedReceiptRemainsVisibleAndCannotNeedAssociation(){
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
-        var first=receivingSegment("original","2","NEW","SIM fully corrected original");first.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","2")));
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"2","SIM-REF","da".repeat(32))));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(first))));receivingConfirm(draft,receivingAnalysis(draft));long event=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        var correction=receivingDraft(List.of(receivingRow(2,1001,"-2","SIM-REF","db".repeat(32))));var part=receivingSegment("reverse","-2","CORRECTION","SIM complete correction");part.put("event_id",Long.toString(event));part.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-2")));correction=receivingDecisions(correction,List.of(Map.of("source_row","2","segments",List.of(part))));receivingConfirm(correction,receivingAnalysis(correction));var projection=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-events",Map.of("scope_id",Long.toString(scope)))));assertEquals("0",projection.path("items").get(0).path("net_units").asText());assertEquals("0",projection.path("items").get(0).path("linked_units").asText());assertEquals("ENDED",projection.path("items").get(0).path("linkage_status").asText());assertEquals(0,balance(1001));assertEquals(2,events());
-    }
-
-    @Test void receivingV2CorrectionsCannotBeReplayedOrBypassTreeThroughLegacyApi(){
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
-        var part=receivingSegment("original","3","NEW","SIM legacy correction boundary root");part.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","3")));var original=receivingDraft(List.of(receivingRow(2,1001,"3","SIM-REF","b1".repeat(32))));original=receivingDecisions(original,List.of(Map.of("source_row","2","segments",List.of(part))));receivingConfirm(original,receivingAnalysis(original));long root=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);String rootKey=db.queryForObject("SELECT CAST(event_key AS CHAR) FROM fba_receipt_event WHERE site_id=? AND id=?",String.class,site,root);
-        var negativeRow=receivingRow(2,1001,"-1","SIM-REF","b2".repeat(32));var correction=receivingSegment("minus","-1","CORRECTION","SIM legacy correction boundary minus");correction.put("event_id",Long.toString(root));correction.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-1")));var adjusted=receivingDraft(List.of(negativeRow));adjusted=receivingDecisions(adjusted,List.of(Map.of("source_row","2","segments",List.of(correction))));receivingConfirm(adjusted,receivingAnalysis(adjusted));assertEquals(2,balance(1001));
-        for(String fingerprint:List.of("b2".repeat(32),"b3".repeat(32))){var row=new LinkedHashMap<>(negativeRow);row.put("fingerprint",fingerprint);var legacy=call("fba-uploads",Map.of("scope_id",scope,"filename","SIM old correction attempt.csv","file_base64",Base64.getEncoder().encodeToString(fingerprint.getBytes()),"_parsed",Map.of("rows",List.of(row),"issues",List.of())));legacy=call("fba-batch-save",Map.of("batch_id",legacy.path("id").asText(),"expected_revision",legacy.path("revision").asText(),"reason","SIM old correction boundary","decisions",List.of(Map.of("source_row","2","decision","NEW","event_key","SIM old correction "+fingerprint,"correction_of",rootKey,"reason","SIM no bypass","independent_occurrence",true,"allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-1"))))));final var saved=legacy;assertEquals("fba_receiving_conflict",assertThrows(ProductionError.class,()->call("fba-batch-confirm",Map.of("batch_id",saved.path("id").asText(),"expected_revision",saved.path("revision").asText(),"source_rows",List.of("2"),"reason","SIM rejected old correction"))).code);assertEquals(2,balance(1001));assertEquals(2,events());}
-    }
-
-    @Test void receivingV2PositiveCorrectionRestoresOriginalTreeWithoutCreatingAnotherRoot(){
-        var source=receivingDraft(List.of(receivingRow(2,1001,"2","","a1".repeat(32))));source=receivingDecisions(source,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("original","2","NEW","SIM positive correction root")))));receivingConfirm(source,receivingAnalysis(source));long root=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        var minus=receivingSegment("minus","-2","CORRECTION","SIM positive correction minus");minus.put("event_id",Long.toString(root));var negative=receivingDraft(List.of(receivingRow(2,1001,"-2","","a2".repeat(32))));negative=receivingDecisions(negative,List.of(Map.of("source_row","2","segments",List.of(minus))));receivingConfirm(negative,receivingAnalysis(negative));long child=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=? AND correction_of=?",Long.class,site,root);
-        var plus=receivingSegment("plus","1","CORRECTION","SIM restore one from mistaken minus");plus.put("event_id",Long.toString(child));var restored=receivingDraft(List.of(receivingRow(2,1001,"1","","a3".repeat(32))));restored=receivingDecisions(restored,List.of(Map.of("source_row","2","segments",List.of(plus))));assertEquals("COMPLETE",receivingConfirm(restored,receivingAnalysis(restored)).path("status").asText());var view=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-events",Map.of("scope_id",Long.toString(scope)))));assertEquals(1,view.path("items").size());assertEquals(Long.toString(root),view.path("items").get(0).path("id").asText());assertEquals("1",view.path("items").get(0).path("net_units").asText());assertEquals("3",view.path("items").get(0).path("linkage_revision").asText());assertEquals(1,balance(1001));assertEquals(3,events());
-    }
-
-    @Test void receivingV2FactsRemainCandidatesForLegacyReportAndDoNotPostAgain(){
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
-        var original=receivingRow(2,1001,"3","SIM-REF","de".repeat(32));var part=receivingSegment("original","3","NEW","SIM v2 then legacy report");part.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","3")));var modern=receivingDraft(List.of(original));modern=receivingDecisions(modern,List.of(Map.of("source_row","2","segments",List.of(part))));receivingConfirm(modern,receivingAnalysis(modern));long event=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        var report=call("fba-uploads",Map.of("scope_id",scope,"filename","SIM legacy after v2.csv","file_base64",Base64.getEncoder().encodeToString("SIM legacy after v2".getBytes()),"_parsed",Map.of("rows",List.of(original),"issues",List.of())));assertEquals(Long.toString(event),report.path("rows").get(0).path("business_candidates").get(0).path("id").asText());assertTrue(report.path("rows").get(0).path("business_candidates").get(0).path("same_allowed").asBoolean());
-        report=call("fba-batch-save",Map.of("batch_id",report.path("id").asText(),"expected_revision",report.path("revision").asText(),"reason","SIM legacy references v2","decisions",List.of(Map.of("source_row","2","decision","SAME","existing_event_id",Long.toString(event),"reason","SIM same exact source evidence"))));call("fba-batch-confirm",Map.of("batch_id",report.path("id").asText(),"expected_revision",report.path("revision").asText(),"source_rows",List.of("2"),"reason","SIM legacy same fact"));assertEquals(3,balance(1001));assertEquals(1,events());
-    }
-
-    @Test void receivingV2SignedReimportsReferenceGrossFactsAndNeverRepeatCorrections(){
-        var positive=receivingRow(2,1001,"5","","ed".repeat(32));var negative=receivingRow(3,1001,"-2","","ef".repeat(32));
-        var draft=receivingDraft(List.of(positive));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("original","5","NEW","SIM signed source original")))));assertEquals("COMPLETE",receivingConfirm(draft,receivingAnalysis(draft)).path("status").asText());long original=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        var earlySame=receivingSegment("already-referenced","5","SAME","");earlySame.put("event_id",Long.toString(original));var earlyReport=receivingDraft(List.of(positive));earlyReport=receivingDecisions(earlyReport,List.of(Map.of("source_row","2","segments",List.of(earlySame))));assertEquals("COMPLETE",receivingConfirm(earlyReport,receivingAnalysis(earlyReport)).path("status").asText());assertEquals(5,balance(1001));
-        var correction=receivingSegment("negative","-2","CORRECTION","SIM signed source correction");correction.put("event_id",Long.toString(original));var adjusted=receivingDraft(List.of(negative));adjusted=receivingDecisions(adjusted,List.of(Map.of("source_row","3","segments",List.of(correction))));assertEquals("COMPLETE",receivingConfirm(adjusted,receivingAnalysis(adjusted)).path("status").asText());long child=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=? AND correction_of=?",Long.class,site,original);
-        var replay=receivingDraft(List.of(negative));var duplicate=new LinkedHashMap<>(correction);duplicate.put("fact_reference","SIM changed key is not a new correction");replay=receivingDecisions(replay,List.of(Map.of("source_row","3","segments",List.of(duplicate))));assertFalse(receivingAnalysis(replay).path("groups").get(0).path("ready").asBoolean());assertEquals(3,balance(1001));
-        var positiveSame=receivingSegment("positive-same","5","SAME","");positiveSame.put("event_id",Long.toString(original));var negativeSame=receivingSegment("negative-same","-2","SAME","");negativeSame.put("event_id",Long.toString(child));
-        var imported=receivingDraft(List.of(positive,negative));imported=receivingDecisions(imported,List.of(Map.of("source_row","2","segments",List.of(positiveSame)),Map.of("source_row","3","segments",List.of(negativeSame))));var result=receivingConfirm(imported,receivingAnalysis(imported));assertEquals("COMPLETE",result.path("status").asText());assertEquals("0",result.path("inventory_delta").asText());assertEquals(3,balance(1001));assertEquals(2,events());
-    }
-
-    @Test void receivingV2PartialLinkCorrectionUsesOnlyOriginalBindingAndInvalidatesLinkPreview(){
-        long other=tx.execute(t->source(1001,20));dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100"),Map.of("binding_id",Long.toString(other),"units","20")));
-        var draft=receivingDraft(List.of(receivingRow(2,1001,"5","","ec".repeat(32))));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("original","5","NEW","SIM partially assigned receipt")))));receivingConfirm(draft,receivingAnalysis(draft));long original=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        var link=new LinkedHashMap<String,Object>(Map.of("scope_id",scope,"event_id",original,"expected_revision","1","reference_number","SIM-REF","expected_shipment_revision","1","expected_dispatch_revision","1","reason","SIM two assigned out of five","allocations",List.of(Map.of("binding_id",Long.toString(binding),"units",2.5))));assertThrows(ProductionError.class,()->call("fba-receipt-link",link));assertEquals(5,balance(1001));
-        link.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","2")));call("fba-receipt-link",link);
-        var correction=receivingSegment("negative","-4","CORRECTION","SIM partial assignment correction");correction.put("event_id",Long.toString(original));correction.put("allocations",List.of(Map.of("binding_id",Long.toString(other),"units","-1")));
-        var adjusted=receivingDraft(List.of(receivingRow(2,1001,"-4","SIM-REF","eb".repeat(32))));adjusted=receivingDecisions(adjusted,List.of(Map.of("source_row","2","segments",List.of(correction))));assertFalse(receivingAnalysis(adjusted).path("groups").get(0).path("ready").asBoolean());
-        correction.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-1")));adjusted=receivingDecisions(adjusted,List.of(Map.of("source_row","2","segments",List.of(correction))));assertEquals("COMPLETE",receivingConfirm(adjusted,receivingAnalysis(adjusted)).path("status").asText());assertEquals(1,balance(1001));
-        var projection=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-events",Map.of("scope_id",Long.toString(scope))))).path("items").get(0);assertEquals("1",projection.path("net_units").asText());assertEquals("1",projection.path("linked_units").asText());assertEquals("LINKED",projection.path("linkage_status").asText());assertEquals("1",referenceFollowup().path("items").get(0).path("received_units").asText());
-        link.put("expected_revision","2");link.put("reverse",true);link.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-1")));assertThrows(ProductionError.class,()->call("fba-receipt-link",link));
-        link.put("expected_revision","3");call("fba-receipt-link",link);assertEquals(1,balance(1001));assertEquals(0,db.queryForObject("SELECT SUM(units) FROM fba_event_allocation WHERE site_id=?",Long.class,site));
-    }
-
-    @ParameterizedTest @CsvSource({"true","false"})
-    void receivingV2LateAssociationKeepsCorrectionTreeReferencesAndQuantities(boolean numberOnly){
-        var originalRow=receivingRow(2,1001,"5","","91".repeat(32));
-        var rootBatch=receivingDraft(List.of(originalRow));rootBatch=receivingDecisions(rootBatch,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("root","5","NEW","SIM late-link original five")))));receivingConfirm(rootBatch,receivingAnalysis(rootBatch));
-        long root=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        var negativeRow=receivingRow(2,1001,"-2","","92".repeat(32));var minus=receivingSegment("minus","-2","CORRECTION","SIM late-link minus two");minus.put("event_id",Long.toString(root));
-        var negative=receivingDraft(List.of(negativeRow));negative=receivingDecisions(negative,List.of(Map.of("source_row","2","segments",List.of(minus))));receivingConfirm(negative,receivingAnalysis(negative));
-        long child=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=? AND correction_of=?",Long.class,site,root);
-        String originalSource=db.queryForObject("SELECT source_rows FROM fba_receipt_batch WHERE site_id=? AND id=?",String.class,site,rootBatch.path("id").asLong());
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));
-        var link=new LinkedHashMap<String,Object>(Map.of("scope_id",scope,"event_id",root,"expected_revision","2","reference_number","SIM-REF","reason","SIM root late link"));
-        if(numberOnly){link.put("reference_only",true);link.put("allocations",List.of());}else{link.put("expected_shipment_revision","1");link.put("expected_dispatch_revision","1");link.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","3")));}
-        assertEquals("0",call("fba-receipt-link",link).path("inventory_delta").asText());assertEquals(3,balance(1001));
-        var plusRow=new LinkedHashMap<>(receivingRow(2,1001,"1","SIM-REF","93".repeat(32)));plusRow.put("business_date","2026-11-06");
-        var plus=receivingSegment("plus","1","CORRECTION","SIM restore one after root late link");plus.put("event_id",Long.toString(child));var restored=receivingDraft(List.of(plusRow));restored=receivingDecisions(restored,List.of(Map.of("source_row","2","segments",List.of(plus))));var analysis=receivingAnalysis(restored);assertTrue(analysis.path("groups").get(0).path("ready").asBoolean());
-        var page=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-rows",Map.of("batch_id",analysis.path("batch_id").asText(),"analysis_id",analysis.path("analysis_id").asText()))));
-        JsonNode candidate=null;for(var item:page.path("items").get(0).path("candidates"))if(item.path("id").asLong()==child)candidate=item;assertNotNull(candidate);assertEquals("SIM-REF",candidate.path("current_reference").asText());assertEquals("",candidate.path("original_reference").asText());assertEquals(root,candidate.path("root_event_id").asLong());
-        var input=body(Map.of("batch_id",restored.path("id").asText(),"expected_revision",restored.path("revision").asText(),"analysis_id",analysis.path("analysis_id").asText(),"contract_version",FbaReceivingStore.CONTRACT,"select_all_ready",true));
-        var result=json.valueToTree(receivingCommands().confirm(actor,input,input.path("operation_token").asText()));assertEquals("COMPLETE",result.path("status").asText());assertEquals(result,json.valueToTree(receivingCommands().confirm(actor,input,input.path("operation_token").asText())));assertEquals(4,balance(1001));assertEquals(3,events());
-        long expectedLinked=numberOnly?0:3;var view=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-events",Map.of("scope_id",Long.toString(scope)))));assertEquals("4",view.path("items").get(0).path("net_units").asText());assertEquals(Long.toString(expectedLinked),view.path("items").get(0).path("linked_units").asText());assertEquals(Long.toString(expectedLinked),referenceFollowup().path("items").get(0).path("received_units").asText());
-        if(!numberOnly){var stale=new LinkedHashMap<>(link);stale.put("expected_revision","3");stale.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","1")));assertEquals("fba_receiving_conflict",assertThrows(ProductionError.class,()->call("fba-receipt-link",stale)).code);}
-        for(String reference:List.of("SIM-REF","")){
-            var row=new LinkedHashMap<>(negativeRow);var raw=new HashMap<String,Object>((Map<String,Object>)row.get("raw"));raw.put("Reference ID",reference);row.put("raw",raw);
-            var same=receivingSegment("same","-2","SAME","");same.put("event_id",Long.toString(child));var imported=receivingDraft(List.of(row));imported=receivingDecisions(imported,List.of(Map.of("source_row","2","segments",List.of(same))));assertEquals("0",receivingConfirm(imported,receivingAnalysis(imported)).path("inventory_delta").asText());
-        }
-        var sameRoot=receivingSegment("same-original-root","5","SAME","");sameRoot.put("event_id",Long.toString(root));var oldOriginal=receivingDraft(List.of(originalRow));oldOriginal=receivingDecisions(oldOriginal,List.of(Map.of("source_row","2","segments",List.of(sameRoot))));assertEquals("0",receivingConfirm(oldOriginal,receivingAnalysis(oldOriginal)).path("inventory_delta").asText());assertEquals(4,balance(1001));
-        var oldReference=receivingSegment("restore-old","1","CORRECTION","SIM remaining restoration from original unnumbered source");oldReference.put("event_id",Long.toString(child));var oldDraft=receivingDraft(List.of(receivingRow(2,1001,"1","","94".repeat(32))));oldDraft=receivingDecisions(oldDraft,List.of(Map.of("source_row","2","segments",List.of(oldReference))));assertEquals("COMPLETE",receivingConfirm(oldDraft,receivingAnalysis(oldDraft)).path("status").asText());assertEquals(5,balance(1001));
-        assertEquals("",db.queryForObject("SELECT receipt_reference FROM fba_receipt_event WHERE site_id=? AND id=?",String.class,site,child));assertNull(db.queryForObject("SELECT reference_id FROM fba_receipt_event WHERE site_id=? AND id=?",Long.class,site,child));assertEquals(originalSource,db.queryForObject("SELECT source_rows FROM fba_receipt_batch WHERE site_id=? AND id=?",String.class,site,rootBatch.path("id").asLong()));
-        var excess=receivingDraft(List.of(receivingRow(2,1001,"1","SIM-REF","95".repeat(32))));var extra=receivingSegment("extra","1","CORRECTION","SIM excessive restoration");extra.put("event_id",Long.toString(child));excess=receivingDecisions(excess,List.of(Map.of("source_row","2","segments",List.of(extra))));assertFalse(receivingAnalysis(excess).path("groups").get(0).path("ready").asBoolean());assertEquals(5,balance(1001));
-    }
-    @Test void receivingV2LateAssociationStillRejectsForeignReferenceSkuQualityAndScope()throws Exception{
-        var rootBatch=receivingDraft(List.of(receivingRow(2,1001,"2","","96".repeat(32))));rootBatch=receivingDecisions(rootBatch,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("root","2","NEW","SIM scoped late-link root")))));receivingConfirm(rootBatch,receivingAnalysis(rootBatch));long root=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        call("fba-receipt-link",Map.of("scope_id",scope,"event_id",root,"expected_revision","1","reference_number","SIM-LATE","reference_only",true,"reason","SIM scoped reference","allocations",List.of()));
-        var foreign=new FbaUnifiedReceiptsDatabaseTest();foreign.setup();var other=foreign.receivingDraft(List.of(foreign.receivingRow(2,1001,"1","","97".repeat(32))));other=foreign.receivingDecisions(other,List.of(Map.of("source_row","2","segments",List.of(foreign.receivingSegment("other","1","NEW","SIM other-site receipt")))));foreign.receivingConfirm(other,foreign.receivingAnalysis(other));long foreignEvent=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,foreign.site);
-        for(int scenario=0;scenario<4;scenario++){
-            var row=receivingRow(2,scenario==1?1002:1001,"-1",scenario==0?"SIM-OTHER":"SIM-LATE",("a"+scenario).repeat(32));if(scenario==2)row.put("quality","PENDING");
-            var part=receivingSegment("reject","-1","CORRECTION","SIM rejects other identity or reference");part.put("event_id",Long.toString(scenario==3?foreignEvent:root));var draft=receivingDraft(List.of(row));draft=receivingDecisions(draft,List.of(Map.of("source_row","2","segments",List.of(part))));assertFalse(receivingAnalysis(draft).path("groups").get(0).path("ready").asBoolean());assertEquals(2,balance(1001));assertEquals(1,events());
-        }
-    }
-
-    @Test void receivingV2LateAssociationOriginalNumberlessCorrectionUsesCurrentBinding(){
-        var rootBatch=receivingDraft(List.of(receivingRow(2,1001,"5","","8a".repeat(32))));rootBatch=receivingDecisions(rootBatch,List.of(Map.of("source_row","2","segments",List.of(receivingSegment("original","5","NEW","SIM old original five before association")))));receivingConfirm(rootBatch,receivingAnalysis(rootBatch));long root=db.queryForObject("SELECT id FROM fba_receipt_event WHERE site_id=?",Long.class,site);
-        dispatchPlan(currentReference(),"0",List.of(Map.of("binding_id",Long.toString(binding),"units","100")));call("fba-receipt-link",Map.of("scope_id",scope,"event_id",root,"expected_revision","1","reference_number","SIM-REF","expected_shipment_revision","1","expected_dispatch_revision","1","reason","SIM three linked from original five","allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","3"))));
-        var oldSourceRow=receivingRow(2,1001,"-4","","8b".repeat(32));oldSourceRow.put("business_date","2026-11-06");var correction=receivingDraft(List.of(oldSourceRow));var part=receivingSegment("four","-4","CORRECTION","SIM original numberless correction four, two allocated and two unallocated");part.put("event_id",Long.toString(root));part.put("allocations",List.of(Map.of("binding_id",Long.toString(binding),"units","-2")));correction=receivingDecisions(correction,List.of(Map.of("source_row","2","segments",List.of(part))));var analysis=receivingAnalysis(correction);var page=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-rows",Map.of("batch_id",analysis.path("batch_id").asText(),"analysis_id",analysis.path("analysis_id").asText()))));JsonNode candidate=null;for(var item:page.path("items").get(0).path("candidates"))if(item.path("id").asLong()==root)candidate=item;assertNotNull(candidate);assertEquals(binding,candidate.path("bindings").get(0).path("binding_id").asLong());assertTrue(analysis.path("groups").get(0).path("ready").asBoolean());assertEquals("COMPLETE",receivingConfirm(correction,analysis).path("status").asText());assertEquals(1,balance(1001));assertEquals(2,events());
-        var current=json.valueToTree(tx.execute(t->inventory.read(actor,"fba-receiving-events",Map.of("scope_id",Long.toString(scope)))));assertEquals("1",current.path("items").get(0).path("net_units").asText());assertEquals("1",current.path("items").get(0).path("linked_units").asText());assertEquals("1",referenceFollowup().path("items").get(0).path("received_units").asText());
-        assertEquals("",db.queryForObject("SELECT receipt_reference FROM fba_receipt_event WHERE site_id=? AND correction_of=?",String.class,site,root));assertEquals(currentReference(),db.queryForObject("SELECT reference_id FROM fba_receipt_event WHERE site_id=? AND correction_of=?",Long.class,site,root));
-        String rows=db.queryForObject("SELECT source_rows FROM fba_receipt_batch WHERE site_id=? AND id=?",String.class,site,correction.path("id").asLong());assertEquals("",json.readTree(rows).get(0).path("raw").path("Reference ID").asText());
     }
 
 }

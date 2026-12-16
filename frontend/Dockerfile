@@ -11,6 +11,8 @@ COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml 
 RUN pnpm install --frozen-lockfile
 
 COPY frontend ./
+ARG VITE_RECOVERY_READ_ONLY=false
+ENV VITE_RECOVERY_READ_ONLY=${VITE_RECOVERY_READ_ONLY}
 ARG VITE_PRODUCT_ANALYTICS_SOURCE
 ENV VITE_PRODUCT_ANALYTICS_SOURCE=${VITE_PRODUCT_ANALYTICS_SOURCE}
 ARG VITE_PRODUCTION_ENABLED=false

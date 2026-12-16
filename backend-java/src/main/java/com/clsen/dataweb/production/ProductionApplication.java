@@ -18,6 +18,10 @@ public class ProductionApplication {
             } catch (Exception error) { System.exit(1); }
             return;
         }
+        boolean recovery=System.getenv().getOrDefault("PRODUCTION_RECOVERY_READ_ONLY","false").equals("true");
+        if (recovery && args.length == 1 && args[0].equals("--migrate")) {
+            throw new IllegalStateException("Read-only recovery never runs migrations; use the approved forward artifact.");
+        }
         if (args.length == 1 && args[0].equals("--migrate")) {
             org.flywaydb.core.Flyway.configure().dataSource(
                 System.getenv("PRODUCTION_DATABASE_URL"), System.getenv("PRODUCTION_MIGRATION_USER"),
@@ -25,9 +29,15 @@ public class ProductionApplication {
             return;
         }
         if (args.length == 1 && args[0].equals("--serve")) {
-            org.flywaydb.core.Flyway.configure().dataSource(
+            var flyway=org.flywaydb.core.Flyway.configure().dataSource(
                 System.getenv("PRODUCTION_DATABASE_URL"), System.getenv("PRODUCTION_DATABASE_USER"),
-                System.getenv("PRODUCTION_DATABASE_PASSWORD")).load().validate();
+                System.getenv("PRODUCTION_DATABASE_PASSWORD")).load();
+            if(recovery) {
+                var current=flyway.info().current();
+                if(current==null || !current.getVersion().toString().equals("27"))
+                    throw new IllegalStateException("Read-only recovery requires the verified V27 schema.");
+            }
+            flyway.validate();
             args = new String[0];
         }
         SpringApplication.run(ProductionApplication.class, args);

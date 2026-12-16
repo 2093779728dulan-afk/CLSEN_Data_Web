@@ -1,31 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { analysisFixture } from "../../src/features/products/ProductDetailAnalysisView.fixtures";
-import type { AnalysisQuery } from "../../src/features/products/salesAnalysisApi";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
-test("detail restores URL semantics, safe source text, null gaps and responsive layout", async ({ page }) => {
-  const unsafe = "<img src=x onerror=alert(1)>";
-  await page.route(url => url.pathname.startsWith("/api/"), async route => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 1, username: "viewer", display_name: "查看人员", roles: ["viewer"] } });
-    if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "美国站", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
-    if (url.pathname.endsWith("/analysis-fields")) return route.fulfill({ json: { fields: [{ report_type: "business_report", key: "sku", source_header: "SKU", access: "readable", source_type: "text", unit: null }] } });
-    if (url.pathname.endsWith("/analysis")) {
-      const value = analysisFixture(Object.fromEntries(url.searchParams) as unknown as AnalysisQuery, "no-reports");
-      return route.fulfill({ json: { ...value, observations: url.searchParams.has("include_source_fields") ? [{ report_type: "business_report", source_key_id: "1", version_id: "1", sku_id: "11", report_date: "2026-08-24", values: { sku: unsafe } }] : [] } });
-    }
-    return route.fulfill({ status: 404, json: {} });
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/products/501?from=2026-08-22&to=2026-08-24&grain=day&dimension=total&series=obsolete");
-  await expect(page.getByRole("heading", { level: 1, name: "标准轻量夹克" })).toBeVisible();
-  const trend = page.getByRole("region", { name: "期间销售趋势" });
-  await expect(trend).toContainText("无报表");
-  await expect(page).not.toHaveURL(/series=/);
-  await page.getByRole("button", { name: "查看日报源字段", exact: true }).click();
-  const source = page.getByRole("region", { name: "日报源字段", exact: true });
-  await expect(source).toContainText(unsafe); await expect(source.locator("img")).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole("combobox", { name: "趋势分组", exact: true })).toHaveValue("day");
-  await expect(trend).toContainText("无报表");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-});
+const m=(value:number|string|null,state="observed")=>({denominator:state==="undefined_denominator"?0:null,expected_days:31,is_partial:false,null_reason:state==="undefined_denominator"?"undefined_denominator":null,numerator:null,observed_days:31,source_completeness:"complete",value,value_state:state});
+const metrics={units:m(1),sales:m("10.00"),returns:m(0,"zero"),sessions:m(2),conversion:m("0.500000")};
+const detail={available_series:Array.from({length:9},(_,i)=>({active:i<8,dimension:"color",key:`color-${i}`,label:`颜色 ${i+1}`,sort_order:i,total:m(i)})),effective_return_basis:"event_date",permissions:{can_approve_high_risk:false,can_approve_normal:false,can_download_original:false,can_manage_catalog:false,can_submit:false,can_view_catalog_history:true,can_view_evidence_history:true},provenance:{catalog_version:7,consistent_as_of:"2026-08-24T10:00:00Z",fact_basis:"current"},series:[{key:"color-0",points:[{date:"2026-08-23",denominator:null,null_reason:null,numerator:null,source_completeness:"complete",value:0,value_state:"zero"},{date:"2026-08-24",denominator:null,null_reason:"missing_report",numerator:null,source_completeness:"partial",value:null,value_state:"missing_report"}]}],source_report_coverage:{contributing_report_date_from:"2026-08-22",contributing_report_date_to:"2026-08-24",coverage_from:"2026-07-25",coverage_to:"2026-08-24",days:[]},style:{color_count:3,size_count:9,sku_count:10,standard_name:"标准轻量夹克",status:"enabled",style_code:"10001",style_id:"501"},style_reconciliation:{metric_status:{conversion:"evaluable",returns:"evaluable",sales:"evaluable",sessions:"evaluable",units:"evaluable"}},summary:{metrics},trend_effective_return_basis:null,variants:[{internal_display_sku:"SKU-001",metrics,seller_sku_aliases:[{is_truncated:false,is_unsafe:true,preview:"<danger>",sha256:"sha256:1234567890abcdef",source_ref_id:"ref-1"}],sku_id:"1",standard_color:"颜色 1",standard_size:"M",status:"enabled"}]};
+async function install(page:Page){await page.route((url)=>url.pathname.startsWith("/api/"),async(route:Route)=>{const path=new URL(route.request().url()).pathname;if(path==="/api/auth/me")return route.fulfill({json:{id:1,username:"viewer",display_name:"查看人员",roles:["viewer"]}});if(path==="/api/data-calendar/site-context")return route.fulfill({json:{site_id:1,site_code:"US",display_name:"美国站",site_config_version_id:2,source_timezone:"America/Los_Angeles",reporting_timezone:"America/Los_Angeles",currency_code:"USD"}});if(path==="/api/dashboard/styles/501/card")return route.fulfill({json:detail});return route.fulfill({json:{}});});}
+test("detail restores URL semantics, safe aliases, null gaps and responsive layout",async({page})=>{await page.setViewportSize({width:390,height:844});await install(page);const selected=Array.from({length:8},(_,index)=>`color-${index}`).join(",");await page.goto(`/products/501?metric=units&dimension=color&series=${selected}`);await expect(page.getByRole("heading",{level:1,name:"标准轻量夹克"})).toBeVisible();await expect(page.getByRole("img",{name:/产品每日趋势/})).toBeVisible();await expect(page.getByRole("region",{name:"趋势每日点矩阵"}).getByRole("row").filter({hasText:"2026-08-24"}).getByRole("cell",{name:/无报表/})).toBeVisible();await page.locator("summary").filter({hasText:"1 个来源别名"}).click();await expect(page.getByText("[含危险字符的来源]")).toBeVisible();await expect(page.getByRole("checkbox",{name:"颜色 9"})).toBeDisabled();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);await page.reload();await expect(page).toHaveURL(/series=color-0%2Ccolor-1/);});

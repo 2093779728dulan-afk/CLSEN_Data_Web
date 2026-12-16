@@ -31,8 +31,6 @@ export function useProductionLeave(dirty: boolean, busy: boolean, unknown = fals
   </>;
   return {
     allowLeave: () => { bypass.current = true; },
-    continueEditing: () => { if (blocker.state === "blocked") blocker.reset(); },
-    discardAndLeave: () => { if (blocker.state === "blocked" && !busy && !unknown) { bypass.current = true; blocker.proceed(); } },
     blocked: blocker.state === "blocked",
     prompt: <ProductionConfirmDialog open={blocker.state === "blocked"} onOpenChange={open => { if (!open && blocker.state === "blocked") blocker.reset(); }} title={title} description={description}>{actions}</ProductionConfirmDialog>,
   };

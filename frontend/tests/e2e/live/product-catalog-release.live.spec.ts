@@ -27,7 +27,7 @@ test("release build serves approved catalog and P0 analytics without dev runtime
     "data-product-analytics-source",
     "p0_catalog",
   );
-  await expect(viewerPage.getByRole("heading", { level: 1, name: "经营数据核对", exact: true })).toBeVisible();
+  await expect(viewerPage.getByRole("heading", { level: 1, name: "产品总表" })).toBeVisible();
   const ledger = await viewerRequest.get("/api/dashboard/style-ledger", {
     params: { from: "2025-07-17", to: "2025-07-17" },
   });

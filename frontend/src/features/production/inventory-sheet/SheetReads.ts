@@ -1,9 +1,8 @@
 import { requestApi } from '../../../api/client';
 import type { ProductionReadCache } from '../../../api/productionReadCache';
-import type { Quantity, SheetResponse, SheetSku, SheetStyle } from './model';
+import type { Quantity, SheetResponse, SheetSku } from './model';
 
-type PackedSheet = Omit<SheetResponse, 'rows' | 'totals' | 'style_summaries'> & {
-  style_summaries?: (Omit<SheetStyle, 'values' | 'members'> & { values: Record<string, number>; members: (Omit<SheetSku, 'values'> & { values: Record<string, number> })[] })[];
+type PackedSheet = Omit<SheetResponse, 'rows' | 'totals'> & {
   quantity_pool: Quantity[];
   rows: (Omit<SheetSku, 'values'> & { values: Record<string, number> })[];
   totals: Record<string, number>;
@@ -11,10 +10,9 @@ type PackedSheet = Omit<SheetResponse, 'rows' | 'totals' | 'style_summaries'> & 
 
 function unpack(value: SheetResponse | PackedSheet): SheetResponse {
   if (!('quantity_pool' in value)) return value;
-  const { quantity_pool: pool, rows, totals, style_summaries, ...rest } = value;
+  const { quantity_pool: pool, rows, totals, ...rest } = value;
   const quantities = (items: Record<string, number>) => Object.fromEntries(Object.entries(items).map(([key, index]) => [key, pool[index]!]));
-  return { ...rest, rows: rows.map(row => ({ ...row, values: quantities(row.values) })), totals: quantities(totals),
-    ...(style_summaries ? { style_summaries: style_summaries.map(style => ({ ...style, values: quantities(style.values), members: style.members.map(member => ({ ...member, values: quantities(member.values) })) })) } : {}) };
+  return { ...rest, rows: rows.map(row => ({ ...row, values: quantities(row.values) })), totals: quantities(totals) };
 }
 
 type Read = { controller: AbortController; promise: Promise<SheetResponse> };

@@ -1,6 +1,6 @@
 import css from "./CoverageReconciliation.module.css";
 import type { components } from "../../api/generated";
-import { formatCoverage } from "./metricFormatting";
+import { formatCoverage, formatMoney } from "./metricFormatting";
 import { LinkButton, StatusBadge } from "../../design-system";
 
 type SiteCoverage = components["schemas"]["SiteCoverage"];
@@ -26,20 +26,19 @@ function CoverageLine({ label, block }: { label: string; block: SiteCoverage["bu
   </div>;
 }
 
-function totalCell(value: number | string | null) {
+function totalCell(value: number | string | null, money = false) {
   if (value === null) return "不可计算";
-  return typeof value === "number" ? value.toLocaleString("zh-CN") : value;
+  return money ? formatMoney(String(value)) : typeof value === "number" ? value.toLocaleString("zh-CN") : value;
 }
 
 function BucketRow({ label, totals }: { label: string; totals: MetricTotals }) {
   const conversion = totals.conversion_numerator === null || totals.conversion_denominator === null
     ? "不可计算" : `${totals.conversion_numerator}/${totals.conversion_denominator}`;
-  return <tr><th scope="row">{label}</th><td>{totalCell(totals.units)}</td>
+  return <tr><th scope="row">{label}</th><td>{totalCell(totals.units)}</td><td>{totalCell(totals.sales, true)}</td>
     <td>{totalCell(totals.returns)}</td><td>{totalCell(totals.sessions)}</td><td>{conversion}</td></tr>;
 }
 
-export function CoverageReconciliation({ coverage, reconciliation, from, to, returnBasis, canManageCatalog = false }: {
-  canManageCatalog?: boolean;
+export function CoverageReconciliation({ coverage, reconciliation, from, to, returnBasis }: {
   coverage: SiteCoverage;
   reconciliation: SiteReconciliation;
   from?: string;
@@ -55,7 +54,7 @@ export function CoverageReconciliation({ coverage, reconciliation, from, to, ret
     </div>
     <p className={css.hint}>比率沿用响应中的小数读数，— 表示无可用比率。横向滚动可核对完整指标，转化分子/分母保留原值。</p>
     <div className={css.scroller} role="region" aria-label="六桶指标对账" tabIndex={0}>
-      <table className={css.table} aria-label="六桶指标对账"><thead><tr><th scope="col">桶</th><th scope="col">销量</th><th scope="col">退货</th><th scope="col">会话</th><th scope="col">转化分子/分母</th></tr></thead><tbody>
+      <table className={css.table} aria-label="六桶指标对账"><thead><tr><th scope="col">桶</th><th scope="col">销量</th><th scope="col">销售额</th><th scope="col">退货</th><th scope="col">会话</th><th scope="col">转化分子/分母</th></tr></thead><tbody>
         <BucketRow label={bucketLabels.source} totals={reconciliation.source_totals} />
         <BucketRow label={bucketLabels.mapped} totals={reconciliation.mapped_totals} />
         <BucketRow label={bucketLabels.unmatched} totals={reconciliation.unmatched_totals} />
@@ -64,7 +63,7 @@ export function CoverageReconciliation({ coverage, reconciliation, from, to, ret
         <BucketRow label={bucketLabels.unresolved} totals={reconciliation.unresolved_duplicate_totals} />
       </tbody></table>
     </div>
-    {canManageCatalog && from && to && (Number(reconciliation.unmatched_totals.units ?? 0) > 0 || Number(reconciliation.unmatched_totals.returns ?? 0) > 0) && <div className={css.callout}>
+    {from && to && (Number(reconciliation.unmatched_totals.units ?? 0) > 0 || Number(reconciliation.unmatched_totals.returns ?? 0) > 0) && <div className={css.callout}>
       <div><strong>商品汇总尚未覆盖全部来源</strong><span>当前范围仍有未归属 Seller SKU；它们保留在来源总量中，但不会伪装成某个商品。</span></div>
       <LinkButton to={`/catalog/unmatched?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&return_basis=${returnBasis ?? "event_date"}&return_to=${encodeURIComponent(`/products?from=${from}&to=${to}&return_basis=${returnBasis ?? "event_date"}&fact_basis=current`)}`}>查看待归属及影响</LinkButton>
     </div>}

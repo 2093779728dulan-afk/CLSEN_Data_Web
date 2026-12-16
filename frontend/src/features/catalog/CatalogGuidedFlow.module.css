@@ -1,5 +1,5 @@
 .entry { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
-.dialog { width:min(960px,calc(100vw - 48px)); max-width:960px; height:auto; max-height:calc(100dvh - 48px); overflow:clip; border-radius:24px; background:var(--color-surface); }
+.dialog { width:min(960px,calc(100vw - 48px)); max-width:960px; height:min(720px,calc(100dvh - 48px)); overflow:clip; border-radius:24px; background:var(--color-surface); }
 .dialog > header { align-items:center; padding:12px 20px 8px; background:var(--color-surface); border-bottom:0; }
 .dialog > header h2 { font-size:20px; line-height:1.4; font-weight:600; }
 .dialog > div:last-child { display:flex; flex:1; min-height:0; overflow:clip; }
@@ -31,7 +31,7 @@
 .workflow > [role=alert] { padding:16px; background:var(--color-warning-bg); border-radius:12px; }
 .content :global(.section-kicker), .content [data-field-hint] { display:none; }
 @media(max-width:700px) {
- .dialog { width:calc(100vw - 24px); height:auto; max-height:calc(100dvh - 32px); border-radius:20px; }
+ .dialog { width:calc(100vw - 24px); height:calc(100dvh - 32px); border-radius:20px; }
  .dialog > header { padding:10px 16px 8px; }
  .modeSwitch { margin-inline:16px; margin-bottom:10px; }
  .modeSwitch button { padding-inline:12px; }
@@ -46,7 +46,7 @@
  .workflow > :global(.ui-status), .workflow > [role=alert] { margin-inline:16px; }
 }
 
-.dialog.startDialog { height:auto; }
+.dialog.startDialog { height:min(480px,calc(100dvh - 48px)); }
 
 .content [data-report-content] :is(div, section, fieldset, label) { min-width:0; }
 .content [data-report-content] input[type=file] { width:100%; min-width:0; }

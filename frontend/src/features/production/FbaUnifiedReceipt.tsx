@@ -5,7 +5,6 @@ import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "
 import { Button, FormField, Input, LinkButton, Menu, StatusMessage } from "../../design-system";
 import { StockDetailWindow } from "./StockDetailWindow";
 import { FbaFileUpload } from "./FbaFileUpload";
-import { FbaTaskActions } from "./FbaReportHistory";
 import { FbaIdentityExtension } from "./FbaIdentityExtension";
 import { ReceiptQuantityPreview } from "./ReceiptQuantityPreview";
 import { useCommand, useLoad } from "./useProductionApi";
@@ -31,12 +30,6 @@ type DestinationState = {
   reference_dispatch?:ReferenceDispatch;
 };
 const api = "/api/production/fba";
-function FbaReceiptSubtask(props:Parameters<typeof StockDetailWindow>[0]){
-  const container=useContext(StockWindowContainer);const panel=useRef<HTMLElement>(null);
-  useEffect(()=>{if(container&&props.open){panel.current?.scrollIntoView?.({block:"start"});panel.current?.focus();}},[container,props.open]);
-  if(!container)return <StockDetailWindow {...props}/>;
-  return props.open?<section ref={panel} tabIndex={-1} aria-label={props.title}><h3>{props.title}</h3>{props.children}</section>:null;
-}
 const integer = (value: string) => /^[1-9][0-9]{0,8}$/.test(value);
 const amount = (value?: string | null) => value && /^-?[0-9]+$/.test(value) ? BigInt(value) : 0n;
 function linkedUnits(line: FbaReceiptLine) { return line.decision === "SAME" ? amount(line.quantity) : (line.receipt_links || []).reduce((sum, link) => sum + amount(link.units), 0n); }
@@ -357,7 +350,6 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, referenceDisp
   const postedBatches=data.batches.filter(batch=>batch.scope_id===scope.id&&batch.shipment_id===shipment.id&&batch.source_kind==="MANUAL"&&batch.status==="POSTED");
   const toolTitles={upload:"关联验收单",history:"接收记录",reports:"已上传验收单",files:"文件与记录",time:"接收时间",add:"添加收货明细"};
   return <section className={styles.editor} aria-label="统一到仓接收表">
-    <div hidden={!!windowContainer&&(!!pendingImport||fillPrompt)}>
     <div className={styles.heading}>
       <h2>{tool?toolTitles[tool]:complete?(referenceDispatch?"本票已收齐":"本批已收齐"):"验收明细"}</h2>
       <span>已发 {referenceKnown?shipped.toString():"待分配"} · 已接收 {received.toString()}{settled>0n?` · 差异结案 ${settled}`:""}{referenceKnown&&(referenceDispatch||pending>0n)?` · 待收 ${referenceRows.some(item=>item.pending_units===null)?"待核":pending}`:""}</span>
@@ -406,7 +398,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, referenceDisp
     <div hidden={(!!tool&&tool!=="upload")||(complete&&tool!=="upload")} className={styles.formBody}>
     <div hidden={review} className={styles.formBody}>
     <section ref={importSection} className={styles.import} aria-label="导入收货表">
-      <FbaFileUpload canWrite={canWrite} compact path={`${api}/uploads?scope_id=${scope.id}&shipment_id=${shipment.id}`} label="FBA收货表" disabled={locked || review} onGuardChange={uploadGuard} saved={result => {
+      <FbaFileUpload compact path={`${api}/uploads?scope_id=${scope.id}&shipment_id=${shipment.id}`} label="FBA收货表" disabled={locked || review} onGuardChange={uploadGuard} saved={result => {
         if("rows" in result)
           receiveReport(result);
       }} /></section>
@@ -465,13 +457,13 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, referenceDisp
       <p>本次确认 {total.toString()} 件，新增入库 {(total - linked).toString()} 件，关联已有接收 {linked.toString()} 件。</p>
       {selected.some(line => !line.batch_id) && <p>手工接收日期 {value.business_date}</p>}
       {selected.filter(line => line.batch_id).map(line => <p key={line.line_id}>{catalog.find(sku => sku.sku_id === line.sku_id)?.code || line.sku_id} · 报告接收日期 {sourceRow(line)?.business_date} · {sourceRow(line)?.raw.Disposition || "可售"}</p>)}
-      <p>{value.reason}</p>{changes.map(line => <p key={line.line_id}>{catalog.find(sku => sku.sku_id === line.sku_id)?.code || line.sku_id} 原表 {sourceRow(line)?.quantity} → {line.selected ? line.quantity : "本次不接收"} {line.adjustment_reason}</p>)}<FbaTaskActions hidden={!!tool||!!pendingImport||fillPrompt}><Button variant="primary" disabled={locked || dirty || !record} onClick={() => record && command.submit(`${api}/commands/unified-confirm`, { batch_id: record.id, expected_revision: record.revision })}>{total===linked?`确认关联 ${linked} 件`:`确认新增 ${total-linked} 件`}</Button>
-      <Button variant="quiet" disabled={locked} onClick={() => setReview(false)}>返回修改</Button></FbaTaskActions>
+      <p>{value.reason}</p>{changes.map(line => <p key={line.line_id}>{catalog.find(sku => sku.sku_id === line.sku_id)?.code || line.sku_id} 原表 {sourceRow(line)?.quantity} → {line.selected ? line.quantity : "本次不接收"} {line.adjustment_reason}</p>)}<Button variant="primary" disabled={locked || dirty || !record} onClick={() => record && command.submit(`${api}/commands/unified-confirm`, { batch_id: record.id, expected_revision: record.revision })}>{total===linked?`确认关联 ${linked} 件`:`确认新增 ${total-linked} 件`}</Button>
+      <Button variant="quiet" disabled={locked} onClick={() => setReview(false)}>返回修改</Button>
     </section>}
-    {!review && !complete && <FbaTaskActions className={styles.footer} hidden={!!tool||!!pendingImport||fillPrompt}>
+    {!review && !complete && <div className={styles.footer}>
       <Button variant="secondary" disabled={locked || !dirty} onClick={() => save()}>保存草稿</Button>
       <Button variant="primary" disabled={locked || fileGuard.dirty || workbookGuard.dirty || !selected.length} onClick={() => save(true)}>核对收货{total > 0n ? ` ${total} 件` : ""}</Button>
-    </FbaTaskActions>}
+    </div>}
     </div>
     {!tool&&complete&&<div className={`${styles.grid} ${styles.resultGrid}`} tabIndex={0}><table aria-label="本批验收结果"><thead><tr><th>商品规格</th><th>已发</th><th>已接收</th><th>待收</th></tr></thead><tbody>{[...new Set(bindings.map(item=>item.sku_id))].map(sku=><tr key={sku}><th scope="row">{catalog.find(item=>item.sku_id===sku)?.code||sku}</th><td>{referenceQuantity(sku,"shipped_units").toString()}</td><td>{referenceQuantity(sku,"received_units").toString()}</td><td/></tr>)}</tbody></table></div>}
     <section hidden={tool!=="reports"} className={styles.toolPanel}><ExistingReportPicker data={data} scope={scope} disabled={locked} receive={receiveReport}/></section>
@@ -485,7 +477,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, referenceDisp
       <div className={styles.toolbar}>
         <LinkButton to={`${api}/batches/${record.id}/original`} reloadDocument>下载首次手工记录</LinkButton>
         <LinkButton to={`${api}/batches/${record.id}/export`} reloadDocument>导出接收核对表</LinkButton>
-      </div>{reports.map(report => <LinkButton key={report.id} to={`${api}/batches/${report.id}/original`} reloadDocument>{report.filename}</LinkButton>)}<FbaFileUpload canWrite={canWrite} path={`${api}/batches/${record.id}/reimport`} label="接收核对表回导" disabled={locked || dirty} onGuardChange={reimportGuard} saved={result => {
+      </div>{reports.map(report => <LinkButton key={report.id} to={`${api}/batches/${report.id}/original`} reloadDocument>{report.filename}</LinkButton>)}<FbaFileUpload path={`${api}/batches/${record.id}/reimport`} label="接收核对表回导" disabled={locked || dirty} onGuardChange={reimportGuard} saved={result => {
         if("draft_payload" in result && result.draft_payload) {
           setRecord(result);
           setValue(result.draft_payload);
@@ -499,7 +491,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, referenceDisp
       <div className={styles.historyGrid}><table aria-label="本批已确认接收"><thead><tr><th>实际日期</th><th>FBA货件号</th><th>商品规格</th><th>接收数量</th><th>来源</th></tr></thead><tbody>{(data.events || []).filter(event => event.scope_id === scope.id && event.shipment_id === shipment.id).map(event => <tr key={event.id}><td>{event.occurred_local}</td><td>{event.reference_number || ""}</td><th scope="row">{catalog.find(sku => sku.sku_id === event.sku_id)?.code || event.sku_id}</th><td>{event.units}</td><td title={event.evidence}>{event.correction_of ? "接收更正" : event.source_kind === "MANUAL" ? "手工接收" : "报告接收"}</td></tr>)}</tbody></table></div>
       {(data.receipt_links || []).filter(link => link.shipment_id === shipment.id).map(link => <p key={`${link.batch_id}:${link.source_row}:${link.event_id}`}>{link.filename} 第{link.source_row}行 · 对应接收记录 {link.event_id}，关联 {link.units} 件</p>)}
     </section>
-    </div><FbaReceiptSubtask compact open={!!pendingImport} onClose={() => setPendingImport(undefined)} title="导入收货表" closeLabel="关闭导入核对" dismissDisabled={false} returnFocus={null} viewKey="receipt-import">
+    <StockDetailWindow compact open={!!pendingImport} onClose={() => setPendingImport(undefined)} title="导入收货表" closeLabel="关闭导入核对" dismissDisabled={false} returnFocus={null} viewKey="receipt-import">
       {pendingImport && <>
         <p className={styles.importFilename}>{pendingImport.filename}</p>
         <div className={styles.dateSummary} aria-label="按业务日期核对">{[...new Set(previewRows.map(row=>row.business_date))].sort().map(day=>{const rows=previewRows.filter(row=>row.business_date===day);const review=rows.filter(needsOverlapReview);return <p key={day}><time>{day}</time><span>待核对 {review.length} 行</span><span>待新增确认 {rows.length-review.length} 行</span></p>;})}</div>
@@ -529,12 +521,12 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, referenceDisp
         <Button variant="secondary" onClick={() => setPendingImport(undefined)}>取消</Button>
         <Button variant="primary" onClick={applyImport}>填入收货表</Button>
       </div>
-    </FbaReceiptSubtask>
-    <FbaReceiptSubtask compact open={fillPrompt} onClose={() => setFillPrompt(false)} title="覆盖已选商品数量？" closeLabel="关闭覆盖提醒" dismissDisabled={false} returnFocus={null} viewKey="receipt-fill">
+    </StockDetailWindow>
+    <StockDetailWindow compact open={fillPrompt} onClose={() => setFillPrompt(false)} title="覆盖已选商品数量？" closeLabel="关闭覆盖提醒" dismissDisabled={false} returnFocus={null} viewKey="receipt-fill">
       <p>将已选手工商品的本次收货数量填为当前待收。</p>
       <Button variant="secondary" onClick={() => setFillPrompt(false)}>保留原输入</Button>
       <Button onClick={()=>fillPending(true)}>覆盖填入</Button>
-    </FbaReceiptSubtask>
+    </StockDetailWindow>
   </section>;
 }
 function ExistingReportPicker({ data, scope, disabled, receive }: {

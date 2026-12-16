@@ -21,6 +21,7 @@ from app.maintenance.schema_compatibility import (
     schema_event,
 )
 from app.maintenance.schema_revision import CURRENT_SCHEMA_REVISION
+from app.recovery import runtime_schema_revision
 
 
 def _database_settings(
@@ -58,7 +59,7 @@ def run_preflight(
     except SQLAlchemyError as error:
         raise SchemaCompatibilityFailure(
             code=SchemaCompatibilityCode.DATABASE_UNAVAILABLE,
-            expected_revision=CURRENT_SCHEMA_REVISION,
+            expected_revision=runtime_schema_revision(CURRENT_SCHEMA_REVISION),
             actual_revision=None,
             database_identity=settings.safe_url,
         ) from error
@@ -74,7 +75,7 @@ def _configuration_event(*, component: str) -> dict[str, str | None]:
         "status": "refused",
         "component": component,
         "code": "schema_configuration_invalid",
-        "expected_revision": CURRENT_SCHEMA_REVISION,
+        "expected_revision": runtime_schema_revision(CURRENT_SCHEMA_REVISION),
         "actual_revision": None,
         "database_identity": None,
     }

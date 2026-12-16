@@ -24,7 +24,6 @@ from app.api.catalog_common import (
     require_matching_token,
 )
 from app.api.errors import ApiError
-from app.api.style_analytics import StyleContext
 from app.catalog.models import CatalogWireUuid, StrictCatalogModel
 from app.catalog.queries import CatalogVersionSummary, MySqlCatalogQueries
 from app.catalog.report_selection import (
@@ -157,14 +156,10 @@ def require_supported_catalog(
 
 @router.get("/styles")
 def list_catalog_styles(
-    context: StyleContext,
+    context: CatalogReadContext,
     engine: CatalogEngine,
     contract_version: int = Query(default=1, ge=1, le=2),
     report_source_scope_id: int | None = Query(default=None, gt=0),
-    picker: bool = False,
-    search: str = Query(default="", max_length=100),
-    page: int = Query(default=1, ge=1, le=10000),
-    page_size: int = Query(default=50, ge=1, le=100),
 ) -> Response:
     try:
         if report_source_scope_id is not None:
@@ -178,27 +173,6 @@ def list_catalog_styles(
                 )
             if exists is None:
                 raise ApiError(404, "catalog_scope_not_found", "店铺不存在或无权访问。")
-        if picker:
-            choices = MySqlCatalogQueries(engine).picker_catalog(
-                site_id=context.site_id
-            )
-            text = search.strip().casefold()
-            styles = [
-                item
-                for item in choices["styles"]
-                if not text
-                or text in f"{item['style_code']} {item['standard_name']}".casefold()
-            ]
-            offset = (page - 1) * page_size
-            return catalog_json(
-                {
-                    "catalog_version_id": choices["catalog_version_id"],
-                    "rows": styles[offset : offset + page_size],
-                    "page": page,
-                    "page_size": page_size,
-                    "total_rows": len(styles),
-                }
-            )
         catalog = MySqlCatalogQueries(engine).current_catalog(
             site_id=context.site_id, report_source_scope_id=report_source_scope_id
         )
@@ -213,11 +187,10 @@ def list_catalog_styles(
 @router.get("/styles/{style_id}")
 def get_catalog_style(
     style_id: int,
-    context: StyleContext,
+    context: CatalogReadContext,
     engine: CatalogEngine,
     contract_version: int = Query(default=1, ge=1, le=2),
     report_source_scope_id: int | None = Query(default=None, gt=0),
-    picker: bool = False,
 ) -> Response:
     try:
         if report_source_scope_id is not None:
@@ -231,19 +204,6 @@ def get_catalog_style(
                 )
             if exists is None:
                 raise ApiError(404, "catalog_scope_not_found", "店铺不存在或无权访问。")
-        if picker:
-            choices = MySqlCatalogQueries(engine).picker_catalog(
-                site_id=context.site_id, style_id=style_id
-            )
-            if not choices["styles"]:
-                raise ApiError(404, "catalog_style_not_found", "Style was not found.")
-            return catalog_json(
-                {
-                    "catalog_version_id": choices["catalog_version_id"],
-                    "style": choices["styles"][0],
-                    "variants": choices["variants"],
-                }
-            )
         catalog = MySqlCatalogQueries(engine).current_catalog(
             site_id=context.site_id, report_source_scope_id=report_source_scope_id
         )

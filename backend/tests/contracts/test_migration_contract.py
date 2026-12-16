@@ -48,8 +48,6 @@ EXPECTED_MIGRATIONS = (
     ("0035", "0034", "0035_manual_table_preparation.py"),
     ("0036", "0035", "0036_catalog_shop_memberships.py"),
     ("0037", "0036", "0037_catalog_shop_membership_lineage.py"),
-    ("0038", "0037", "0038_analytics_mcp_grants.py"),
-    ("0039", "0038", "0039_analytics_knowledge_links.py"),
 )
 
 

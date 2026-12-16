@@ -122,53 +122,6 @@ def test_passthrough_commands_preserve_leading_options() -> None:
     assert arguments == ["--backup-directory", "/backup", "--cleanup"]
 
 
-def test_mcp_container_uses_runtime_secret_and_exact_public_host(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    configure = MagicMock()
-    monkeypatch.setattr(entrypoint, "_configure_process_environment", configure)
-    monkeypatch.setenv("APP_DATABASE_URL", "synthetic-runtime-url")
-    monkeypatch.setenv("CLSEN_ANALYTICS_DATABASE_URL", "previous-synthetic-url")
-    monkeypatch.setenv(
-        "CLSEN_ANALYTICS_MCP_PUBLIC_URL", "https://sales.example:8443/mcp"
-    )
-    monkeypatch.setenv("CLSEN_ANALYTICS_SITE_ID", "1")
-    captured: list[str] = []
-
-    def stop(arguments: list[str]) -> None:
-        captured.extend(arguments)
-        raise RuntimeError("exec boundary reached")
-
-    monkeypatch.setattr(entrypoint, "_exec", stop)
-    with pytest.raises(RuntimeError, match="exec boundary reached"):
-        entrypoint.main(["analytics-mcp"])
-    configure.assert_called_once_with(accounts=frozenset({"app"}), include_test=False)
-    assert os.environ["CLSEN_ANALYTICS_DATABASE_URL"] == "synthetic-runtime-url"
-    assert captured[1:4] == ["-m", "app.analytics_mcp", "--transport"]
-    assert captured[-2:] == ["--allowed-host", "sales.example:8443"]
-    assert "synthetic-runtime-url" not in captured
-
-
-@pytest.mark.parametrize(
-    "url", [None, "http://sales.example/mcp", "https://sales.example/api"]
-)
-def test_mcp_container_rejects_missing_or_invalid_https_endpoint(
-    monkeypatch: pytest.MonkeyPatch,
-    url: str | None,
-) -> None:
-    monkeypatch.setattr(entrypoint, "_configure_process_environment", MagicMock())
-    monkeypatch.setenv("APP_DATABASE_URL", "synthetic-runtime-url")
-    monkeypatch.setenv("CLSEN_ANALYTICS_SITE_ID", "1")
-    monkeypatch.delenv("CLSEN_ANALYTICS_MCP_PUBLIC_URL", raising=False)
-    if url is not None:
-        monkeypatch.setenv("CLSEN_ANALYTICS_MCP_PUBLIC_URL", url)
-    execute = MagicMock()
-    monkeypatch.setattr(entrypoint, "_exec", execute)
-    with pytest.raises(ValueError):
-        entrypoint.main(["analytics-mcp"])
-    execute.assert_not_called()
-
-
 @pytest.mark.parametrize("empty", [False, True])
 def test_reset_test_database_keeps_empty_replay_separate_from_current_head(
     monkeypatch: pytest.MonkeyPatch, empty: bool

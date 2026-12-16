@@ -429,11 +429,6 @@ def parse_review_payload(raw: bytes, batch: dict[str, Any]) -> dict[str, Any]:
                     result[-1]["receipt_links"] = links
                     result[-1]["adjustment_reason"] = r[10]
                 previous = previous_decisions.get(r[0], {})
-                if previous.get("decision") == "HISTORY":
-                    if r[1] != "HISTORY":
-                        raise ValueError("historical row is read-only")
-                    # Keep the server's historical cutoff and reason on reimport.
-                    result[-1] = dict(previous)
                 if previous.get("historical_receipt"):
                     # A workbook edits decisions, never grants historical authority.
                     # Retain the server's proof for this same original batch/row.

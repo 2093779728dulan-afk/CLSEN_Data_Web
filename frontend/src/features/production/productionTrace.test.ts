@@ -71,15 +71,3 @@ it("derives order stages from line facts without inferring dispatch or transport
  expect(orderStageProgress({...received,lines:[{...received.lines[0]!,production_direct_units:"60",received_units:"20"}]})).toEqual({label:"部分入库",percent:50});
  expect(orderStageProgress({...received,lines:[{...received.lines[0]!,received_units:"200"},{...received.lines[0]!,id:"12",received_units:"0"}]}).percent).toBe(50);
 });
-
-it("keeps manual short completion separate from pending receipts and quantity percentage",()=>{
- const short:Document={...order,production_completion_state:"COMPLETED",lines:order.lines!.map(l=>({...l,production_direct_units:"0"}))};
- const graph=orderTrace(short,"SIM");expect(graph.nodes.find(n=>n.stage==="production")).toMatchObject({status:"生产已完成",tone:"done",percent:80});expect(graph.nodes.find(n=>n.stage==="receipt")).toMatchObject({percent:75});expect(orderStage(short)).toBe("部分入库");
- const received:Document={...short,lines:short.lines!.map(l=>({...l,received_units:"80"}))};expect(orderStage(received)).toBe("生产已完成 · 当前无待入库");
- const chain=chainTrace({id:"SIM",orders:[short],shipments:[],completed:false},"SIM");expect(chain.nodes.find(n=>n.stage==="production")).toMatchObject({status:"生产已完成",remaining:"0"});expect(chain.nodes.find(n=>n.stage==="receipt")).toMatchObject({remaining:"20",percent:75});
-});
-it("does not turn quantity attainment or unknown production into an automatic decision",()=>{
- const active:Document={...order,production_completion_state:"OPEN",lines:order.lines!.map(l=>({...l,produced_units:"100",received_units:"100",production_direct_units:"0"}))};
- expect(orderTrace(active,"SIM").nodes.find(n=>n.stage==="production")).toMatchObject({status:"数量已达计划 · 待人工确认",tone:"partial"});
- const unknown:Document={...active,production_completion_state:"COMPLETED",lines:active.lines!.map(l=>({...l,produced_units:null}))};expect(orderStage(unknown)).toBe("生产已完成 · 数量待核");expect(orderTrace(unknown,"SIM").nodes.find(n=>n.stage==="receipt")?.percent).toBeUndefined();
-});

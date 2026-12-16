@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { requestApi, writeApi } from '../../../api/client';
+import { requestApi } from '../../../api/client';
 import { AuthzGenerationProvider } from '../../../app/AuthzGenerationContext';
 import { InventoryOverviewSheet } from './InventoryOverviewSheet';
 import type { Quantity, SheetResponse } from './model';
@@ -10,7 +10,6 @@ import type { Quantity, SheetResponse } from './model';
 vi.mock('../../../api/client', async importOriginal => ({
   ...await importOriginal<typeof import('../../../api/client')>(),
   requestApi: vi.fn(),
-  writeApi: vi.fn(),
 }));
 
 const options = {
@@ -34,109 +33,9 @@ function sheet(date: string, units: string): SheetResponse {
 }
 
 function open(entry = '/home') {
-  const target = new URL(entry, 'http://localhost');
-  if (!target.searchParams.has('sheet_view')) target.searchParams.set('sheet_view', 'skus');
-  entry = target.pathname + target.search;
   const router = createMemoryRouter([{ path: '/home', element: <AuthzGenerationProvider boundary={{ principalId: 1, siteId: 1, siteConfigVersionId: 1, roles: ['admin'] }} onRevoked={vi.fn()}><InventoryOverviewSheet /></AuthzGenerationProvider> }], { initialEntries: [entry] });
   return render(<RouterProvider router={router} />);
 }
-
-it('shows every selected style at once and loads only the expanded style quantities with retry', async () => {
-  const template = sheet(options.today, '3');
-  const members = Array.from({ length: 21 }, (_, index) => ({ ...template.rows[0]!, sku_id: String(index + 1), style_id: String(index + 1), style_code: `SIM-${1000 + index}`, sku: `SIM-${1000 + index}-Sand-M` }));
-  const overview: SheetResponse = { ...template, rows: [], display_styles: members.map(member => ({ id: member.style_id, style_code: member.style_code, sku_count: 1 })), style_summaries: members.map(member => ({ style_id: member.style_id, style_code: member.style_code, sku_count: 1, values: member.values, members: [{ ...member, values: { available: member.values.available! } }] })), settings: { ...template.settings, style_ids: members.map(member => member.style_id) } };
-  let fail = true;
-  vi.mocked(requestApi).mockImplementation(path => {
-    if (path.endsWith('/options')) return Promise.resolve(options);
-    if (path.includes('/export?')) return Promise.resolve(new Blob(['fictional workbook']));
-    const query = new URL(path, 'http://localhost').searchParams;
-    if (query.get('style_id')) {
-      if (fail) { fail = false; return Promise.reject(new Error('模拟规格读取失败')); }
-      return Promise.resolve({ ...template, rows: members.filter(member => member.style_id === query.get('style_id')) });
-    }
-    return Promise.resolve(query.get('style_overview') === '1' ? overview : { ...template, rows: members.slice(0, 4), pagination: { page: 1, page_size: 50, total_styles: 21, total_skus: 21, total_pages: 5 } });
-  });
-  open('/home?sheet_view=styles');
-  await screen.findByLabelText('展开款号SIM-1020');
-  expect(screen.getAllByLabelText(/^展开款号/)).toHaveLength(21);
-  expect(screen.getByText('已展示 21 款')).toBeVisible();
-  expect(screen.getByLabelText('库存状态筛选').closest('label')).toHaveAttribute('title', '全部 · 21款 / 21 SKU');
-  expect(screen.queryByRole('navigation', { name: '分页' })).not.toBeInTheDocument();
-  expect(vi.mocked(requestApi).mock.calls.some(([path]) => path.includes('style_id='))).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: '设置款号' }));
-  expect(await screen.findByRole('dialog', { name: '设置首页展示款号' })).toBeVisible();
-  expect(screen.getByRole('checkbox', { name: 'SIM-1020' })).toBeChecked();
-  fireEvent.click(screen.getByRole('button', { name: '取消' }));
-  fireEvent.click(screen.getByLabelText('展开款号SIM-1020'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('模拟规格读取失败');
-  expect(screen.getByLabelText('展开款号SIM-1000')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '重试规格明细' }));
-  await screen.findByText('SIM-1020-Sand-M');
-  const styleCalls = vi.mocked(requestApi).mock.calls.filter(([path]) => path.includes('style_id='));
-  expect(styleCalls).toHaveLength(2);
-  expect(styleCalls.every(([path]) => new URL(path, 'http://localhost').searchParams.get('style_id') === '21')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '分页明细' }));
-  await screen.findByRole('navigation', { name: '分页' });
-  expect(screen.getAllByLabelText(/^展开款号/)).toHaveLength(4);
-  fireEvent.click(screen.getByRole('button', { name: '全部款式' }));
-  await screen.findByLabelText('展开款号SIM-1020');
-  expect(screen.getAllByLabelText(/^展开款号/)).toHaveLength(21);
-  const NativeURL = URL;
-  const revokeObjectURL = vi.fn();
-  vi.stubGlobal('URL', class extends NativeURL { static override createObjectURL = vi.fn(() => 'blob:fictional-overview'); static override revokeObjectURL = revokeObjectURL; });
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-  fireEvent.click(screen.getByRole('button', { name: '导出 Excel' }));
-  await waitFor(() => expect(vi.mocked(requestApi).mock.calls.some(([path]) => path.includes('/export?'))).toBe(true));
-  const exportPath = vi.mocked(requestApi).mock.calls.find(([path]) => path.includes('/export?'))![0];
-  const exportQuery = new URL(exportPath, 'http://localhost').searchParams;
-  expect(exportQuery.get('style_order')?.split(',')).toHaveLength(21);
-  expect(exportQuery.has('sku_order')).toBe(false);
-  expect(exportQuery.has('style_page')).toBe(false);
-  await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:fictional-overview'), { timeout: 2000 });
-}, 15000);
-
-it('shows pagination above the table and returns to the first page after saving display styles', async () => {
-  let selected = ['1', '2'];
-  let revision = '1';
-  const displayStyles = ['1202', '1303', '1404'].map((style_code, index) => ({ id: String(index + 1), style_code, sku_count: 1 }));
-  vi.mocked(requestApi).mockImplementation(path => {
-    if (path.endsWith('/options')) return Promise.resolve(options);
-    const page = Number(new URL(path, 'http://localhost').searchParams.get('style_page') || '1');
-    const value = sheet(options.today, '3');
-    value.rows = value.rows.map(row => ({ ...row, style_id: String(page), style_code: displayStyles[page - 1]!.style_code }));
-    value.settings = { ...value.settings, style_ids: selected, revision };
-    value.display_styles = displayStyles;
-    value.pagination = { page, page_size: 1, total_styles: selected.length, total_pages: selected.length, total_skus: selected.length };
-    return Promise.resolve(value);
-  });
-  vi.mocked(writeApi).mockImplementation((_path, options) => {
-    selected = (options!.body as { style_ids: string[] }).style_ids;
-    revision = '2';
-    return Promise.resolve({ style_ids: selected, revision, can_manage: true, sku_alert_settings: {} });
-  });
-  const first = open('/home?sheet_page=2');
-  await screen.findByRole('button', { name: '展开款号1303' });
-  await userEvent.click(screen.getByRole('button', { name: '更多' }));
-  await userEvent.click(screen.getByRole('menuitem', { name: '设置展示款号' }));
-  await userEvent.click(screen.getByRole('checkbox', { name: '1404' }));
-  await userEvent.click(screen.getByRole('button', { name: '保存展示款号' }));
-  await screen.findByRole('button', { name: '展开款号1202' });
-  expect(selected).toEqual(['1', '2', '3']);
-  expect(screen.getByText('本页 1 款 / 共 3 款')).toBeVisible();
-  const pager = screen.getByRole('navigation', { name: '分页' });
-  const table = screen.getByRole('table', { name: '完整库存销售退货总表' });
-  expect(pager.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-  await userEvent.click(screen.getByRole('button', { name: '下一页' }));
-  await screen.findByRole('button', { name: '展开款号1303' });
-  await userEvent.click(screen.getByRole('button', { name: '下一页' }));
-  await screen.findByRole('button', { name: '展开款号1404' });
-  first.unmount();
-  open();
-  await screen.findByRole('button', { name: '展开款号1202' });
-  await userEvent.click(screen.getByRole('button', { name: '更多' }));
-  await userEvent.click(screen.getByRole('menuitem', { name: '设置展示款号' }));
-  expect(screen.getByRole('checkbox', { name: '1404' })).toBeChecked();
-});
 
 it('reads one style page at a time and fetches complete totals only on request', async () => {
   vi.mocked(requestApi).mockImplementation(path => {
@@ -435,9 +334,9 @@ it('prepares the previous period while idle and promotes the same request when c
     const date = new URL(url, 'http://localhost').searchParams.get('as_of')!;
     return date === options.today ? Promise.resolve(sheet(date, '21')) : new Promise(resolve => { finish = resolve; });
   });
-  await act(async () => { open(); await Promise.resolve(); });
+  open();
   await screen.findByRole('button', { name: '展开款号1202' });
-  await act(async () => { idle.at(-1)!(); await Promise.resolve(); });
+  act(() => { idle.at(-1)!(); });
   await waitFor(() => expect(vi.mocked(requestApi).mock.calls.some(([url]) => url.includes('as_of=2026-11-08'))).toBe(true));
   await userEvent.click(screen.getByRole('button', { name: '上一周' }));
   expect(vi.mocked(requestApi).mock.calls.filter(([url]) => url.includes('as_of=2026-11-08'))).toHaveLength(1);
