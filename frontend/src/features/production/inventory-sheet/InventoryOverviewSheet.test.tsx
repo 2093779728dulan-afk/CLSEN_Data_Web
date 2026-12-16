@@ -63,36 +63,49 @@ it('shows every selected style at once and loads only the expanded style quantit
   expect(screen.getByLabelText('库存状态筛选').closest('label')).toHaveAttribute('title', '全部 · 21款 / 21 SKU');
   expect(screen.queryByRole('navigation', { name: '分页' })).not.toBeInTheDocument();
   expect(vi.mocked(requestApi).mock.calls.some(([path]) => path.includes('style_id='))).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: '设置款号' }));
-  expect(await screen.findByRole('dialog', { name: '设置首页展示款号' })).toBeVisible();
-  expect(screen.getByRole('checkbox', { name: 'SIM-1020' })).toBeChecked();
-  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  fireEvent.click(screen.getByText('设置款号'));
+  const picker = within(await screen.findByRole('dialog', { name: '设置首页展示款号' }));
+  expect(picker.getByRole('checkbox', { name: 'SIM-1020' })).toBeChecked();
+  fireEvent.click(picker.getByRole('button', { name: '取消' }));
   fireEvent.click(screen.getByLabelText('展开款号SIM-1020'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('模拟规格读取失败');
+  const detailError = await screen.findByRole('alert');
+  expect(detailError).toHaveTextContent('模拟规格读取失败');
   expect(screen.getByLabelText('展开款号SIM-1000')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '重试规格明细' }));
+  fireEvent.click(within(detailError).getByRole('button', { name: '重试规格明细' }));
   await screen.findByText('SIM-1020-Sand-M');
   const styleCalls = vi.mocked(requestApi).mock.calls.filter(([path]) => path.includes('style_id='));
   expect(styleCalls).toHaveLength(2);
   expect(styleCalls.every(([path]) => new URL(path, 'http://localhost').searchParams.get('style_id') === '21')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '分页明细' }));
+  const views = within(screen.getByLabelText('款式显示方式'));
+  fireEvent.click(views.getByRole('button', { name: '分页明细' }));
   await screen.findByRole('navigation', { name: '分页' });
   expect(screen.getAllByLabelText(/^展开款号/)).toHaveLength(4);
-  fireEvent.click(screen.getByRole('button', { name: '全部款式' }));
+  fireEvent.click(views.getByRole('button', { name: '全部款式' }));
   await screen.findByLabelText('展开款号SIM-1020');
   expect(screen.getAllByLabelText(/^展开款号/)).toHaveLength(21);
   const NativeURL = URL;
   const revokeObjectURL = vi.fn();
   vi.stubGlobal('URL', class extends NativeURL { static override createObjectURL = vi.fn(() => 'blob:fictional-overview'); static override revokeObjectURL = revokeObjectURL; });
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-  fireEvent.click(screen.getByRole('button', { name: '导出 Excel' }));
-  await waitFor(() => expect(vi.mocked(requestApi).mock.calls.some(([path]) => path.includes('/export?'))).toBe(true));
-  const exportPath = vi.mocked(requestApi).mock.calls.find(([path]) => path.includes('/export?'))![0];
-  const exportQuery = new URL(exportPath, 'http://localhost').searchParams;
-  expect(exportQuery.get('style_order')?.split(',')).toHaveLength(21);
-  expect(exportQuery.has('sku_order')).toBe(false);
-  expect(exportQuery.has('style_page')).toBe(false);
-  await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:fictional-overview'), { timeout: 2000 });
+  const exportButton = screen.getByLabelText('导出 Excel');
+  await waitFor(() => expect(exportButton).toBeEnabled());
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => {
+      fireEvent.click(exportButton);
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(vi.mocked(requestApi).mock.calls.some(([path]) => path.includes('/export?'))).toBe(true);
+    const exportPath = vi.mocked(requestApi).mock.calls.find(([path]) => path.includes('/export?'))![0];
+    const exportQuery = new URL(exportPath, 'http://localhost').searchParams;
+    expect(exportQuery.get('style_order')?.split(',')).toHaveLength(21);
+    expect(exportQuery.has('sku_order')).toBe(false);
+    expect(exportQuery.has('style_page')).toBe(false);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:fictional-overview');
+  } finally {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  }
 }, 15000);
 
 it('shows pagination above the table and returns to the first page after saving display styles', async () => {
