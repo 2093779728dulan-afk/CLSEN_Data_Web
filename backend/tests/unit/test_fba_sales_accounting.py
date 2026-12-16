@@ -1,11 +1,13 @@
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 
 import pytest
 from app.api import production, production_fba
 from app.api.errors import ApiError
+from fastapi import Request
+from sqlalchemy.engine import Engine
 
 
 def context(role: str = "data_manager") -> Any:
@@ -18,11 +20,18 @@ def test_viewer_cannot_preview_or_activate_before_any_source_read(
     source = Mock()
     monkeypatch.setattr(production_fba, "sales_accounting_input", source)
     with pytest.raises(ApiError):
-        production_fba.preview_sales_accounting(None, context("viewer"), None, 1)  # type: ignore[arg-type]
+        production_fba.preview_sales_accounting(
+            Request({"type": "http"}), context("viewer"), Mock(spec=Engine), 1
+        )
     with pytest.raises(ApiError):
         production_fba.enable_sales_accounting(
-            None, context("viewer"), None, {}, 1, uuid4()
-        )  # type: ignore[arg-type]
+            Request({"type": "http"}),
+            context("viewer"),
+            Mock(spec=Engine),
+            {},
+            1,
+            uuid4(),
+        )
     source.assert_not_called()
 
 
@@ -33,14 +42,14 @@ def test_public_activation_rejects_client_accounting_overrides(field: str) -> No
     key = uuid4()
     with pytest.raises(ApiError) as error:
         production_fba.enable_sales_accounting(
-            None,
+            Request({"type": "http"}),
             context(),
-            None,  # type: ignore[arg-type]
+            Mock(spec=Engine),
             {"operation_token": str(key), "expected_basis": "basis", field: True},
             1,
             key,
         )
-    assert error.value.detail["code"] == "invalid_command"
+    assert cast(dict[str, Any], error.value.detail)["code"] == "invalid_command"
 
 
 def test_activation_reloads_canonical_sources_under_daily_lock_and_releases_on_error(
@@ -57,9 +66,9 @@ def test_activation_reloads_canonical_sources_under_daily_lock_and_releases_on_e
     key = uuid4()
     with pytest.raises(ApiError):
         production_fba.enable_sales_accounting(
-            None,
+            Request({"type": "http"}),
             context(),
-            engine,  # type: ignore[arg-type]
+            engine,
             {"operation_token": str(key), "expected_basis": "basis"},
             1,
             key,

@@ -357,7 +357,7 @@ function ReceiptEditor({ data, scope, catalog, shipment, bindings, referenceDisp
   const postedBatches=data.batches.filter(batch=>batch.scope_id===scope.id&&batch.shipment_id===shipment.id&&batch.source_kind==="MANUAL"&&batch.status==="POSTED");
   const toolTitles={upload:"关联验收单",history:"接收记录",reports:"已上传验收单",files:"文件与记录",time:"接收时间",add:"添加收货明细"};
   return <section className={styles.editor} aria-label="统一到仓接收表">
-    <div hidden={!!windowContainer&&(!!pendingImport||fillPrompt)}>
+    <div hidden={!!windowContainer&&(!!pendingImport||fillPrompt)} inert={!windowContainer&&(!!pendingImport||fillPrompt)}>
     <div className={styles.heading}>
       <h2>{tool?toolTitles[tool]:complete?(referenceDispatch?"本票已收齐":"本批已收齐"):"验收明细"}</h2>
       <span>已发 {referenceKnown?shipped.toString():"待分配"} · 已接收 {received.toString()}{settled>0n?` · 差异结案 ${settled}`:""}{referenceKnown&&(referenceDispatch||pending>0n)?` · 待收 ${referenceRows.some(item=>item.pending_units===null)?"待核":pending}`:""}</span>

@@ -388,7 +388,8 @@ describe("App", () => {
     currentUser = { id: 3, username: "manager", display_name: "录入审核", roles: ["data_manager"] };
     renderApp(`/review-advanced/${year}-${month}-01`);
 
-    const redDay = await screen.findByRole("button", {
+    const rail = await screen.findByRole("complementary", { name: /每日证据轨/ });
+    const redDay = await within(rail).findByRole("button", {
       name: /需处理：阻断、导入失败或原文件异常/,
     });
     expect(redDay).toHaveClass(workspaceCss.red!);

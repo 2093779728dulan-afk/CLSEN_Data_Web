@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "a11663fc446aa3740db3c1f9ce7263eadf257cb4",
-  "source_tree": "252ae980e51c24990b67351bf9351161e57720d2",
+  "source_sha": "5a9b37666dd661f0a746e5f6669651df0adb4475",
+  "source_tree": "413d33e838a2ae632715c9f7cced2b2e99d72e2e",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -519,8 +519,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/WarehouseTransitSummaryDatabaseTest.java",
-      "git_blob": "652076f4baee02712ff3f7af1d76ccb6b138e281",
-      "sha256": "80f9aa75333bb7d09e951889ef88c58a79ce82021812d25854a0fe6d0bb8b006"
+      "git_blob": "1ebc9dd2d659d3dbd8932c0536ab0258a657782d",
+      "sha256": "421c8e3eefc4400a5cef6ccee98e11f7d3f820b928ab930fa201caf8d965998d"
     },
     {
       "path": "backend/Dockerfile",
@@ -3409,8 +3409,8 @@
     },
     {
       "path": "backend/tests/unit/test_fba_sales_accounting.py",
-      "git_blob": "f1502ffa4ef1a190b4b56e79343957df92322af1",
-      "sha256": "d8d3f98837db283aac95c7b37344bdc3c1298d7a4edac323c99578abc58c2657"
+      "git_blob": "2407862d8dd4ded69e02985660888b684dbaa832",
+      "sha256": "bd28fa66e9c7c8275efe18926960bd010ddec7c3accc00e5b0851b628e836316"
     },
     {
       "path": "backend/tests/unit/test_fba_snapshot.py",
@@ -4314,8 +4314,8 @@
     },
     {
       "path": "frontend/src/app/App.test.tsx",
-      "git_blob": "3aed8f0b90d1b11be69b13d0232d7098b3646ab5",
-      "sha256": "3aa5319b77811e337c41a183fdf1cc898c25a6b2f5228e14b3c899dcad8d118a"
+      "git_blob": "5ceddf9d7fb35ebbb858dfd6b211a17f7b07e929",
+      "sha256": "a1c5d48d65f2911016abf6b62b2f92e442c4b9c24c5b9ccb4de7b9ba5b2ff6ed"
     },
     {
       "path": "frontend/src/app/App.tsx",
@@ -6404,13 +6404,13 @@
     },
     {
       "path": "frontend/src/features/production/FbaUnifiedReceipt.test.tsx",
-      "git_blob": "c044cf745fdf88a68ebbd044852f28e0bc0974de",
-      "sha256": "d6f815fbaa0d2fc3deb6e9aeb2a36c9901870b04b6ff587ed5e0739f3d2db006"
+      "git_blob": "67422f1a5d2d86c1ae8b366926a6963d7d31b617",
+      "sha256": "392effc8575650d774f9421f5f3e8bd489969e59d1681949d1c93abc43616f27"
     },
     {
       "path": "frontend/src/features/production/FbaUnifiedReceipt.tsx",
-      "git_blob": "1edb75529073f94edfa76083e8bc094352f2dafc",
-      "sha256": "8903f35235f44b4ebdc204fb18ed2eb7ec90d62593c9567a44600e954b1c55bb"
+      "git_blob": "b51b976ce3c3ae67a320cc45a2d6c00464c68c8b",
+      "sha256": "de499a0d28a490e1ad098d22fd937c1e2249cf7909d4e1020b26e43b96831961"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.module.css",
@@ -6774,8 +6774,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "5c0cfd003d21438d04772a8f3963a8b7469d2d88",
-      "sha256": "59a8c1a07a9b9f1f213910ebb071d6eaa6c8efe99bce71dc05a989becd501557"
+      "git_blob": "a3d951979c133477c723d93e0e28d69893454c51",
+      "sha256": "99081c7620787ba95a1529ffbc463af1ef66d08486b3dbdde3150d0d69ff1551"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",

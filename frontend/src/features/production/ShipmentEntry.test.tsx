@@ -550,13 +550,29 @@ it("uses an explicit details action and keeps optional plan selection through co
 });
 
 it("removes collapsed rows directly and preserves the remaining quantities and expanded plan",async()=>{
- const table=await openEditableDispatch("40");await selectChoice(within(table).getByRole("combobox",{name:"出货SKU 1"}),"1001");await userEvent.type(within(table).getByRole("textbox",{name:"本次实际数量 1"}),"1");
- for(const n of [2,3]){await userEvent.click(screen.getByRole("button",{name:"添加商品"}));await userEvent.type(within(table).getByRole("textbox",{name:`本次实际数量 ${n}`}),String(n));}
- expect(within(table).getByRole("button",{name:"查看商品2详情"})).toHaveAttribute("aria-expanded","false");expect(within(table).getByRole("button",{name:"移除商品2"})).toBeVisible();
- await userEvent.click(within(table).getByRole("button",{name:"查看商品3详情"}));await userEvent.click(within(table).getByText("出库安排（可选）"));await selectChoice(within(table).getByLabelText("来源 3 的预计出库安排（可选）"),"91");
- await userEvent.click(within(table).getByRole("button",{name:"移除商品2"}));
- expect(within(table).getByRole("textbox",{name:"本次实际数量 1"})).toHaveValue("1");expect(within(table).getByRole("textbox",{name:"本次实际数量 2"})).toHaveValue("3");expect(within(table).getByRole("button",{name:"查看商品2详情"})).toHaveAttribute("aria-expanded","true");expect(within(table).getByLabelText("来源 2 的预计出库安排（可选）")).toHaveValue("91");
- await userEvent.click(within(table).getByRole("button",{name:"移除商品1"}));expect(within(table).getByRole("textbox",{name:"本次实际数量 1"})).toHaveValue("3");expect(within(table).getByRole("button",{name:"查看商品1详情"})).toHaveAttribute("aria-expanded","true");expect(within(table).queryByRole("button",{name:/移除商品/})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+ const grid=within(await openEditableDispatch("40"));
+ const dialog=within(screen.getByRole("dialog"));
+ await selectChoice(grid.getByLabelText("出货SKU 1"),"1001");
+ await userEvent.type(grid.getByLabelText("本次实际数量 1"),"1");
+ for(const n of [2,3]){
+  await userEvent.click(dialog.getByRole("button",{name:"添加商品"}));
+  await userEvent.type(grid.getByLabelText(`本次实际数量 ${n}`),String(n));
+ }
+ expect(grid.getByLabelText("查看商品2详情")).toHaveAttribute("aria-expanded","false");
+ expect(grid.getByLabelText("移除商品2")).toBeVisible();
+ await userEvent.click(grid.getByLabelText("查看商品3详情"));
+ await userEvent.click(grid.getByText("出库安排（可选）"));
+ await selectChoice(grid.getByLabelText("来源 3 的预计出库安排（可选）"),"91");
+ await userEvent.click(grid.getByLabelText("移除商品2"));
+ expect(grid.getByLabelText("本次实际数量 1")).toHaveValue("1");
+ expect(grid.getByLabelText("本次实际数量 2")).toHaveValue("3");
+ expect(grid.getByLabelText("查看商品2详情")).toHaveAttribute("aria-expanded","true");
+ expect(grid.getByLabelText("来源 2 的预计出库安排（可选）")).toHaveValue("91");
+ await userEvent.click(grid.getByLabelText("移除商品1"));
+ expect(grid.getByLabelText("本次实际数量 1")).toHaveValue("3");
+ expect(grid.getByLabelText("查看商品1详情")).toHaveAttribute("aria-expanded","true");
+ expect(grid.queryByRole("button",{name:/移除商品/})).not.toBeInTheDocument();
+ expect(api.write).not.toHaveBeenCalled();
 });
 
 

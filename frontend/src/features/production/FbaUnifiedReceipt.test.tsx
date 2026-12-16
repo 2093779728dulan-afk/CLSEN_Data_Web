@@ -74,9 +74,11 @@ it("applies an imported report only after explicit conflict selection and review
   await userEvent.click(screen.getByRole("button", { name: "导入收货表" }));
   const conflict = await screen.findByRole("checkbox", { name: /已填 3 件，报告 10 件/ });
   expect(screen.getByLabelText("1112-Black-L第1行本次收货")).toHaveValue("3");
+  expect(screen.getByLabelText("1112-Black-L第1行本次收货").closest("[inert]")).not.toBeNull();
   await userEvent.click(conflict);
   await userEvent.click(screen.getByRole("button", { name: "填入收货表" }));
   const imported = screen.getByRole("textbox", { name: "1112-Black-L第2行本次收货" });
+  expect(imported.closest("[inert]")).toBeNull();
   expect(imported).toHaveValue("10");
   await userEvent.clear(imported); await userEvent.type(imported, "8");
   await userEvent.type(screen.getByRole("textbox", { name: "第2行调整说明" }), "SIM counted eight");
