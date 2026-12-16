@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "19943092360882ff0c99a50feb3fd7ff50ec7e88",
-  "source_tree": "66c5e2ab7d96bd48cbd189b6e2eb6bd1b7892291",
+  "source_sha": "28c76fc26fdbd8bd4c9def7f0dc272509c4e3a2e",
+  "source_tree": "3836e89b85cde6b92f7f239fe7283acacf762167",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -6419,8 +6419,8 @@
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.test.tsx",
-      "git_blob": "ba1df66eed4b179844c6bcc76c827eb20a3218c4",
-      "sha256": "964d337b6f3979063b8f52eec283244df842680ebc7510d3374744975ab85b4d"
+      "git_blob": "44b4a38b47563ba4c425292bc6b8e669b8e7a70f",
+      "sha256": "db46f53d3893e3df33ec08a9a464c2ada8177698768b99ff6016de41b03f80a4"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.tsx",
