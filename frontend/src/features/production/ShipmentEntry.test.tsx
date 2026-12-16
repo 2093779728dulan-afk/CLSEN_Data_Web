@@ -522,20 +522,25 @@ it("dispatch grid locates missing quantities and marks invalid integer formats i
 it("keeps imports in goods step and shows the actual warehouse before optional evidence",async()=>{
  destinationDirectory();mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
+ const dialog=within(screen.getByRole("dialog"));
+ const actions=within(dialog.getByRole("button",{name:"下一步"}).closest("footer")!);
  expect(screen.queryByRole("button",{name:"表格导入"})).not.toBeInTheDocument();
- expect(screen.getByLabelText(/^业务单号/)).not.toBeVisible();
- await userEvent.click(screen.getByText("单号与备注（选填）"));await userEvent.type(screen.getByLabelText(/^业务单号/),"SIM-REVIEW");
- await userEvent.click(screen.getByRole("button",{name:"下一步"}));
- expect(screen.getByRole("link",{name:"下载出货模板"})).toBeVisible();
+ expect(dialog.getByLabelText(/^业务单号/)).not.toBeVisible();
+ await userEvent.click(dialog.getByText("单号与备注（选填）"));
+ fireEvent.change(dialog.getByLabelText(/^业务单号/),{target:{value:"SIM-REVIEW"}});
+ await userEvent.click(actions.getByRole("button",{name:"下一步"}));
+ expect(dialog.getByRole("link",{name:"下载出货模板"})).toBeVisible();
 
- await selectChoice(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"2");
- await userEvent.click(screen.getByRole("button",{name:"下一步"}));
- const review=screen.getByRole("region",{name:"本批出货核对"});const table=within(review).getByRole("table",{name:"出货商品核对"});
+ await selectChoice(dialog.getByLabelText("出货SKU 1"),"1001");await userEvent.type(dialog.getByLabelText("本次实际数量 1"),"2");
+ const next=actions.getByRole("button",{name:"下一步"});
+ await waitFor(()=>expect(next).toBeEnabled());
+ await userEvent.click(next);
+ const review=await dialog.findByRole("region",{name:"本批出货核对"});const table=within(review).getByRole("table",{name:"出货商品核对"});
  expect(within(table).getByRole("columnheader",{name:"来源仓库"})).toBeVisible();expect(table).not.toHaveTextContent("仓库库存出货");
  expect(within(table).getByRole("cell",{name:"广州成品仓"})).toBeVisible();
- expect(screen.getByLabelText("人工来源及区别说明")).not.toBeVisible();await userEvent.click(screen.getByText("补充资料（选填）"));expect(screen.getByLabelText("人工来源及区别说明")).toBeVisible();
- await userEvent.click(screen.getByRole("button",{name:"上一步"}));await userEvent.click(screen.getByRole("button",{name:"上一步"}));
- expect(screen.getByLabelText(/^业务单号/)).toHaveValue("SIM-REVIEW");expect(api.write).not.toHaveBeenCalled();
+ expect(dialog.getByLabelText("人工来源及区别说明")).not.toBeVisible();await userEvent.click(dialog.getByText("补充资料（选填）"));expect(dialog.getByLabelText("人工来源及区别说明")).toBeVisible();
+ await userEvent.click(actions.getByRole("button",{name:"上一步"}));await userEvent.click(actions.getByRole("button",{name:"上一步"}));
+ expect(dialog.getByLabelText(/^业务单号/)).toHaveValue("SIM-REVIEW");expect(api.write).not.toHaveBeenCalled();
 });
 
 it("uses an explicit details action and keeps optional plan selection through collapse and draft save",async()=>{

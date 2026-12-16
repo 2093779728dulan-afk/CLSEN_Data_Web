@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "5389ccc665fe1816703795ec502e8315c6ce0778",
-  "source_tree": "aa7ad53520bbfa834e3f370aa6d094924f05a4bc",
+  "source_sha": "19943092360882ff0c99a50feb3fd7ff50ec7e88",
+  "source_tree": "66c5e2ab7d96bd48cbd189b6e2eb6bd1b7892291",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -6419,8 +6419,8 @@
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.test.tsx",
-      "git_blob": "b8565683a6fb3ced078dfc8565b8664b132df0f5",
-      "sha256": "8ebfefd39f9b751aaf73761110e63e6c30ac2dff88d0a54b54f9261470565f2a"
+      "git_blob": "ba1df66eed4b179844c6bcc76c827eb20a3218c4",
+      "sha256": "964d337b6f3979063b8f52eec283244df842680ebc7510d3374744975ab85b4d"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.tsx",
@@ -6774,8 +6774,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "a3d951979c133477c723d93e0e28d69893454c51",
-      "sha256": "99081c7620787ba95a1529ffbc463af1ef66d08486b3dbdde3150d0d69ff1551"
+      "git_blob": "03ec1585e95f7962b79635901ae0de9f4b8a5b69",
+      "sha256": "494d9341be07c42e64ce6b7294b71bada2a2c49e714a4713fa82d8f6cf64e238"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",

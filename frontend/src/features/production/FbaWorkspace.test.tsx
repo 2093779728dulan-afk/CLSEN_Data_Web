@@ -90,7 +90,7 @@ it("retains business actions and moves update recovery into More and keeps produ
 it("groups manual sales and returns below the existing daily report flow", async () => {
  mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>);
  await openView("销售与退货");
- expect(screen.getByRole("heading",{name:"销售与退货"})).toBeVisible();
+ expect(await screen.findByRole("heading",{name:"销售与退货"})).toBeVisible();
  expect(screen.getByLabelText(/^业务单号或发货编号/)).not.toBeVisible();
  await userEvent.click(screen.getByText("手工登记销售或退货",{selector:"summary"}));
  expect(screen.getByLabelText(/^业务单号或发货编号/)).toBeVisible();
