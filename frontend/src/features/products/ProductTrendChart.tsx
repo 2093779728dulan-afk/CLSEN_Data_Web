@@ -32,10 +32,11 @@ function axisDisplay(value: bigint, metric: MetricKind): string {
   return exact.length > 13 ? `${exact.slice(0, 10)}…` : exact;
 }
 
-export function ProductTrendChart({ series, labels, metric }: {
+export function ProductTrendChart({ series, labels, metric, periodLabels }: {
   series: readonly TrendSeries[];
   labels: ReadonlyMap<string, string>;
   metric: MetricKind;
+  periodLabels?: ReadonlyMap<string, string>;
 }) {
   const id = useId();
   const metricLabel = trendMetricLabels[metric];
@@ -87,7 +88,7 @@ export function ProductTrendChart({ series, labels, metric }: {
     .filter((point) => point.value !== null)
     .map((point) => scaled(point.value!, metric)));
   if (all.length === 0) {
-    return <EmptyState title="没有可绘制的观测点" description="缺失报表与未定义分母会保留在每日点矩阵中。" />;
+    return <EmptyState title="没有可绘制的观测点" description={periodLabels ? "当前范围没有已观察数量，请核对下方期间覆盖；缺报不按零绘制。" : "缺失报表与未定义分母会保留在每日点矩阵中。"} />;
   }
 
   let min = all[0]!;
@@ -126,11 +127,11 @@ export function ProductTrendChart({ series, labels, metric }: {
       <div className={css["trend-chart__hint"]}><strong>{metricLabel}</strong><span>{focus ? `正在突出：${labels.get(focus) ?? focus} · ` : ""}悬停查看读数 · 点击下方图例聚焦</span>{metric === "conversion" && <span>按小数比率显示，0.05 = 5%</span>}{metric === "sales" && <span>币种沿用源报告，金额保留两位小数</span>}</div>
       <div className={css["trend-chart__tools"]}>
         <label><input type="checkbox" checked={showPoints} onChange={(event) => setShowPoints(event.target.checked)} />数据点</label>
-        <Button icon={<RotateCcw />} variant="quiet" onClick={() => {setHover(undefined);setReplay((value) => value + 1);}}>重播动画</Button>
+        {!periodLabels && <Button icon={<RotateCcw />} variant="quiet" onClick={() => {setHover(undefined);setReplay((value) => value + 1);}}>重播动画</Button>}
         {focus&&<Button icon={<Layers />} variant="quiet" onClick={() => setFocusedKey(undefined)}>恢复全部曲线</Button>}
       </div>
     </div>
-    <svg aria-label={`产品每日趋势 · ${metricLabel}`} aria-describedby={`${id}-desc`} role="img" viewBox={`0 0 ${width} ${height}`}
+    <svg aria-label={`${periodLabels ? "经营周期趋势" : "产品每日趋势"} · ${metricLabel}`} aria-describedby={`${id}-desc`} role="img" viewBox={`0 0 ${width} ${height}`}
       onPointerLeave={event=>{if(!(event.relatedTarget instanceof Node)||!tooltipRef.current?.contains(event.relatedTarget))setHover(undefined);}}
       onPointerMove={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -184,10 +185,10 @@ export function ProductTrendChart({ series, labels, metric }: {
         </g>;
       })}
       </g>
-      {xTicks.map((index) => <text className={css["trend-chart__axis-label"]} key={index} textAnchor={dates.length > 1 && index === dates.length - 1 ? "end" : "middle"} x={x(index)} y={height - 14}>{dates[index]?.slice(5)}</text>)}
+      {xTicks.map((index) => <text className={css["trend-chart__axis-label"]} key={index} textAnchor={dates.length > 1 && index === dates.length - 1 ? "end" : "middle"} x={x(index)} y={height - 14}>{periodLabels?.get(dates[index]!) ?? dates[index]?.slice(5)}</text>)}
     </svg>
     {hover&&hoverValid&&<div ref={tooltipRef} role="tooltip" tabIndex={0} aria-label="数据点详情" onPointerLeave={()=>setHover(undefined)} className={css["trend-chart__tooltip"]} style={{left:hover.left,top:hover.top}}>
-      <time>{hover.date}</time><strong>{metricLabel}{hover.keys.length>1?` · ${hover.keys.length} 个重合点`:""}</strong>
+      <time>{periodLabels?.get(hover.date) ?? hover.date}</time><strong>{metricLabel}{hover.keys.length>1?` · ${hover.keys.length} 个重合点`:""}</strong>
       {series.map((item)=>{
         if(!hover.keys.includes(item.key))return null;
         const point=item.points.find(entry=>entry.date===hover.date);
@@ -207,10 +208,10 @@ export function ProductTrendChart({ series, labels, metric }: {
     </figcaption>
     <div className={css["trend-chart__readout"]}>
       <div className={css["trend-chart__date"]}>
-        <label htmlFor={`${id}-date`}>每日读数 · {metricLabel} <strong>{selectedDate}</strong></label>
+        <label htmlFor={`${id}-date`}>{periodLabels ? "周期读数" : "每日读数"} · {metricLabel} <strong>{periodLabels?.get(selectedDate) ?? selectedDate}</strong></label>
         <input id={`${id}-date`} aria-label="查看日期" aria-valuetext={selectedDate} type="range" min={0} max={dates.length - 1}
           value={selectedIndex} disabled={dates.length === 1} onChange={(event) => {setHover(undefined);setActiveDate(dates[Number(event.target.value)]);}} />
-        <small>拖动或用方向键逐日查看</small>
+        <small>{periodLabels ? "拖动或用方向键逐期查看" : "拖动或用方向键逐日查看"}</small>
       </div>
       <dl className={css["trend-chart__values"]}>
         {series.map((item) => {

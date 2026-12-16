@@ -42,6 +42,8 @@ class StyleLedgerQuery:
     to_date: date
     category_id: int | None = None
     search: str | None = None
+    style_ids: tuple[int, ...] = ()
+    sku_ids: tuple[int, ...] = ()
     sort: Literal[
         "style_code",
         "standard_name",
@@ -98,6 +100,8 @@ class StyleAnalyticsService:
             to_date=query.to_date,
             search=query.search,
             category_id=query.category_id,
+            style_ids=query.style_ids,
+            sku_ids=query.sku_ids,
             sort=query.sort,
             direction=query.direction,
             page=query.page,

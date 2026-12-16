@@ -343,3 +343,29 @@ def test_legacy_simulated_historical_review_roundtrip_needs_no_real_source() -> 
     result = parse_review_payload(export_batch(batch), batch)["decisions"][0]
     assert result == decision
     assert "historical_source" not in result
+
+
+def test_history_ignore_roundtrip_keeps_server_cutoff_and_blocks_reactivation() -> None:
+    decision = {
+        "source_row": "2",
+        "decision": "HISTORY",
+        "history_before": "2026-12-05",
+        "reason": "SIM user closing baseline",
+    }
+    batch = {
+        "id": "7",
+        "scope_id": "2",
+        "revision": "3",
+        "digest": "a" * 64,
+        "rows": parse_receipts(report({}))["rows"],
+        "decisions": [decision],
+    }
+    exported = export_batch(batch)
+    assert parse_review_payload(exported, batch)["decisions"][0] == decision
+    book = openpyxl.load_workbook(BytesIO(exported))
+    book["处理决定"]["B2"] = "NEW"
+    changed = BytesIO()
+    book.save(changed)
+    book.close()
+    with pytest.raises(ApiError):
+        parse_review_payload(changed.getvalue(), batch)

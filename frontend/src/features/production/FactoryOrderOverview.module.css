@@ -174,3 +174,6 @@
   .orderBody td button { margin:0; padding:0 var(--space-1); }
   .totals { padding-inline:var(--space-3); }
 }
+
+.header .actions { min-width:0; max-width:100%; }
+.header .actions :is(a,button) { white-space:nowrap; flex-shrink:0; }

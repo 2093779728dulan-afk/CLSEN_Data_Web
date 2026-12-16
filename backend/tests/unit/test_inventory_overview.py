@@ -269,6 +269,35 @@ def test_summary_read_preserves_history_version_and_details_contract(
     assert set(calls) == {"100", "124"}
     assert {row["style_id"] for row in configured["rows"]} == {"30", "54"}
     assert len(configured["display_styles"]) == 26
+    all_styles = overview.read_sheet(
+        settings, context, MagicMock(), query, include_details=False
+    )
+    grouped = sheet_summary(all_styles, styles_only=True)
+    assert grouped["rows"] == [] and "pagination" not in grouped
+    assert {style["style_id"] for style in grouped["style_summaries"]} == {"30", "54"}
+    assert grouped["totals"] == all_styles["totals"]
+    assert grouped["version"] == configured["version"]
+    assert all(
+        set(member["values"]) == {"available"}
+        for style in grouped["style_summaries"]
+        for member in style["members"]
+    )
+    narrowed = overview.read_sheet(
+        settings,
+        context,
+        MagicMock(),
+        {**query, "style_id": "54"},
+        include_details=False,
+    )
+    assert {row["sku_id"] for row in narrowed["rows"]} == {"124"}
+    forbidden_style = overview.read_sheet(
+        settings,
+        context,
+        MagicMock(),
+        {**query, "style_id": "2"},
+        include_details=False,
+    )
+    assert forbidden_style["rows"] == []
     with pytest.raises(ApiError) as stale:
         overview.read_sheet(
             settings,
@@ -366,6 +395,35 @@ def test_summary_preserves_quantities_states_and_version_without_detail_payload(
     assert result["rows"][0]["values"] == original["rows"][0]["values"]
     assert "records" not in result["rows"][0] and "daily_rows" not in result
     assert original["rows"][0]["records"] and original["daily_rows"]
+    original["rows"][0].update(
+        style_id="7",
+        style_code="SIM-7",
+        sku="SIM-7-Blue-M",
+        standard_color="Blue",
+        standard_size="M",
+        alert={"level": "unknown"},
+    )
+    original["rows"].append(
+        {
+            **original["rows"][0],
+            "sku_id": "21",
+            "sku": "SIM-7-Blue-L",
+            "standard_size": "L",
+            "values": {"available": quantity("9007199254740993")},
+        }
+    )
+    styles = sheet_summary(original, styles_only=True)
+    style = styles["style_summaries"][0]
+    assert style["sku_count"] == 2 and style["style_id"] == "7"
+    assert style["values"]["available"]["value"] is None
+    assert style["values"]["available"]["known_units"] == "9007199254740993"
+    assert {member["sku_id"] for member in style["members"]} == {"20", "21"}
+    packed = sheet_summary(original, styles_only=True, compact=True)
+    packed_style = packed["style_summaries"][0]
+    assert (
+        packed["quantity_pool"][packed_style["values"]["available"]]
+        == style["values"]["available"]
+    )
 
 
 def test_compact_summary_preserves_quantities_and_source_metadata() -> None:
@@ -1151,3 +1209,60 @@ def test_one_large_style_is_bounded_and_every_sku_occurs_once() -> None:
         assert info["total_pages"] == 12 and info["total_skus"] == 556
         all_ids.extend(ids)
     assert len(all_ids) == len(set(all_ids)) == 556
+
+
+@pytest.mark.parametrize("book", [True, False])
+def test_historical_signed_fba_is_known_only_for_enabled_ledger(book: bool) -> None:
+    mode = "FBA_REPORT_BOOK" if book else "STRICT"
+    scope = {
+        "id": "1",
+        "warehouse_id": "2",
+        "owner_id": "1",
+        "cutoff_on": "2026-10-01",
+        "simulated": True,
+        "sales_accounting_mode": mode,
+    }
+    original = {
+        "sku_id": "20",
+        "owner_id": "1",
+        "state": "ready",
+        "on_hand_units": "-1",
+        "quantity_policy": "FBA_REPORT_BOOK" if book else "NON_NEGATIVE",
+        "held_units": "0",
+        "reserved_units": "0",
+    }
+    records = [
+        {
+            "sku_id": "20",
+            "warehouse_id": "2",
+            "owner_id": "1",
+            "business_date": "2026-11-06",
+            "quality": "QUALIFIED",
+            "delta_units": "-1",
+        }
+    ]
+    facts = {"fba_state": {"identities": [{"scope_id": "1", "sku_id": "20"}]}}
+    values, _ = _historical_stock(
+        facts,
+        {"items": [original]},
+        scope,
+        "20",
+        date(2026, 11, 6),
+        date(2026, 12, 16),
+        records,
+        set(),
+    )
+    assert values["on_hand_units"]["value"] == ("-1" if book else None)
+    assert values["free_available_units"]["value"] == ("0" if book else None)
+
+
+def test_sheet_exposes_deficit_even_when_other_sku_offsets_total() -> None:
+    rows = [
+        {"sku_id": "1", "book_deficit_units": "2", "values": {}},
+        {"sku_id": "2", "book_deficit_units": "0", "values": {}},
+    ]
+    result = stock_data_status(
+        rows, {"latest_report_on": "2026-11-06", "issues": []}, date(2026, 11, 6)
+    )
+    assert result["negative_sku_count"] == 1 and result["book_deficit_units"] == "2"
+    assert "缺口2件" in result["label"]

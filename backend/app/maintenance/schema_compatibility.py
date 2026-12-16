@@ -10,7 +10,6 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from app.maintenance.schema_revision import CURRENT_SCHEMA_REVISION
-from app.recovery import runtime_schema_revision
 
 _REVISION_QUERY = "SELECT version_num FROM alembic_version"
 _VERSION_TABLE_MISSING_MYSQL_CODES = frozenset({1146})
@@ -144,7 +143,7 @@ def _failure(
 ) -> SchemaCompatibilityFailure:
     return SchemaCompatibilityFailure(
         code=code,
-        expected_revision=runtime_schema_revision(CURRENT_SCHEMA_REVISION),
+        expected_revision=CURRENT_SCHEMA_REVISION,
         actual_revision=actual_revision,
         database_identity=database_identity,
     )
@@ -191,7 +190,7 @@ def assert_schema_compatible(
             database_identity=database_identity,
         ) from error
     actual_revision = raw_revision if isinstance(raw_revision, str) else None
-    if actual_revision == runtime_schema_revision(CURRENT_SCHEMA_REVISION):
+    if actual_revision == CURRENT_SCHEMA_REVISION:
         return
     if (
         allow_manual_tables_absent
@@ -204,7 +203,7 @@ def assert_schema_compatible(
     code = (
         classify_revision(
             actual_revision,
-            expected_revision=runtime_schema_revision(CURRENT_SCHEMA_REVISION),
+            expected_revision=CURRENT_SCHEMA_REVISION,
         )
         if actual_revision is not None
         else SchemaCompatibilityCode.REVISION_UNKNOWN
@@ -229,14 +228,10 @@ def schema_event(
         "component": component,
         "code": None if error is None else error.code.value,
         "expected_revision": (
-            runtime_schema_revision(CURRENT_SCHEMA_REVISION)
-            if error is None
-            else error.expected_revision
+            CURRENT_SCHEMA_REVISION if error is None else error.expected_revision
         ),
         "actual_revision": (
-            runtime_schema_revision(CURRENT_SCHEMA_REVISION)
-            if error is None
-            else error.actual_revision
+            CURRENT_SCHEMA_REVISION if error is None else error.actual_revision
         ),
         "database_identity": None if error is None else error.database_identity,
     }

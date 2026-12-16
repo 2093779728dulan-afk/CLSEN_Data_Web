@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse, Response
 from openpyxl.utils.exceptions import (  # type: ignore[import-untyped]
     InvalidFileException,
 )
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text as sql_text
 from starlette.concurrency import run_in_threadpool
 
@@ -934,7 +935,7 @@ def overview_sheet(
     from app.production.inventory_overview import read_sheet, sheet_summary
 
     query = dict(request.query_params)
-    if query.get("totals_only") == "1":
+    if query.get("totals_only") == "1" or query.get("style_overview") == "1":
         query.pop("style_page", None)
     sheet = read_sheet(
         request.app.state.settings,
@@ -949,7 +950,11 @@ def overview_sheet(
         # The summary contract already contains JSON scalars, lists and mappings.
         # Avoid FastAPI recursively copying every SKU/metric before encoding it.
         return JSONResponse(
-            sheet_summary(sheet, compact=request.query_params.get("compact") == "1")
+            sheet_summary(
+                sheet,
+                compact=request.query_params.get("compact") == "1",
+                styles_only=query.get("style_overview") == "1",
+            )
         )
     return sheet
 
@@ -2202,6 +2207,99 @@ def directory_save(
         request.method,
         path,
         body=_directory_payload(body, key, context, engine),
+        operation_key=str(key),
+    )
+
+
+class ProductionCorrectionLine(BaseModel):
+    model_config = {"extra": "forbid"}
+    order_line_id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    sku_id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    produced_units: str | None = Field(default=None, pattern=r"^(0|[1-9][0-9]{0,18})$")
+    withdraw_units: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,18}$")
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class ProductionCorrectionOrder(BaseModel):
+    order_id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    expected_revision: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    lines: list[ProductionCorrectionLine] = Field(min_length=1, max_length=500)
+    preview_hash: str | None = Field(default=None, max_length=64)
+
+
+class ProductionCorrectionInput(BaseModel):
+    intent: Literal["CORRECTION", "WITHDRAW_MISREPORT"] = "CORRECTION"
+    effective_date: str = Field(max_length=10)
+    reason: str = Field(min_length=1, max_length=2000)
+    orders: list[ProductionCorrectionOrder] = Field(min_length=1, max_length=50)
+    operation_token: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_quantity_mode(self) -> ProductionCorrectionInput:
+        withdrawal = self.intent == "WITHDRAW_MISREPORT"
+        for order in self.orders:
+            for line in order.lines:
+                if withdrawal:
+                    if (
+                        line.withdraw_units is None
+                        or "produced_units" in line.model_fields_set
+                    ):
+                        raise ValueError("撤回数量与累计数量不能同时填写。")
+                elif (
+                    line.produced_units is None
+                    or "withdraw_units" in line.model_fields_set
+                ):
+                    raise ValueError("批量更正请填写真实累计数量。")
+        return self
+
+
+@router.get("/order-production/receipt-pending")
+def production_receipt_pending(request: Request, context: CatalogReadContext) -> object:
+    return production_request(
+        request.app.state.settings,
+        context,
+        "GET",
+        "order-production/receipt-pending",
+        query=list(request.query_params.multi_items()),
+    )
+
+
+@router.post("/order-production/corrections/preview")
+def production_correction_preview(
+    request: Request, context: CatalogWriteContext, body: ProductionCorrectionInput
+) -> object:
+    require_catalog_manager(context)
+    return production_request(
+        request.app.state.settings,
+        context,
+        "POST",
+        "order-production/corrections/preview",
+        body=body.model_dump(mode="json", exclude_none=True),
+    )
+
+
+@router.post("/order-production/corrections/confirm")
+def production_correction_confirm(
+    request: Request,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    body: ProductionCorrectionInput,
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> object:
+    require_catalog_manager(context)
+    if body.operation_token != key:
+        raise ApiError(
+            422, "idempotency_key_mismatch", "操作ID必须与Idempotency-Key一致。"
+        )
+    payload = body.model_dump(mode="json", exclude_none=True)
+    payload["_catalog"] = production_skus(request.app.state.settings, context, engine)
+    payload["_actor_name"] = _operation_actor(context, engine)
+    return production_request(
+        request.app.state.settings,
+        context,
+        "POST",
+        "order-production/corrections/confirm",
+        body=payload,
         operation_key=str(key),
     )
 

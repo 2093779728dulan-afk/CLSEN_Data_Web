@@ -39,8 +39,8 @@ final class FbaInboundFollowupStore {
              LEFT JOIN shipment_transport t ON t.site_id=s.site_id AND t.shipment_id=s.id
              WHERE s.site_id=? AND s.destination_id=? AND s.owner_id=? AND s.status='CONFIRMED' AND EXISTS(SELECT 1 FROM fba_reference r WHERE r.site_id=s.site_id AND r.shipment_id=s.id AND r.shipment_revision=s.revision)
             ), actuals AS (
-             SELECT e.shipment_id,e.sku_id,SUM(e.units) received,
-              SUM(e.units-COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0)) unassigned
+             SELECT e.shipment_id,e.sku_id,SUM(CASE WHEN e.fact_key IS NULL THEN e.units ELSE COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0) END) received,
+              SUM(CASE WHEN e.fact_key IS NOT NULL THEN 0 ELSE e.units-COALESCE((SELECT SUM(v.units) FROM fba_event_allocation v WHERE v.site_id=e.site_id AND v.event_id=e.id),0) END) unassigned
              FROM fba_receipt_event e JOIN shipments s ON s.site_id=e.site_id AND s.id=e.shipment_id
              JOIN fba_scope f ON f.site_id=e.site_id AND f.id=e.scope_id AND f.warehouse_id=s.destination_id AND f.owner_id=s.owner_id
              GROUP BY e.shipment_id,e.sku_id

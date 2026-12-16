@@ -1,0 +1,44 @@
+/* TailAdmin MIT, 486ed748b21e032a4432effeca4ef3684fa223d3.
+   Adapted from src/index.css and ecommerce metric-card.tsx; scope is this module only.
+   See frontend/THIRD_PARTY_LICENSES.md. */
+@font-face { font-family:Outfit; src:url("/fonts/outfit/Outfit-Variable.ttf") format("truetype"); font-weight:100 900; font-style:normal; font-display:swap; }
+.workspace {
+  --color-primary: #0d74ce;
+  --color-primary-strong: #113264;
+  --color-primary-soft: #e6f4fe;
+  --color-text: #1c2024;
+  --color-text-muted: #60646c;
+  --color-surface: #fff;
+  --color-surface-muted: #f0f0f3;
+  --color-border: #d9d9e0;
+  --color-focus: #0d74ce;
+  --radius-card: 16px;
+  --radius-control: 8px;
+  --sales-color: #0d74ce;
+  --returns-color: #cc4e00;
+  --reason-color: #6e56cf;
+  --chart-series-1: #0d74ce;
+  --chart-series-2: #12b76a;
+  --chart-series-3: #f79009;
+  --chart-series-4: #9b51e0;
+  --chart-grid: #f0f0f3;
+  --shadow-control: 0 1px 2px rgba(16,24,40,.05);
+  min-width: 0;
+  background: #f9f9fb;
+  color: var(--color-text);
+  color-scheme: light;
+  font-family: Outfit, "Microsoft YaHei", sans-serif;
+  font-size:14px;
+  -webkit-font-smoothing:antialiased;
+}
+.workspace :is(button,input,select) { font-family: inherit; font-weight:500; }
+.workspace :is(h1,h2,h3,strong) { color:var(--color-text); }
+.workspace :is(h1,h2,h3) { letter-spacing: -.02em; }
+.workspace :is(button,a,input,select,summary):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.workspace figure { border: 0; padding: 0; margin: 0; }
+.workspace :is(input,select) { box-sizing: border-box; max-width: 100%; }
+.workspace table { background: var(--color-surface); }
+/* Only the five center pages use this common frame; SKU detail stays unchanged. */
+.workspace>main:has(> [data-sales-center-header]) { box-sizing:border-box; width:100%; max-width:1680px; min-width:0; margin-inline:auto; padding:24px; display:grid; gap:24px; }
+@media(max-width:640px) { .workspace>main:has(> [data-sales-center-header]) { padding:16px; } }
+@media (forced-colors:active) { .workspace { --color-text: CanvasText; --color-surface: Canvas; --color-border: CanvasText; --color-focus: Highlight; } }

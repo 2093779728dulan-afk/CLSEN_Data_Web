@@ -21,6 +21,7 @@ from app.api.catalog_common import (
     require_catalog_session,
     require_matching_token,
 )
+from app.api.style_analytics import StyleContext
 from app.catalog.category_service import MySqlCatalogCategoryService
 from app.catalog.change_service import MySqlCatalogStyleChangeService
 from app.catalog.models import CatalogWireUuid, StrictCatalogModel
@@ -73,7 +74,7 @@ class StyleChangeApproveRequest(StrictCatalogModel):
 
 
 @router.get("/categories")
-def list_categories(context: CatalogReadContext, engine: CatalogEngine) -> Response:
+def list_categories(context: StyleContext, engine: CatalogEngine) -> Response:
     try:
         return catalog_json(
             {

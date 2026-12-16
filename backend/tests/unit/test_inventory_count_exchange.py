@@ -251,3 +251,23 @@ def test_export_keeps_unmatched_balances_visible_without_inventing_identity(
     assert "身份待核" in book["库存汇总"]["E3"].value
     assert book["库存盘点"]["H6"].value is None
     book.close()
+
+
+def test_negative_book_exports_signed_but_requires_explicit_nonnegative_count(
+    source: CountSource,
+) -> None:
+    scope, balances, catalog = source
+    scope["warehouse_type"] = "FBA"
+    balances[0].update(
+        qualified_units="-3", on_hand_units="-3", free_available_units="0"
+    )
+    raw = inventory_count_workbook(scope, balances, catalog)
+    book = load_workbook(BytesIO(raw))
+    assert book["库存盘点"]["G2"].value == "-3"
+    assert book["库存盘点"]["H2"].value is None
+    book.close()
+    assert preview(raw, source)["rows"] == []
+    zero = preview(modify(raw, {"H2": "0"}), source)
+    assert not zero["issues"] and zero["rows"][0]["delta_units"] == "3"
+    invalid = preview(modify(raw, {"H2": "-1"}), source)
+    assert invalid["issues"] and not invalid["rows"]

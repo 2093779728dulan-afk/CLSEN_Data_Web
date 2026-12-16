@@ -38,6 +38,24 @@ public class InventoryService {
     public InventoryService(JdbcTemplate db,ObjectMapper json,@Value("${PRODUCTION_AUTHORITY_MODE:disabled}") String mode, @Value("${PRODUCTION_CATALOG_SCHEMA:}") String catalogSchema, @Value("${PRODUCTION_CATALOG_ALLOWED_SKUS:}") String catalogScope, @Value("${PRODUCTION_OPENING_REVIEW:}") String openingReview, @Value("${PRODUCTION_OPENING_REVIEW_REVISION:0}") long openingRevision, @Value("${PRODUCTION_OPENING_WAREHOUSE_ID:0}") long openingWarehouse, @Value("${PRODUCTION_OPENING_WAREHOUSE_NAME:}") String openingWarehouseName){this.db=db;this.json=json;this.authorityMode=mode;this.catalogAuthority=new CatalogAuthority(db,json,mode,catalogSchema,catalogScope);this.realOpening=new RealOpeningSource(db,json,catalogAuthority,openingReview,openingRevision,openingWarehouse,openingWarehouseName);}
     record Key(long warehouse,long owner,long sku) implements Comparable<Key>{public int compareTo(Key b){int c=Long.compare(warehouse,b.warehouse);if(c==0)c=Long.compare(owner,b.owner);return c==0?Long.compare(sku,b.sku):c;}}
     record Delta(Key key,String quality,long units,String from,String to){}
+    private final ThreadLocal<BookCommand> bookCommand=new ThreadLocal<>();
+    private static final class BookChange {
+        final long before,occupied; long net,report; boolean free;
+        BookChange(long before,long occupied){this.before=before;this.occupied=occupied;}
+    }
+    private static final class BookCommand { final Map<Key,BookChange> changes=new HashMap<>(); }
+    private void finishBookCommand(){
+        for(var change:bookCommand.get().changes.values()){
+            long physical=subtract(change.net,Math.min(0,change.report));
+            if(physical<0&&(total(change.before,physical)<0||change.free&&total(change.before,physical)<change.occupied))
+                throw error(409,"insufficient_available_stock","实际收发或更正的净数量超出当前可发；日报记账例外不能用于实际发货。");
+        }
+    }
+    void applyFbaReportSales(ProductionContext c,List<Delta> deltas,String kind,long id,long rev,String token,String reason,String date){
+        if(!fbaEnabled)throw error(403,"fba_disabled","FBA库存适配尚未启用。");
+        applyDeltas(c,deltas,kind,id,rev,token,reason,date,true,true,true);
+    }
+
     static String text(JsonNode b,String k,int max){return ProductionService.text(b,k,max);}
     static long positive(JsonNode b,String k){return ProductionService.positive(b.get(k),k);}
     static long number(JsonNode b,String k){String s=text(b,k,19);if(!s.matches("0|[1-9][0-9]{0,18}"))throw error(422,"invalid_integer","数量必须是非负整数。");try{return Long.parseLong(s);}catch(NumberFormatException e){throw error(422,"integer_out_of_range","数量超出支持范围。");}}
@@ -45,11 +63,26 @@ public class InventoryService {
     static ProductionError error(int status,String code,String message){return new ProductionError(status,code,message);}
     static LocalDate day(String s){try{return LocalDate.parse(s);}catch(RuntimeException e){throw error(422,"invalid_date","请填写有效业务日期。");}}
     static long total(long a,long b){try{return Math.addExact(a,b);}catch(ArithmeticException e){throw error(422,"integer_out_of_range","数量合计超出支持范围。");}}
+    static long subtract(long a,long b){try{return Math.subtractExact(a,b);}catch(ArithmeticException e){throw error(422,"integer_out_of_range","数量合计超出支持范围。");}}
     static String bucket(String quality){return switch(quality){case "QUALIFIED"->"qualified_units";case "PENDING"->"pending_units";case "DEFECTIVE"->"defective_units";case "UNASSESSED"->"unassessed_units";default->throw error(422,"invalid_quality","请选择合格、待检、次品或明确保留质量未核。");};}
     private Map<String,Object> row(ResultSet r,int ignored)throws SQLException{var value=new LinkedHashMap<String,Object>();for(int i=1;i<=r.getMetaData().getColumnCount();i++){Object v=r.getObject(i);if(v instanceof Number)v=v.toString();else if(v instanceof java.sql.Date d)v=d.toLocalDate().toString();else if(v instanceof java.sql.Timestamp t)v=t.toInstant().toString();value.put(r.getMetaData().getColumnLabel(i),v);}return value;}
     private List<Map<String,Object>> rows(String sql,Object...args){return db.query(sql,this::row,args);}
     private long inserted(){return db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);}
     void lockSite(long site){db.update("INSERT INTO inventory_site_lock(site_id) VALUES(?) ON DUPLICATE KEY UPDATE site_id=site_id",site);rows("SELECT site_id FROM inventory_site_lock WHERE site_id=? FOR UPDATE",site);}
+    String commandFingerprint(String path,JsonNode body){return hashValue(List.of("stock/"+path,canonical(body)));}
+    void requireReceiving(){if(!fbaEnabled)throw error(403,"fba_disabled","FBA收货尚未启用。");}
+    void validateReportPublications(ProductionContext c,Map<String,Object> scope,JsonNode input){
+        if(!catalogAuthority.enabled())return;
+        if(!input.path("_report_publications").isArray())throw error(409,"fba_report_reference_invalid","缺少当前日报发布版本，请重新读取后再预览。");
+        String schema="`"+catalogAuthority.schema()+"`.";
+        var current=db.queryForList("SELECT d.id,p.version_id,d.report_date FROM "+schema+"daily_datasets d JOIN "+schema+"dataset_publications p ON p.dataset_id=d.id JOIN "+schema+"report_dataset_scope_assignments a ON a.dataset_id=d.id AND a.site_id=d.site_id WHERE d.site_id=? AND a.report_source_scope_id=? AND d.report_date>? AND d.report_type='business_report' AND p.version_id IS NOT NULL ORDER BY d.id LOCK IN SHARE MODE",c.site(),scope.get("report_source_scope_id"),scope.get("cutoff_on"));
+        var expected=new TreeMap<String,String>();for(var row:current)expected.put(row.get("id").toString(),row.get("version_id")+":"+row.get("report_date"));
+        var supplied=new TreeMap<String,String>();for(var row:input.path("_report_publications"))if(supplied.put(row.path("id").asText(),row.path("version_id").asText()+":"+row.path("report_date").asText())!=null)throw error(409,"fba_report_reference_invalid","日报发布版本重复，请重新读取。");
+        if(!expected.equals(supplied))throw error(409,"fba_sales_preview_stale","日报发布版本已变化，请刷新预览；本次未记账。");
+        var published=new HashMap<String,Set<String>>();for(var row:current)published.computeIfAbsent(row.get("report_date").toString(),k->new HashSet<>()).add(row.get("version_id").toString());
+        for(var sale:input.path("_trusted_report_sales"))for(var version:sale.path("report_version_ids"))
+            if(!published.getOrDefault(sale.path("business_date").asText(),Set.of()).contains(version.asText()))throw error(409,"fba_report_reference_invalid","销售依据不是该日期当前已发布日报，请重新核对。");
+    }
     private String hash(JsonNode body){return hashValue(canonical(body));}
     private String hashValue(Object value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsString(value).getBytes(StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     private Object canonical(JsonNode b){if(b.isObject()){var v=new TreeMap<String,Object>();for(var e:b.properties())if(!Set.of("_catalog","operation_token","_actor_name","_auto_setup").contains(e.getKey()))v.put(e.getKey(),canonical(e.getValue()));return v;}if(b.isArray()){var v=new ArrayList<Object>();b.forEach(x->v.add(canonical(x)));return v;}if(b.isNull())return null;return b.isBoolean()?b.asBoolean():b.asText();}
@@ -73,10 +106,12 @@ public class InventoryService {
         result.put("identity_status",identityReady?"mapped":"pending");
         if(b==null||s==null){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("on_hand_units",null);result.put("missing","该仓库/货权/SKU尚未登记期初");return result;}
         long q=n(b.get("qualified_units"));result.putAll(b);
-        long occupied=total(h,r),unassessed=n(b.getOrDefault("unassessed_units","0"));boolean shortage=q<occupied;result.put("state",shortage?"shortage":"ready");result.put("held_units",Long.toString(h));result.put("reserved_units",Long.toString(r));result.put("own_reserved_units",Long.toString(own));result.put("shortage_units",Long.toString(Math.max(0,occupied-q)));result.put("free_available_units",shortage?null:Long.toString(q-occupied));result.put("dispatch_allowed_units",shortage?null:Long.toString(total(q-occupied,own)));result.put("on_hand_units",BigInteger.valueOf(q).add(BigInteger.valueOf(n(b.get("pending_units")))).add(BigInteger.valueOf(n(b.get("defective_units")))).add(BigInteger.valueOf(unassessed)).toString());result.put("loan_outstanding_units",Long.toString(loan));result.put("cutoff_on",s.get("cutoff_on"));result.put("source_reference",s.get("source_reference"));
+        long occupied=total(h,r),unassessed=n(b.getOrDefault("unassessed_units","0"));boolean shortage=q<occupied;result.put("state",shortage?"shortage":"ready");result.put("held_units",Long.toString(h));result.put("reserved_units",Long.toString(r));result.put("own_reserved_units",Long.toString(own));result.put("shortage_units",BigInteger.valueOf(occupied).subtract(BigInteger.valueOf(q)).max(BigInteger.ZERO).toString());result.put("free_available_units",shortage?null:Long.toString(q-occupied));result.put("dispatch_allowed_units",shortage?null:Long.toString(total(q-occupied,own)));result.put("on_hand_units",BigInteger.valueOf(q).add(BigInteger.valueOf(n(b.get("pending_units")))).add(BigInteger.valueOf(n(b.get("defective_units")))).add(BigInteger.valueOf(unassessed)).toString());result.put("loan_outstanding_units",Long.toString(loan));result.put("cutoff_on",s.get("cutoff_on"));result.put("source_reference",s.get("source_reference"));
         JsonNode opening=s.get("opening_metadata") instanceof JsonNode node?node:s.get("opening_metadata")==null?json.createObjectNode():json.readTree(s.get("opening_metadata").toString());
+        boolean bookNegative=q<0&&FbaSalesAccounting.BOOK.equals(b.get("quantity_policy"));
+        if(bookNegative){result.put("book_deficit_units",BigInteger.valueOf(q).negate().toString());result.put("quantity_basis","FBA_REPORT_BOOK");if(h==0&&r==0){result.put("state","ready");result.put("shortage_units","0");result.put("free_available_units","0");result.put("dispatch_allowed_units","0");}}
         if(!identityReady){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("missing","历史库存已保留，但尚未与当前服务器商品目录建立唯一对应；当前禁止发货或继续过账。");}
-        else if(!shortage&&(unassessed>0||opening.path("owner_state").asText().equals("UNASSIGNED")&&!RealOpeningSource.WAREHOUSE_BASIS.equals(opening.path("quantity_basis").asText()))){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("missing","期初数量已登记，货主及货品状态待核，当前可发尚未就绪。");}
+        else if((!shortage||bookNegative)&&(unassessed>0||opening.path("owner_state").asText().equals("UNASSIGNED")&&!RealOpeningSource.WAREHOUSE_BASIS.equals(opening.path("quantity_basis").asText()))){result.put("state","not_ready");result.put("free_available_units",null);result.put("dispatch_allowed_units",null);result.put("missing","期初数量已登记，货主及货品状态待核，当前可发尚未就绪。");}
         if(full&&!opening.isEmpty())result.put("opening_metadata","FBA_REAL_SNAPSHOT".equals(opening.path("quantity_basis").asText())?Map.of("quantity_basis","FBA_REAL_SNAPSHOT","source_id",opening.path("snapshot").path("source_id").asText(),"snapshot_on",opening.path("snapshot").path("snapshot_on").asText(),"simulated",false):opening);return result;
     }
     // List-only projection: read each source once in the existing repeatable-read transaction.
@@ -281,12 +316,26 @@ public class InventoryService {
         applyDeltas(c,deltas,kind,id,rev,token,reason,date,true,true);
     }
     private void applyDeltas(ProductionContext c,List<Delta> deltas,String kind,long id,long rev,String token,String reason,String date,boolean checkFree,boolean fba){
+        applyDeltas(c,deltas,kind,id,rev,token,reason,date,checkFree,fba,false);
+    }
+    private void applyDeltas(ProductionContext c,List<Delta> deltas,String kind,long id,long rev,String token,String reason,String date,boolean checkFree,boolean fba,boolean reportSales){
         var net=new TreeMap<Key,Map<String,Long>>();for(var d:deltas){bucket(d.quality);net.computeIfAbsent(d.key,k->new TreeMap<>()).merge(d.quality,d.units,InventoryService::total);}
         for(var e:net.entrySet()){
             if(fba)FbaInventoryStore.requireScope(db,c.site(),e.getKey().warehouse,e.getKey().owner);
             else ProductionDirectory.requireOperational(db,c.site(),e.getKey().warehouse);
             var b=balance(c.site(),e.getKey());if(b==null)throw error(409,"inventory_not_ready","SKU尚未完成期初，不允许按零库存继续。");
-            for(var v:e.getValue().entrySet()){long next=total(n(b.get(bucket(v.getKey()))),v.getValue());if(next<0)throw error(409,"insufficient_available_stock","当前实物不足，或原入库已经被下游消费，不能逆转。");if(checkFree&&v.getKey().equals("QUALIFIED")&&v.getValue()<0)ensureFree(c.site(),e.getKey(),-v.getValue(),0);}
+            boolean book=fba&&bookCommand.get()!=null&&FbaSalesAccounting.enabled(db,c.site(),e.getKey());
+            if(book&&!FbaSalesAccounting.BOOK.equals(b.get("quantity_policy")))db.update("UPDATE inventory_balance SET quantity_policy=? WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?",FbaSalesAccounting.BOOK,c.site(),e.getKey().warehouse,e.getKey().owner,e.getKey().sku);
+            for(var v:e.getValue().entrySet()){
+                long next=total(n(b.get(bucket(v.getKey()))),v.getValue());
+                if(book&&v.getKey().equals("QUALIFIED")){
+                    var key=e.getKey();var change=bookCommand.get().changes.computeIfAbsent(key,k->{var a=available(c.site(),k,"");if(a.get("state").equals("not_ready"))throw error(409,"inventory_not_ready","库存身份、货主或质量未就绪。");return new BookChange(n(b.get("qualified_units")),total(n(a.get("held_units")),n(a.get("reserved_units"))));});
+                    change.net=total(change.net,v.getValue());if(reportSales)change.report=total(change.report,v.getValue());else if(checkFree&&v.getValue()<0)change.free=true;
+                }else{
+                    if(next<0)throw error(409,"insufficient_available_stock","当前实物不足，或原入库已经被下游消费，不能逆转。");
+                    if(checkFree&&v.getKey().equals("QUALIFIED")&&v.getValue()<0)ensureFree(c.site(),e.getKey(),-v.getValue(),0);
+                }
+            }
         }
         for(var e:net.entrySet())for(var v:e.getValue().entrySet())db.update("UPDATE inventory_balance SET "+bucket(v.getKey())+"="+bucket(v.getKey())+"+?,revision=revision+1 WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?",v.getValue(),c.site(),e.getKey().warehouse,e.getKey().owner,e.getKey().sku);
         for(var d:deltas)event(c,d,kind,id,rev,token,reason,date,null);
@@ -315,8 +364,14 @@ public class InventoryService {
             if(!Set.of("full","balances").contains(projection))throw error(422,"invalid_projection","库存读取方式无效。");
             return new FbaInventoryStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("warehouse_id","")),"warehouse_id"),projection);
         }
+        if(resource.equals("fba-receipt-tracking"))return new FbaReceiptTrackingStore(db,json,this).read(c,q);
+        if(resource.equals("fba-receiving-export"))return new FbaReceivingStore(db,json,this).exportRecord(c,Long.parseLong(q.get("batch_id")));
+        if(resource.equals("fba-receiving-events"))return new FbaReceivingStore(db,json,this).events(c,q);
+        if(resource.equals("fba-receiving-summary"))return new FbaReceivingStore(db,json,this).summary(c,Long.parseLong(q.get("batch_id")));
+        if(resource.equals("fba-receiving-rows"))return new FbaReceivingStore(db,json,this).page(c,q);
         if(resource.startsWith("fba-batches/"))return new FbaInventoryStore(db,json,this).batch(c,Long.parseLong(resource.substring("fba-batches/".length())));
         if(resource.startsWith("fba-action-scopes/"))return new FbaInventoryStore(db,json,this).actionScopeContext(c,Long.parseLong(resource.substring("fba-action-scopes/".length())));
+        if(resource.startsWith("fba-inventory-reports/"))return new FbaInventoryStore(db,json,this).currentInventoryReport(c,Long.parseLong(resource.substring("fba-inventory-reports/".length())));
         if(resource.startsWith("fba-scopes/"))return new FbaInventoryStore(db,json,this).scopeContext(c,Long.parseLong(resource.substring("fba-scopes/".length())));
         if(resource.equals("fba-classifications"))return new FbaInventoryStore(db,json,this).classifications(c,q);
         if(resource.equals("transport-state"))return new ShipmentTransportStore(db,json,this).state(c,ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("shipment_id","")),"shipment_id"));
@@ -422,6 +477,11 @@ public class InventoryService {
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Object command(ProductionContext c,String path,JsonNode input,String key){
+        c.requireWrite();lockSite(c.site());bookCommand.set(new BookCommand());
+        try{Object result=commandLocked(c,path,input,key);finishBookCommand();return result;}
+        finally{bookCommand.remove();}
+    }
+    private Object commandLocked(ProductionContext c,String path,JsonNode input,String key){
         c.requireWrite();if(!input.isObject())throw error(422,"invalid_command","命令必须是对象。");lockSite(c.site());
         if(path.equals("identity-rebindings")&&!c.roles().contains("admin"))throw error(403,"role_forbidden","身份衔接仅允许管理员执行。");
         if(path.startsWith("destination-receipts/") && path.endsWith("/preview")){
@@ -430,6 +490,7 @@ public class InventoryService {
             return new DestinationReceiptStore(db,json,this).get(c,Long.parseLong(id));
         }
         boolean countRecovery=fbaCountRecovery(c,path,input);
+        if(path.equals("fba-sales/preview")){if(!fbaEnabled)throw error(403,"fba_disabled","FBA尚未启用。");return new FbaSalesAccounting(db,json,this).preview(c,input);}
         if(path.endsWith("/preview")){if(input.hasNonNull("warehouse_id")&&!countRecovery)ProductionDirectory.requireOperational(db,c.site(),positive(input,"warehouse_id"));return preview(c,path,input,countRecovery);}
         String token=text(input,"operation_token",36);try{if(!UUID.fromString(token).toString().equals(token)||UUID.fromString(token).version()!=4||!token.equals(key))throw new IllegalArgumentException();}catch(IllegalArgumentException e){throw error(422,"idempotency_key_mismatch","原操作ID与请求头必须一致。");}
         String fingerprint=hashValue(List.of("stock/"+path,canonical(input)));db.update("INSERT INTO production_command(site_id,actor_id,operation_token,fingerprint) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE operation_token=operation_token",c.site(),c.actor(),token,fingerprint);
@@ -438,7 +499,7 @@ public class InventoryService {
         if(input.hasNonNull("warehouse_id") && !path.startsWith("destination-receipts") && !path.startsWith("fba-")&&!countRecovery)ProductionDirectory.requireOperational(db,c.site(),positive(input,"warehouse_id"));
         if(path.startsWith("fba-")){
             if(!fbaEnabled)throw error(403,"fba_disabled","FBA库存适配尚未启用，原件和普通库存均未修改。");
-            result=new FbaInventoryStore(db,json,this).command(c,path,input,token);
+            result=path.startsWith("fba-receipt-track-")?new FbaReceiptTrackingStore(db,json,this).command(c,path,input,token):new FbaInventoryStore(db,json,this).command(c,path,input,token);
         }
         else if(path.equals("identity-rebindings")){
             if(!identityRebindingEnabled)throw error(403,"identity_rebinding_disabled","本地身份衔接尚未启用，未修改库存。");

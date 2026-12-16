@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "../../api/client";
 import type { StyleLedgerResponse } from "./productAnalyticsTypes";
 
+vi.mock("./SalesRecordsPanel", () => ({ SalesRecordsPanel: ({ query }: { query: unknown }) => <output aria-label="记录读取范围">{JSON.stringify(query)}</output> }));
+vi.mock("../catalog/catalogApi", () => ({ listCatalogCategories: () => Promise.resolve([]) }));
 vi.mock("../catalog/CatalogSetup", () => ({ CatalogSetup: () => <div>商品分析准备状态</div> }));
 const loadStyleLedger = vi.fn();
 vi.mock("./productAnalyticsApi", () => ({ loadStyleLedger: (...args: unknown[]): Promise<StyleLedgerResponse> => loadStyleLedger(...args) as Promise<StyleLedgerResponse> }));
@@ -29,135 +31,74 @@ const response = {
 for (const key of ["source_totals", "mapped_totals", "unmatched_totals", "excluded_totals", "duplicate_totals", "unresolved_duplicate_totals"] as const) (response.reconciliation[key] as unknown) = { conversion_denominator: 2, conversion_numerator: 2, returns: 2, sales: "20.00", sessions: 2, units: 2 };
 (response.reconciliation.metric_status as unknown) = { conversion: "evaluable", returns: "evaluable", sales: "evaluable", sessions: "evaluable", units: "evaluable" };
 
-describe("ProductLedgerPage", () => {
-  it("guides an uninitialized site instead of offering a futile retry", async () => {
+describe("records workspace", () => {
+  beforeEach(() => { loadStyleLedger.mockReset().mockResolvedValue(response); });
+  function show(path = "/products/daily?from=2026-08-01&to=2026-08-24", state?: unknown) {
+    return render(<MemoryRouter initialEntries={[{ pathname: path.split("?")[0], search: path.includes("?") ? "?" + path.split("?")[1] : "", state }]}><SearchHistory /><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
+  }
+  it("shows record scope without repeating quantity columns or rankings", async () => {
+    show();
+    expect(await screen.findByLabelText("记录读取范围")).toHaveTextContent('"from":"2026-08-01"');
+    expect(screen.queryByRole("columnheader", { name: "销量（件）" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "退货关注" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/销售额|销售最高|转化率/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "数据明细" })).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByRole("button", { name: "查找款式" }));
+    expect(await screen.findByRole("table", { name: "稳定款式目录" })).toBeVisible();
+  });
+  it("retains SKU, dates, report type and originating comparison when changing basis", async () => {
+    const reportUrl = "/products/reports?cycle=day&anchor_date=2026-08-22&comparison_dates=2026-08-21";
+    show("/products/daily?from=2026-08-22&to=2026-08-22&sku_ids=11&sku_ids=12&return_basis=report_date&report_type=return_report", { reportUrl });
+    await screen.findByLabelText("记录读取范围");
+    fireEvent.change(screen.getByRole("combobox", { name: "退货日期" }), { target: { value: "event_date" } });
+    await waitFor(() => expect(screen.getByLabelText("记录读取范围")).toHaveTextContent('"return_basis":"event_date"'));
+    expect(screen.getByLabelText("记录读取范围")).toHaveTextContent('"sku_ids":["11","12"]');
+    expect(loadStyleLedger.mock.lastCall?.[0]).toMatchObject({ style_ids: undefined, sku_ids: undefined });
+    expect(screen.getByLabelText("记录读取范围")).toHaveTextContent('"report_type":"return_report"');
+    expect(screen.getByRole("link", { name: "经营总览" })).toHaveAttribute("href", reportUrl);
+  });
+  it("keeps category and name search as a locator until a style is explicitly chosen", async () => {
+    show("/products/daily?from=2026-08-01&to=2026-08-24&search=ST-1");
+    expect(await screen.findByRole("dialog", { name: "查找款式" })).toBeVisible();
+    expect(screen.queryByLabelText("记录读取范围")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "筛选此款" }));
+    expect(await screen.findByLabelText("记录读取范围")).toHaveTextContent('"style_ids":["101"]');
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  it("preserves historical catalog identity in locator links and releases it for current facts", async () => {
+    loadStyleLedger.mockResolvedValue({ ...response, provenance: { ...response.provenance, fact_basis: "catalog_snapshot" } });
+    show("/products/daily?from=2026-08-01&to=2026-08-24&fact_basis=catalog_snapshot&catalog_version=107");
+    await screen.findByLabelText("记录读取范围");
+    fireEvent.click(screen.getByRole("button", { name: "查找款式" }));
+    fireEvent.click(await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" }));
+    expect(screen.getByRole("link", { name: "查看日报记录" })).toHaveAttribute("href", expect.stringContaining("catalog_version=107"));
+    fireEvent.click(screen.getByRole("button", { name: "关闭商品信息" }));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "查找款式" }), { key: "Escape" });
+    fireEvent.change(screen.getByRole("combobox", { name: "事实版本" }), { target: { value: "current" } });
+    await waitFor(() => expect(loadStyleLedger.mock.lastCall?.[0]).toMatchObject({ fact_basis: "current", catalog_version: null }));
+  });
+  it("recovers from unmapped selection only by explicit clearing and preserves dates", async () => {
+    loadStyleLedger.mockRejectedValueOnce(new ApiRequestError(409, "analytics_selected_identity_unmapped", "unmapped")).mockResolvedValue(response);
+    show("/products/daily?from=2026-08-17&to=2026-08-23&sku_ids=11&return_basis=report_date");
+    await screen.findByRole("heading", { name: "产品总表读取失败" });
+    fireEvent.click(screen.getByRole("button", { name: "清除对象筛选" }));
+    await screen.findByLabelText("记录读取范围");
+    expect(loadStyleLedger.mock.lastCall?.[0]).toMatchObject({ sku_ids: undefined, from: "2026-08-17", to: "2026-08-23", return_basis: "report_date" });
+  });
+  it("retains back and forward dates without showing stale records", async () => {
+    show(); await screen.findByLabelText("记录读取范围");
+    fireEvent.change(screen.getByLabelText(/开始日期/), { target: { value: "2026-08-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+    await waitFor(() => expect(screen.getByLabelText("记录读取范围")).toHaveTextContent('"from":"2026-08-10"'));
+    fireEvent.click(screen.getByRole("button", { name: "测试后退" }));
+    await waitFor(() => expect(screen.getByLabelText("记录读取范围")).toHaveTextContent('"from":"2026-08-01"'));
+    fireEvent.click(screen.getByRole("button", { name: "测试前进" }));
+    await waitFor(() => expect(screen.getByLabelText("记录读取范围")).toHaveTextContent('"from":"2026-08-10"'));
+  });
+  it("guides uninitialized scope without a futile retry", async () => {
     loadStyleLedger.mockRejectedValue(new ApiRequestError(409, "analytics_source_scope_required", "detail"));
-    render(<MemoryRouter><ProductLedgerPage today="2026-09-22" /></MemoryRouter>);
+    show();
     expect(await screen.findByRole("link", { name: "查看初始化与处理步骤" })).toHaveAttribute("href", "/catalog");
     expect(screen.queryByRole("button", { name: "按原条件重试" })).not.toBeInTheDocument();
-    expect(loadStyleLedger).toHaveBeenCalledTimes(1);
   });
-  it("distinguishes a report-free date range from zero sales", async () => {
-    loadStyleLedger.mockResolvedValue({ ...response, rows: [], total_rows: 0, coverage: { ...response.coverage, business: { ...response.coverage.business, published_days: 0 }, returns: { ...response.coverage.returns, published_days: 0 } } });
-    render(<MemoryRouter><ProductLedgerPage today="2026-09-22" /></MemoryRouter>);
-    expect(await screen.findByText("所选日期没有已发布报表")).toBeVisible();
-    expect(screen.getByText(/缺失数据不代表销量为零/)).toBeVisible();
-  });
-  beforeEach(() => { loadStyleLedger.mockReset().mockResolvedValue(response); });
-  it("passes the catalog record into snapshot detail links and releases it for current facts", async () => {
-    loadStyleLedger.mockResolvedValue({ ...response, provenance: { ...response.provenance, fact_basis: "catalog_snapshot" } });
-    render(<MemoryRouter initialEntries={["/products?from=2026-08-01&to=2026-08-24&fact_basis=catalog_snapshot&catalog_version=107"]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" }));
-    expect(screen.getByRole("link", { name: "进入款式详情" })).toHaveAttribute("href", expect.stringContaining("fact_basis=catalog_snapshot&catalog_version=107"));
-    fireEvent.click(screen.getByRole("button", { name: "关闭商品信息" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "事实版本" }), { target: { value: "current" } });
-    await waitFor(() => expect(loadStyleLedger.mock.calls.at(-1)?.[0]).toMatchObject({ fact_basis: "current", catalog_version: null }));
-  });
-  it("retains consecutive filter changes before the router commits and restores history", async () => {
-    render(<MemoryRouter initialEntries={["/products?from=2026-07-25&to=2026-08-24&sort=units&direction=desc&page=1&page_size=50&return_basis=event_date&fact_basis=current"]}>
-      <SearchHistory /><ProductLedgerPage today="2026-08-24" />
-    </MemoryRouter>);
-    await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" });
-    act(() => {
-      fireEvent.change(screen.getByRole("combobox", { name: "退货日期" }), { target: { value: "report_date" } });
-      fireEvent.change(screen.getByRole("combobox", { name: "事实版本" }), { target: { value: "catalog_snapshot" } });
-    });
-    await waitFor(() => expect(loadStyleLedger.mock.calls.at(-1)?.[0]).toMatchObject({ return_basis: "report_date", fact_basis: "catalog_snapshot", catalog_version: "107" }));
-    expect(screen.getByRole("combobox", { name: "退货日期" })).toHaveValue("report_date");
-    expect(screen.getByLabelText("筛选地址")).toHaveTextContent("return_basis=report_date&catalog_version=107&fact_basis=catalog_snapshot");
-    fireEvent.click(screen.getByRole("button", { name: "测试后退" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "事实版本" })).toHaveValue("current"));
-    expect(screen.getByRole("combobox", { name: "退货日期" })).toHaveValue("report_date");
-    fireEvent.click(screen.getByRole("button", { name: "测试后退" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "退货日期" })).toHaveValue("event_date"));
-    fireEvent.change(screen.getByRole("combobox", { name: "每页" }), { target: { value: "25" } });
-    await waitFor(() => expect(loadStyleLedger.mock.calls.at(-1)?.[0]).toMatchObject({ return_basis: "event_date", fact_basis: "current", page_size: 25 }));
-    fireEvent.click(screen.getByRole("button", { name: "测试后退" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "每页" })).toHaveValue("50"));
-    fireEvent.click(screen.getByRole("button", { name: "测试前进" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "每页" })).toHaveValue("25"));
-  });
-  it("loads only the stable-style endpoint adapter and renders standard identity", async () => {
-    render(<MemoryRouter initialEntries={["/products?unknown=1"]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-    const trigger = await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" });
-    expect(screen.queryByText("标准外套")).not.toBeInTheDocument();
-    fireEvent.click(trigger);
-    expect(screen.getByRole("dialog")).toBeVisible();
-    expect(screen.getByText("标准外套")).toBeVisible();
-    expect(screen.getByRole("link", { name: "进入款式详情" })).toHaveAttribute("href", expect.stringContaining("/products/101"));
-    fireEvent.click(screen.getByRole("button", { name: "关闭商品信息" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(trigger).toHaveFocus());
-    fireEvent.click(screen.getByRole("checkbox", { name: "显示商品名称" }));
-    expect(screen.getAllByText("标准外套")[0]).toBeVisible();
-    expect(loadStyleLedger).toHaveBeenCalledTimes(1);
-  });
-  it("keeps the same table mounted during sorting and replaces results when ready", async () => {
-    let complete!: (value: StyleLedgerResponse) => void;
-    loadStyleLedger.mockResolvedValueOnce(response).mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
-    render(<MemoryRouter initialEntries={["/products"]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-    const trigger = await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" });
-    const table = trigger.closest("table");
-    fireEvent.click(screen.getByRole("button", { name: "销售贡献" }));
-    expect(screen.getByRole("button", { name: "查看款号 ST-1 商品信息" }).closest("table")).toBe(table);
-    expect(table).toHaveAttribute("aria-busy", "true");
-    expect(screen.queryByRole("region", { name: "正在读取产品总表" })).not.toBeInTheDocument();
-    complete({ ...response, sort: "sales" });
-    await waitFor(() => expect(table).toHaveAttribute("aria-busy", "false"));
-    expect(loadStyleLedger).toHaveBeenCalledTimes(2);
-  });
-  it("removes stale rows if sorting fails instead of presenting them as current", async () => {
-    let fail!: (error: Error) => void;
-    loadStyleLedger.mockResolvedValueOnce(response).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
-    render(<MemoryRouter initialEntries={["/products"]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-    await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" });
-    fireEvent.click(screen.getByRole("button", { name: "退货关注" }));
-    fail(new Error("offline"));
-    await screen.findByText("产品总表读取失败");
-    expect(screen.queryByRole("button", { name: "查看款号 ST-1 商品信息" })).not.toBeInTheDocument();
-  });
-  it("opens metric definitions without sorting and restores focus on close", async () => {
-    render(<MemoryRouter initialEntries={["/products?from=2026-07-01&to=2026-07-31&return_basis=event_date"]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-    const help = await screen.findByRole("button", { name: "销售额与占比说明" });
-    fireEvent.click(help);
-    expect(screen.getByRole("dialog", { name: "销售额与占比" })).toBeVisible();
-    expect(screen.getByText(/分母在分页前计算/)).toBeVisible();
-    expect(loadStyleLedger).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "关闭指标说明" }));
-    await waitFor(() => expect(help).toHaveFocus());
-    fireEvent.click(screen.getByRole("button", { name: "本期退货量与同期退销比说明" }));
-    expect(screen.getByText(/退货按事件日期筛选/)).toBeVisible();
-    expect(screen.getByText(/不是订单退货率/)).toBeVisible();
-  });
-  it("sorts by clicking headers and highlights only the returned ordering", async () => {
-    loadStyleLedger.mockImplementation((query: { sort: string; direction: string } = { sort: "units", direction: "desc" }) => Promise.resolve({ ...response, sort: query.sort, direction: query.direction }));
-    render(<MemoryRouter initialEntries={["/products"]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-    await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" });
-    fireEvent.click(screen.getByRole("button", { name: "款号" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "款号" }).closest("th")).toHaveAttribute("aria-sort", "ascending"));
-    expect(loadStyleLedger.mock.calls.at(-1)?.[0]).toMatchObject({ sort: "style_code", direction: "asc" });
-    fireEvent.click(screen.getByRole("button", { name: "款号" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "款号" }).closest("th")).toHaveAttribute("aria-sort", "descending"));
-    fireEvent.click(screen.getByRole("button", { name: "销售额 US$" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "销售额 US$" }).closest("th")).toHaveAttribute("aria-sort", "descending"));
-    expect(screen.getByRole("button", { name: "款号" }).closest("th")).toHaveAttribute("aria-sort", "none");
-  });
-  it("hides previous data immediately while a new key is loading", async () => {
-    let resolveSecond!: (value: StyleLedgerResponse) => void;
-    loadStyleLedger.mockResolvedValueOnce(response).mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
-    render(<MemoryRouter initialEntries={["/products"]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-    expect(await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" })).toBeVisible();
-    fireEvent.change(screen.getByPlaceholderText("输入款号或标准名称"), { target: { value: "next" } });
-    fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "查看款号 ST-1 商品信息" })).not.toBeInTheDocument());
-    resolveSecond(response);
-    expect(await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" })).toBeVisible();
-  });
-});
-
-it("restores focus to the returned style after its list data has loaded", async () => {
-  loadStyleLedger.mockResolvedValue(response);
-  render(<MemoryRouter initialEntries={[{ pathname: "/products", search: "?search=ST-1", state: { restoreFocus: "style-101" } }]}><ProductLedgerPage today="2026-08-24" /></MemoryRouter>);
-  const link = await screen.findByRole("button", { name: "查看款号 ST-1 商品信息" });
-  await waitFor(() => expect(link).toHaveFocus());
 });

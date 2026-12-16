@@ -63,7 +63,7 @@ STOCK_KEYS = {
     "available": "美国FBA可售",
     "transit": "美国FBA在途",
     "unsellable": "美国FBA不可售",
-    "fba": "美国FBA实际在库",
+    "fba": "美国FBA账面在库",
 }
 ADJUSTMENTS = {
     "removed": None,
@@ -380,7 +380,15 @@ def _historical_stock(
     reconciled = original.get("on_hand_units") is not None and sum(
         int(row["delta_units"]) for row in all_records
     ) == int(original["on_hand_units"])
-    if not reconciled or min(buckets.values()) < 0:
+    book = (
+        scope.get("sales_accounting_mode") == "FBA_REPORT_BOOK"
+        and original.get("quantity_policy") == "FBA_REPORT_BOOK"
+    )
+    invalid_negative = any(
+        value < 0 and (quality != "QUALIFIED" or not book)
+        for quality, value in buckets.items()
+    )
+    if not reconciled or invalid_negative:
         return {
             key: quantity(
                 state="history_unavailable",
@@ -411,7 +419,9 @@ def _historical_stock(
         result[key] = (
             quantity(state="history_unavailable", reason="历史冻结/预留有效日不可证明")
             if occupied
-            else quantity(buckets["QUALIFIED"] if key == "free_available_units" else 0)
+            else quantity(
+                max(0, buckets["QUALIFIED"]) if key == "free_available_units" else 0
+            )
         )
     if buckets["UNASSESSED"]:
         result["free_available_units"] = quantity(
@@ -730,7 +740,13 @@ def stock_data_status(
     label = f"数据截至 {through.replace('-', '/')}" if through else "日报资料待补"
     if pending:
         label += f" · 待同步 {len(pending)} 项"
+    negatives = [row for row in rows if int(row.get("book_deficit_units", "0")) > 0]
+    deficit = sum(int(row["book_deficit_units"]) for row in negatives)
+    if negatives:
+        label += f" · 当前展示负账面 {len(negatives)} 个SKU，缺口{deficit}件"
     return {
+        "negative_sku_count": len(negatives),
+        "book_deficit_units": str(deficit),
         "reports_through": through,
         "pending_count": len(pending),
         "missing_after": stale,
@@ -959,6 +975,12 @@ def read_sheet(
     selected_styles = set(map(str, facts["settings"]["style_ids"]))
     search = query.get("q", "").strip().casefold()
     candidates = _sheet_candidates(catalog, selected_styles, search)
+    if query.get("style_id"):
+        candidates = {
+            style: members
+            for style, members in candidates.items()
+            if style == query["style_id"]
+        }
     paged = not include_details and "style_page" in query
     page, page_info = 1, None
     if paged:
@@ -1282,6 +1304,9 @@ def read_sheet(
                 "style_id": style,
                 "sku": identity.get("code") or identity["label"],
                 "values": values,
+                "book_deficit_units": str(
+                    max(0, -int(fbastock["qualified_units"]["value"] or 0))
+                ),
                 "production_statuses": [
                     {
                         "order_id": item["order_id"],
@@ -1492,7 +1517,9 @@ def read_sheet(
     }
 
 
-def sheet_summary(sheet: dict[str, Any], *, compact: bool = False) -> dict[str, Any]:
+def sheet_summary(
+    sheet: dict[str, Any], *, compact: bool = False, styles_only: bool = False
+) -> dict[str, Any]:
     """The list keeps quantities and versions; details and exports read full facts."""
     result = {
         key: value
@@ -1508,6 +1535,46 @@ def sheet_summary(sheet: dict[str, Any], *, compact: bool = False) -> dict[str, 
         }
         for row in sheet["rows"]
     ]
+    if styles_only:
+        groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in result["rows"]:
+            groups[row["style_id"]].append(row)
+        result["style_summaries"] = [
+            {
+                "style_id": style,
+                "style_code": members[0]["style_code"],
+                "sku_count": len(members),
+                "values": {
+                    key: sum_quantities([row["values"][key] for row in members])
+                    for key in members[0]["values"]
+                },
+                # Keep stable identities and stock alerts for the existing
+                # detail/settings paths; other SKU quantities load on expansion.
+                "members": [
+                    {
+                        **{
+                            key: row[key]
+                            for key in (
+                                "sku_id",
+                                "style_id",
+                                "style_code",
+                                "sku",
+                                "standard_color",
+                                "standard_size",
+                                "alert",
+                            )
+                        },
+                        "values": {"available": row["values"]["available"]},
+                    }
+                    for row in members
+                ],
+            }
+            for style, members in sorted(
+                groups.items(),
+                key=lambda pair: _style_name_key(pair[1][0]["style_code"]),
+            )
+        ]
+        result["rows"] = []
     if compact:
         pool: list[Quantity] = []
         indices: dict[object, int] = {}
@@ -1533,6 +1600,11 @@ def sheet_summary(sheet: dict[str, Any], *, compact: bool = False) -> dict[str, 
 
         for row in result["rows"]:
             row["values"] = {key: index(value) for key, value in row["values"].items()}
+        for style in result.get("style_summaries", []):
+            for row in [style, *style["members"]]:
+                row["values"] = {
+                    key: index(value) for key, value in row["values"].items()
+                }
         result["totals"] = {key: index(value) for key, value in sheet["totals"].items()}
         result["quantity_pool"] = pool
     return result

@@ -395,3 +395,42 @@ def test_pending_sales_explain_quantity_gap_and_keep_report_locations() -> None:
     # Once a verified count covers that date, retry must not charge it again.
     state["snapshot_cutoffs"] = {"1": {"2:QUALIFIED": "2026-11-07"}}
     assert not prepare_stock_sync(project([sale]), state, SCOPE)["issues"]
+
+
+def test_book_scope_keeps_published_sales_while_physical_return_issues_remain() -> None:
+    sale = {
+        "version_id": 4,
+        "report_date": "2026-11-07",
+        "source_row": 8,
+        "report_type": "business_report",
+        "sku": "TEST-SKU",
+        "units_ordered": 4,
+    }
+    projection = project([sale, returned(status="Pending")])
+    state: dict[str, Any] = {
+        "identities": [{**IDENTITIES[0], "sellable": "-2"}],
+        "actions": [],
+    }
+    strict = prepare_stock_sync(projection, state, SCOPE)
+    assert not strict["sales"]
+    result = prepare_stock_sync(
+        projection, state, {**SCOPE, "sales_accounting_mode": "FBA_REPORT_BOOK"}
+    )
+    assert result["sales"] == projection["sales"]
+    assert result["issues"] == projection["issues"]
+    assert result["issues"] and not result["returns"]
+
+
+def test_return_issue_does_not_hide_known_sales_withdrawal_but_unknown_sale_does() -> (
+    None
+):
+    assert project([returned(status="Pending")])["sales_complete"] is True
+    unknown = {
+        "version_id": 4,
+        "report_date": "2026-11-07",
+        "source_row": 8,
+        "report_type": "business_report",
+        "sku": "UNKNOWN",
+        "units_ordered": 1,
+    }
+    assert project([unknown])["sales_complete"] is False

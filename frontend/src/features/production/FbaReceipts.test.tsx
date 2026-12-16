@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import type { FbaBatch, FbaScope, FbaState } from "./fbaTypes";
 import type { Sku } from "./types";
 
 function ReceiptRouter({ children, initialEntries }: { children: ReactNode; initialEntries: string[] }) {
-  return <RouterProvider router={createMemoryRouter([{ path: "/", element: children }], { initialEntries })} />;
+  return <RouterProvider router={createMemoryRouter([{ path: "/", element: children }], { initialEntries: initialEntries.map(entry=>entry+(entry.includes("?")?"&":"?")+"fba_legacy=1") })} />;
 }
 
 const api = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn() }));
@@ -21,8 +21,37 @@ beforeEach(() => {
   });
 });
 
+it.each([false,true])("moves only pre-cutoff unresolved rows to history without reporting inventory receipt (viewer=%s)",async viewer=>{
+  api.read.mockReset();api.write.mockReset();
+  const scope={id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
+  const original={quantity:"2",fingerprint:"SIM",occurred_at:"2026-11-04T03:00:00-08:00",identity:{sku_id:"11",tracked:true},raw:{MSKU:"SIM-SKU","Event Type":"Receipts"},ledger_kind:"RECEIPT" as const,bindings:[],existing_candidates:[],same_file_candidates:[],business_date:"2026-11-04"};
+  const rows=[{...original,source_row:2},{...original,source_row:3,quantity:"-1",ledger_kind:"CORRECTION" as const},{...original,source_row:4,business_date:"2026-12-05"},{...original,source_row:5,business_date:"2026-12-06"},{...original,source_row:6}];
+  const batch:FbaBatch={id:"7",scope_id:"1",filename:"SIM-history.csv",digest:"a".repeat(64),revision:"3",status:"PARTIAL",source_kind:"REPORT",rows,decisions:rows.map(row=>({source_row:String(row.source_row),decision:"PENDING"})),resolved:[{source_row:"6",event_id:"1",decision:"NEW",evidence:"SIM processed",confirmed_units:"2"}],issues:[],history:[]};
+  const archived:FbaBatch={...batch,revision:"4",history_rows:"2",pending_rows:"2",rows:rows.map(row=>row.source_row<4?{...row,posting_block:"HISTORY",history_before:"2026-12-05"}:row),decisions:batch.decisions.map(row=>Number(row.source_row)<4?{...row,decision:"HISTORY",history_before:"2026-12-05",reason:"SIM updated closing table"}:row)};
+  let current=batch;
+  api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("/batches/7")?current:{items:[]}));
+  api.write.mockImplementation(()=>{current=archived;return Promise.resolve(archived);});
+  const received=vi.fn(),reload=vi.fn();
+  render(<AuthzGenerationProvider boundary={{principalId:1,roles:[viewer?"viewer":"data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=7"]}><FbaReceipts data={{identities:[],references:[],batches:[batch],events:[]} as unknown as FbaState} scope={scope} catalog={[]} canWrite={!viewer} refresh={0} reload={reload} onReceived={received}/></ReceiptRouter></AuthzGenerationProvider>);
+  await screen.findByRole("heading",{name:"SIM-history.csv"});
+  if(viewer){expect(screen.queryByRole("button",{name:"将旧报告归入历史"})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();return;}
+  await userEvent.click(screen.getByRole("button",{name:"将旧报告归入历史"}));
+  const dialog=screen.getByRole("dialog",{name:"收货办理"});expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  fireEvent.change(within(dialog).getByLabelText("库存基准日期",{exact:false}),{target:{value:"2026-12-05"}});
+  await userEvent.type(within(dialog).getByLabelText("历史处理依据",{exact:false}),"SIM updated closing table");
+  expect(within(dialog).getByText("2026-12-05之前的未处理行：2行；当天及之后保留待处理。")).toBeVisible();
+  await userEvent.click(within(dialog).getByRole("button",{name:"确认归入历史 2 行"}));
+  await waitFor(()=>expect(reload).toHaveBeenCalledTimes(1));
+  expect(api.write).toHaveBeenCalledTimes(1);
+  expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/fba/commands/batch-history");
+  expect(api.write.mock.calls[0]?.[1]).toMatchObject({body:{batch_id:"7",expected_revision:"3",history_before:"2026-12-05",reason:"SIM updated closing table"}});
+  expect(received).not.toHaveBeenCalled();
+  expect(await screen.findAllByText("已归历史 · 2026-12-05之前")).toHaveLength(2);
+  expect(within(screen.getByRole("table",{name:"分类账核对"})).getByText("2026-12-05")).toBeVisible();
+});
+
 it("opens historical reconciliation directly at the original report upload without requiring a live shipment",async()=>{
- api.read.mockResolvedValue({items:[]});api.write.mockReset();
+ api.read.mockImplementation((path: string) => Promise.resolve(path.includes("/transit-opening?") ? {scope_id:"1", source_id:"SIM", business_today:"2026-12-10", rows:[], history:[]} : {items:[]}));api.write.mockReset();
  const data={references:[],batches:[],events:[],identities:[]} as unknown as FbaState;
  const scope={id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
  render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_history=1"]}><FbaReceipts data={data} scope={scope} catalog={[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
@@ -104,7 +133,7 @@ it("keeps shipment balances separate when one report contains the same SKU in tw
  const rows=[{source_row:2,quantity:"1",bindings:[binding]},{source_row:3,quantity:"3",bindings:[{...binding,id:"9",shipment_id:"4",units:"6",received_units:"0"}]}].map(row=>({...row,fingerprint:`SIM-${row.source_row}`,occurred_at:"2026-11-05T04:00:00-08:00",identity:{sku_id:"11",tracked:true},raw:{MSKU:"1112-Black-L"},existing_candidates:[],same_file_candidates:[],business_date:"2026-11-05"}));
  const batch:FbaBatch={id:"7",scope_id:"1",filename:"SIM-two-shipments.csv",digest:"a".repeat(64),revision:"2",status:"DRAFT",rows,resolved:[],issues:[],history:[],decisions:rows.map(row=>({source_row:String(row.source_row),decision:"NEW",event_key:`SIM-${row.source_row}`,reason:"SIM explicit allocation",allocations:[{binding_id:row.bindings[0]!.id,units:row.quantity}]}))};
  api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("/batches/7")?batch:{items:[]}));
- render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=7"]}><FbaReceipts data={{references:[],batches:[batch],events:[]} as unknown as FbaState} scope={scope} catalog={[{sku_id:"11",style_code:"1112"}] as Sku[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
+ render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=7"]}><FbaReceipts data={{identities:[],references:[],batches:[batch],events:[]} as unknown as FbaState} scope={scope} catalog={[{sku_id:"11",style_code:"1112"}] as Sku[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
  const first=await screen.findByRole("table",{name:"出货 #3 1112 本批接收核对"});
  const second=screen.getByRole("table",{name:"出货 #4 1112 本批接收核对"});
  expect(within(first).getByLabelText("1112-Black-L已入库2件，确认后3件")).toBeVisible();
@@ -143,7 +172,7 @@ it("keeps snapshot-covered corrections and ledger returns visible without receip
       {...base,source_row:3,quantity:"2",ledger_kind:"CUSTOMER_RETURN",posting_block:"REVIEW_REQUIRED"}],
     resolved:[],issues:[],history:[],decisions:[]};
   api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("/batches/7") ? batch : {items:[]}));api.write.mockReset();
-  render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=7"]}><FbaReceipts data={{references:[],batches:[batch],events:[]} as unknown as FbaState} scope={scope} catalog={[{sku_id:"11",style_code:"1112"}] as Sku[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
+  render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=7"]}><FbaReceipts data={{identities:[],references:[],batches:[batch],events:[]} as unknown as FbaState} scope={scope} catalog={[{sku_id:"11",style_code:"1112"}] as Sku[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
   const table=await screen.findByRole("table",{name:"分类账核对"});
   expect(within(table).getByText("冲销更正")).toBeVisible();
   expect(within(table).getByText("-1")).toBeVisible();
@@ -156,4 +185,13 @@ it("keeps snapshot-covered corrections and ledger returns visible without receip
   await userEvent.click(screen.getByRole("button",{name:"选择所有未处理行"}));
   expect(screen.getByRole("button",{name:"确认所选0行接收"})).toBeDisabled();
   expect(api.write).not.toHaveBeenCalled();
+});
+
+it("opens a posted manual record without restoring it as a fresh receipt",async()=>{
+ api.read.mockReset();api.write.mockReset();
+ const scope={id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
+ const posted={id:"19",scope_id:"1",shipment_id:"4",source_kind:"MANUAL",status:"POSTED",revision:"3",filename:"SIM posted.json",digest:"a".repeat(64),rows:[],decisions:[],resolved:[],issues:[],history:[],draft_payload:{shipment_revision:"1",business_date:"2026-12-15",reference_number:"SIM-REF",reason:"SIM original confirmation",lines:[{line_id:"1",sku_id:"11",selected:true,quantity:"3",allocations:[]}]}} as FbaBatch;
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("/batches/19")?posted:{items:[],total:0}));
+ render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=19"]}><FbaReceipts data={{identities:[],references:[],batches:[posted],events:[]} as unknown as FbaState} scope={scope} catalog={[{sku_id:"11",code:"SIM-M"}] as Sku[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
+ expect(await screen.findByRole("region",{name:"原手工接收记录"})).toBeVisible();expect(screen.getAllByRole("dialog")).toHaveLength(1);expect(screen.getByRole("table",{name:"原手工单明细"})).toHaveTextContent("SIM-M3手工资料");expect(screen.queryByRole("button",{name:/确认新增|核对收货/})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
 });

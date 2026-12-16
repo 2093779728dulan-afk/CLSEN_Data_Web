@@ -173,9 +173,17 @@ def inventory_view(
                 }
             )
     for batch in state.get("batches", []):
-        if str(batch["scope_id"]) == scope_id and batch["status"] in (
-            "DRAFT",
-            "PARTIAL",
+        if (
+            str(batch["scope_id"]) == scope_id
+            and batch["status"]
+            in (
+                "DRAFT",
+                "PARTIAL",
+            )
+            and (
+                batch.get("source_kind") == "MANUAL"
+                or int(batch.get("pending_rows", 1)) > 0
+            )
         ):
             issues.append(
                 {
@@ -206,7 +214,45 @@ def inventory_view(
                 "items": variants,
             }
         )
+    negative_balances = []
+    for identity in identities:
+        sku = str(identity["sku_id"])
+        stock = next(
+            i
+            for i in state["stock"]["items"]
+            if str(i["sku_id"]) == sku and str(i["owner_id"]) == str(scope["owner_id"])
+        )
+        qualified = stock.get("qualified_units")
+        if qualified is None or int(qualified) >= 0:
+            continue
+        dates = sorted(
+            {
+                str(
+                    a.get("business_date")
+                    or a["payload"]["report_sales"]["business_date"]
+                )
+                for a in state["actions"]
+                if str(a["scope_id"]) == scope_id
+                and a["status"] == "POSTED"
+                and a["payload"].get("report_sales_key")
+                and any(str(line["sku_id"]) == sku for line in a["payload"]["lines"])
+            }
+        )
+        negative_balances.append(
+            {
+                "sku_id": sku,
+                "seller_sku": identity["seller_sku"],
+                "book_units": str(qualified),
+                "deficit_units": str(-int(qualified)),
+                "report_date": dates[-1] if dates else None,
+            }
+        )
     return {
+        "negative_balances": negative_balances,
+        "negative_sku_count": len(negative_balances),
+        "book_deficit_units": str(
+            sum(int(row["deficit_units"]) for row in negative_balances)
+        ),
         "on_hand": total(items, "on_hand"),
         "available": total(items, "available"),
         "latest_movement_at": movements[0]["occurred_at"] if movements else None,
@@ -234,6 +280,11 @@ def reconcile(state: dict[str, Any], scope_id: str) -> dict[str, Any]:
         reverse=True,
     )
     rows = []
+    ledger_totals = {
+        str(row["sku_id"]): int(row["units"])
+        for row in state.get("ledger_totals", [])
+        if str(row["scope_id"]) == scope_id
+    }
     for identity in identities:
         sku = str(identity["sku_id"])
         stock = next(
@@ -258,7 +309,13 @@ def reconcile(state: dict[str, Any], scope_id: str) -> dict[str, Any]:
             if str(event["scope_id"]) == scope_id and str(event["sku_id"]) == sku
         ]
         counted = sum(int(event["units"]) for event in counts)
-        expected = receipt - fulfilled + returned + counted
+        # Older saved state views lack this projection. Current Java states use
+        # every authoritative ledger event, including opening and reversals.
+        expected = (
+            ledger_totals.get(sku, 0)
+            if "ledger_totals" in state
+            else receipt - fulfilled + returned + counted
+        )
         observation = next(
             (
                 a
@@ -420,6 +477,8 @@ def export_reconciliation(state: dict[str, Any], scope_id: str) -> bytes:
             else "未知",
         ),
         ("快照处理", "只读对比，不叠加入账"),
+        ("销售记账模式", scope.get("sales_accounting_mode", "STRICT")),
+        ("负数口径", "账面缺口保留符号；平台观察独立，不作为实物入库"),
     ]:
         info.append(pair)
     balances = book.create_sheet("库存对账")

@@ -44,7 +44,7 @@ export function FbaStocktake({ open, close, data, scope, catalog, saved, onGuard
     const stock = data.stock.items.find(item => item.sku_id === sku && item.owner_id === scope.owner_id);
     if (!sku || !stock?.revision || stock.qualified_units == null) { setSelected(undefined); setQuantity(""); return; }
     setSelected({ sku, revision: stock.revision, quantity: stock.qualified_units });
-    setQuantity(stock.qualified_units);
+    setQuantity(BigInt(stock.qualified_units) < 0n ? "" : stock.qualified_units);
   };
   const dismiss = () => { if (locked) return; if (dirty) setDiscard(true); else { reset(); close(); } };
   return <Dialog open={open} onOpenChange={value => { if (!value) dismiss(); }} dismissDisabled={locked} title="调整库存"

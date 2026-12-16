@@ -9,6 +9,7 @@ import type { Sku } from "./types";
 import { units } from "./types";
 import type { TableBaseline } from "./TableImportReview";
 import styles from "./OrderWorkbench.module.css";
+import countStyles from "./CountTable.module.css";
 
 const countQualities: Record<string, string> = { QUALIFIED: "合格", PENDING: "待检", DEFECTIVE: "次品" };
 export type CountImport = { filename: string; rows: OperationLine[]; issues: { row: number; message: string }[]; table_baseline?: TableBaseline };
@@ -34,14 +35,14 @@ export function CountTableImport({ warehouse, owner, locked, onBusy, onApply }: 
     } catch(e) {if(same())setError(e instanceof Error?e.message:"盘点表读取失败。");}
     finally {if(active.current){setBusy(false);onBusy(false);}}
   }
-  return <section className={styles.inlineImport} aria-label="盘点表格导入"><div className={styles.importToolbar}><Input type="file" aria-label="盘点XLSX文件（不超过2MB）" accept=".xlsx" disabled={locked || busy || !warehouse} onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);event.target.value="";}}/><LinkButton variant="quiet" reloadDocument download to={`/api/production/inventory/count-table/template?${query}`}>下载盘点模板</LinkButton></div>{busy && <p role="status">正在读取盘点表…</p>}{error && <StatusMessage kind="danger" title="导入未完成，原填写内容已保留">{error}</StatusMessage>}</section>;
+  return <section className={countStyles.importSection} aria-label="盘点表格导入"><div className={countStyles.importToolbar}><Input className={countStyles.fileInput} type="file" aria-label="盘点XLSX文件（不超过2MB）" accept=".xlsx" disabled={locked || busy || !warehouse} onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);event.target.value="";}}/><div className={countStyles.importActions}><LinkButton variant="quiet" reloadDocument download to={`/api/production/inventory/count-table/template?${query}`}>下载盘点模板</LinkButton><LinkButton variant="quiet" to="/production/stock/intake?method=table&layout=raw">整理其他格式表格</LinkButton></div></div>{busy && <p role="status">正在读取盘点表…</p>}{error && <StatusMessage kind="danger" title="导入未完成，原填写内容已保留">{error}</StatusMessage>}</section>;
 }
 
 export function CountTable({ lines, skus, balanceFor, change, add, remove, errorFor }: {
   lines: OperationLine[]; skus: Sku[]; balanceFor: (line: OperationLine) => QualityBalance | undefined;
   change: (index:number,key:keyof OperationLine,value:string) => void; add: () => void; remove: (index:number) => void; errorFor: (line: OperationLine) => string | undefined;
 }) {
-  return <><Table aria-label="盘点商品明细"><thead><tr><th>款号 / 规格</th><th>货品状态</th><th>账面数</th><th>实盘总数</th><th>差额</th><th>操作</th></tr></thead><tbody>{lines.map((line,index)=>{
+  return <><Table className={countStyles.table} aria-label="盘点商品明细"><colgroup><col className={countStyles.product}/><col className={countStyles.quality}/><col className={countStyles.book}/><col className={countStyles.count}/><col className={countStyles.delta}/><col className={countStyles.actions}/></colgroup><thead><tr><th>款号 / 规格</th><th>货品状态</th><th>账面数</th><th>实盘总数</th><th>差额</th><th>操作</th></tr></thead><tbody>{lines.map((line,index)=>{
     const balance=balanceFor(line);
     const book=line.quality==="QUALIFIED"?balance?.qualified_units:line.quality==="PENDING"?balance?.pending_units:line.quality==="DEFECTIVE"?balance?.defective_units:undefined;
     const delta=book!=null && /^(0|[1-9][0-9]*)$/.test(line.units)?BigInt(line.units)-BigInt(book):undefined;

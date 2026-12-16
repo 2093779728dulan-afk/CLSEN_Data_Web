@@ -1,4 +1,6 @@
 import { Disclosure } from "../../design-system";
+import { useSearchParams } from "react-router-dom";
+import { FbaBookDeficits } from "./FbaSalesAccounting";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { Button, Input, LinkButton, Pagination, StatusMessage, Table } from "../../design-system";
@@ -9,7 +11,7 @@ import styles from "./FbaWorkspace.module.css";
 import warehouseStyles from "./WarehouseCenter.module.css";
 
 type InventoryItem = FbaInventoryView["groups"][number]["items"][number];
-const amount = (value: string | null) => value === null ? "待核" : BigInt(value) === 0n ? "" : BigInt(value).toLocaleString("zh-CN");
+const amount = (value: string | null) => value === null ? "待核" : BigInt(value).toLocaleString("zh-CN");
 const total = (items: InventoryItem[]) => items.some(item => item.on_hand === null)
   ? null
   : items.reduce((sum, item) => sum + BigInt(item.on_hand!), 0n).toString();
@@ -24,7 +26,9 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
   children?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState("");
+  const [params, setParams] = useSearchParams();
+  const selected = params.get("fba_sku") || "";
+  const setSelected = (update: (previous: string) => string) => setParams(previous => { const next = new URLSearchParams(previous); const value = update(selected); if (value) next.set("fba_sku", value); else next.delete("fba_sku"); return next; }, { replace: true });
   const [closed, setClosed] = useState<string[]>([]);
   const deferred=!!view?.movements_deferred;
 
@@ -50,7 +54,7 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
   }
   const groups = [...catalogGroups.values()].map(group => ({ ...group, items: group.items.filter(item => {
     const sku = catalog.find(sku => sku.sku_id === item.sku_id);
-    return (item.on_hand === null || BigInt(item.on_hand) !== 0n) && [groupName(group.style_id, item.sku_id), item.seller_sku, sku?.standard_color, sku?.standard_size]
+    return (item.on_hand === null || BigInt(item.on_hand) !== 0n || view.negative_balances?.some(row => row.sku_id === item.sku_id)) && [groupName(group.style_id, item.sku_id), item.seller_sku, sku?.standard_color, sku?.standard_size]
       .join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   }) })).filter(group => group.items.length);
   const variants = groups.flatMap(group => group.items.map(item => {
@@ -96,12 +100,13 @@ export function FbaInventoryOverview({ view, scope, catalog, children }: {
 
   return <section className={styles.inventoryOverview} aria-label="FBA库存简览">
     <div className={styles.inventoryHeading}>
-      <dl className={styles.onHandSummary} aria-label="FBA账面库存汇总"><dt>在库</dt><dd>{amount(scopedOnHand)}</dd></dl>
+      <dl className={styles.onHandSummary} aria-label="FBA账面库存汇总"><dt>账面在库</dt><dd>{amount(scopedOnHand)}</dd></dl>
     <Input type="search" aria-label="查找FBA款号或规格" placeholder="搜索款号、颜色或尺码" value={query} onChange={event => {
       setQuery(event.target.value);
       setClosed([]);
     }} />
     </div>
+    <FbaBookDeficits view={view} scope={scope} />
     {!!groups.length && <Table className={`${warehouseStyles.matrix} ${styles.inventoryMatrix}`} aria-label="FBA在库库存" style={{ minWidth: 240 + (sizes.length + 1) * 64 }}>
       <thead><tr>
         <th scope="col">款号</th><th scope="col">颜色</th>

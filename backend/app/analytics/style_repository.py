@@ -115,6 +115,14 @@ class CatalogStyleNotFound(StyleAnalyticsError):
     code = "catalog_style_not_found"
 
 
+class CatalogSkuNotFound(StyleAnalyticsError):
+    code = "catalog_sku_not_found"
+
+
+class AnalyticsSelectedIdentityUnmapped(StyleAnalyticsError):
+    code = "analytics_selected_identity_unmapped"
+
+
 class AnalyticsSeriesInvalid(StyleAnalyticsError):
     code = "analytics_series_invalid"
 
@@ -571,6 +579,8 @@ class MySqlStyleAnalyticsRepository:
         to_date: date,
         category_id: int | None = None,
         search: str | None = None,
+        style_ids: Sequence[int] = (),
+        sku_ids: Sequence[int] = (),
         sort: LedgerSort = "units",
         direction: SortDirection = "desc",
         page: int = 1,
@@ -584,6 +594,11 @@ class MySqlStyleAnalyticsRepository:
         _validate_range(from_date, to_date)
         if page < 1 or not 1 <= page_size <= 100:
             raise AnalyticsDateRangeInvalid()
+        for ids in (style_ids, sku_ids):
+            if len(ids) > 50 or len(set(ids)) != len(ids):
+                raise AnalyticsDateRangeInvalid()
+            for identity in ids:
+                _positive(identity)
         normalized_search = (search or "").strip()
         if len(normalized_search) > 100:
             raise AnalyticsDateRangeInvalid()
@@ -620,6 +635,68 @@ class MySqlStyleAnalyticsRepository:
                     review.get("blocked_keys", [])
                 )
             parameters = self._parameters(context, from_date, to_date)
+            # Resolve selected stable IDs inside the same site/catalog snapshot.
+            selected_styles = set(style_ids)
+            if style_ids:
+                found = set(
+                    connection.scalars(
+                        sa.text("""
+                    SELECT style_id FROM product_catalog_style_members
+                    WHERE site_id=:site_id AND catalog_version_id=:catalog_version_id
+                      AND style_id IN :ids
+                """).bindparams(sa.bindparam("ids", expanding=True)),
+                        parameters | {"ids": list(style_ids)},
+                    )
+                )
+                if found != selected_styles:
+                    raise CatalogStyleNotFound()
+            if sku_ids:
+                members = connection.execute(
+                    sa.text("""
+                    SELECT sku_id, style_id FROM product_catalog_sku_members
+                    WHERE site_id=:site_id AND catalog_version_id=:catalog_version_id
+                      AND sku_id IN :ids
+                """).bindparams(sa.bindparam("ids", expanding=True)),
+                    parameters | {"ids": list(sku_ids)},
+                ).all()
+                if {row.sku_id for row in members} != set(sku_ids) or any(
+                    style_ids and row.style_id not in selected_styles for row in members
+                ):
+                    raise CatalogSkuNotFound()
+                selected_styles = {row.style_id for row in members}
+            if selected_styles:
+                missing_mapping = connection.scalar(
+                    sa.text("""
+                        SELECT COUNT(*) FROM product_catalog_sku_members AS members
+                        WHERE members.site_id=:site_id
+                          AND members.catalog_version_id=:catalog_version_id
+                          AND members.style_id IN :styles
+                          AND (:all_skus OR members.sku_id IN :skus)
+                          AND NOT EXISTS (
+                            SELECT 1 FROM product_catalog_mappings AS mappings
+                            WHERE mappings.site_id=members.site_id
+                              AND mappings.catalog_version_id=members.catalog_version_id
+                              AND mappings.report_source_scope_id =
+                                  :report_source_scope_id
+                              AND mappings.sku_id=members.sku_id
+                          )
+                    """).bindparams(
+                        sa.bindparam("styles", expanding=True),
+                        sa.bindparam("skus", expanding=True),
+                    ),
+                    parameters
+                    | {
+                        "styles": sorted(selected_styles),
+                        "skus": list(sku_ids),
+                        "all_skus": not sku_ids,
+                    },
+                )
+                if missing_mapping:
+                    raise AnalyticsSelectedIdentityUnmapped()
+            parameters.update(
+                selected_style_ids=sorted(selected_styles),
+                selected_sku_ids=list(sku_ids),
+            )
             escaped_search = normalized_search.replace("%", r"\%").replace("_", r"\_")
             parameters.update(
                 {
@@ -638,6 +715,8 @@ class MySqlStyleAnalyticsRepository:
                         sort=sort,
                         direction=direction,
                         return_basis=return_basis,
+                        filter_styles=bool(selected_styles),
+                        filter_skus=bool(sku_ids),
                     ),
                     parameters,
                 )
@@ -670,7 +749,11 @@ class MySqlStyleAnalyticsRepository:
                     return_basis=return_basis,
                 )
             total_rows = int(
-                connection.scalar(style_sql.STYLE_COUNT_SQL, parameters) or 0
+                connection.scalar(
+                    style_sql.style_count_sql(filtered=bool(selected_styles)),
+                    parameters,
+                )
+                or 0
             )
             business_coverage = self._coverage_facts(
                 context.all_members, "business_report", from_date, to_date

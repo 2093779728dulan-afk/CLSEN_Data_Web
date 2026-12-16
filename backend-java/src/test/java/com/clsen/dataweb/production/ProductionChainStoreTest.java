@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 class ProductionChainStoreTest {
     static Map<String,Object> row(Object...pairs){var r=new LinkedHashMap<String,Object>();for(int i=0;i<pairs.length;i+=2)r.put(pairs[i].toString(),pairs[i+1]);return r;}
-    static Map<String,Object> order(String id){return row("id",id,"factory_id","1","receipt_warehouse_id","2","receipt_owner_id","1","status","CONFIRMED","lines",List.of(row("id",id+"1","sku_id","5","expected_units","100","produced_units","100","received_units","100","production_direct_units","0")));}
+    static Map<String,Object> order(String id){return row("id",id,"factory_id","1","receipt_warehouse_id","2","receipt_owner_id","1","status","CONFIRMED","production_completion_state","COMPLETED","lines",List.of(row("id",id+"1","sku_id","5","expected_units","100","produced_units","100","received_units","100","production_direct_units","0")));}
     static Map<String,Object> batch(String id){return row("id",id,"warehouse_id","2","owner_id","1","destination_type","WAREHOUSE","destination_id","3");}
     static Map<String,Object> source(String id,String batch,String units){return row("id",id,"shipment_id",batch,"actual_units",units);}
     static Map<String,Object> allocation(String id,String order,String source,String units){return row("id",id,"order_id",order,"order_line_id",order+"1","source_line_id",source,"units",units);}

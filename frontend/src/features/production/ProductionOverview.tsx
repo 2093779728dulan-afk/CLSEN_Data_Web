@@ -9,7 +9,7 @@ import { type Document, type Sku, units } from "./types";
 import { transportSummary, type TransportState } from "./transport";
 import styles from "./ProductionOverview.module.css";
 import { useLoad, useRefreshOnReturn } from "./useProductionApi";
-import { orderProductName } from "./orderProgress";
+import { receiptSuggestion, orderProductName } from "./orderProgress";
 import { OrderCompletionAction } from "./OrderCompletionAction";
 import { OverviewBatchProgress } from "./OverviewBatchProgress";
 import type { TransitItem } from "./WarehouseTransit";
@@ -164,8 +164,8 @@ function ProductionOverviewTable({ canWrite = false, viewSwitch }: { canWrite?: 
                   const lines = order.lines || [];
                   const produced = lines.length && lines.every(line => numeric(line.produced_units)) ? sum(lines.map(line => line.produced_units!)) : null;
                   const received = numeric(order.received_units) ? BigInt(order.received_units) : null;
-                  const pendingReceipt = lines.length && lines.every(line => numeric(line.produced_units) && numeric(line.received_units))
-                    ? sum(lines.map(line => { const amount = BigInt(line.produced_units!) - BigInt(line.received_units!) - BigInt(line.production_direct_units || "0"); return amount > 0n ? amount : 0n; })) : null;
+                  const receiptValues=lines.map(receiptSuggestion);
+                  const pendingReceipt=lines.length&&receiptValues.every(value=>value!==undefined&&value>=0n)?sum(receiptValues as bigint[]):null;
                   const styleCodes = [...new Set(lines.map(line => catalog.value?.items.find(sku => sku.sku_id === line.sku_id)?.style_code).filter(Boolean))].join("、");
                   const number = order.business_number || order.system_number;
                   const open = expandedOrders.includes(order.id);
@@ -177,9 +177,9 @@ function ProductionOverviewTable({ canWrite = false, viewSwitch }: { canWrite?: 
                       </th>
                       <td className={styles.factoryName}>{order.factory_name || "工厂待核"}</td>
                       <td className={styles.numeric}>{metric("下单", `${units(order.expected_units)} 件`)}</td>
-                      <td className={styles.numeric}>{metric("已生产", produced == null ? "未登记" : `${n(produced)} 件`, remaining(produced, order.expected_units, "待产"), ratio(produced, order.expected_units))}</td>
+                      <td className={styles.numeric}>{metric("已生产", produced == null ? "未登记" : `${n(produced)} 件`, order.production_completion_state==="COMPLETED"?undefined:remaining(produced, order.expected_units, "待产"), ratio(produced, order.expected_units))}</td>
                       <td className={styles.numeric}>{metric("已入库", `${units(order.received_units)} 件`, pendingReceipt == null ? "待入库未登记" : pendingReceipt > 0n ? `待入库 ${n(pendingReceipt)} 件` : undefined, ratio(received, order.expected_units))}</td>
-                      <td className={styles.phaseCell}><strong>{!numeric(order.received_units) ? "入库待核" : numeric(order.expected_units) && BigInt(order.received_units) >= BigInt(order.expected_units) ? "已入库" : BigInt(order.received_units) > 0n ? "部分入库" : produced == null ? "生产待登记" : produced > 0n ? "生产中" : "待生产"}</strong><span>{data.warehouses.find(item => item.id === order.receipt_warehouse_id)?.name || "入库仓未登记"}</span></td>
+                      <td className={styles.phaseCell}><strong>{pendingReceipt==null?"入库待核":pendingReceipt>0n?"有产品待入库":"当前无待入库"}</strong><span>{data.warehouses.find(item => item.id === order.receipt_warehouse_id)?.name || "入库仓未登记"}</span></td>
                       <td className={styles.completionCell}><OrderCompletionAction order={order} canWrite={canWrite} reload={() => setRefresh(value => value+1)} saved={updated => setResult(previous => previous?.data ? {...previous,data:{...previous.data,rows:previous.data.rows.map(row => row.order.id === updated.id ? {...row,order:updated} : row)}} : previous)}/></td>
                       <td className={styles.toggleCell}><Button className={styles.traceToggle} variant="quiet" aria-expanded={open} aria-controls={`overview-order-${order.id}-trace`} aria-label={`${open ? "收起" : "展开"}规格与出货批次`} onClick={() => setExpandedOrders(current => open ? current.filter(id => id !== order.id) : [...current, order.id])}>{open ? "收起" : "查看"}</Button></td>
                     </tr>

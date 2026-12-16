@@ -230,6 +230,67 @@ class MySqlCatalogQueries:
                     )
         return {"items": items, "limited": limited}
 
+    def picker_catalog(
+        self, *, site_id: int, style_id: int | None = None
+    ) -> dict[str, Any]:
+        """Same approved identities as analytics, including unmapped SKUs.
+
+        No source aliases, evidence, sales facts or shop-membership intersection.
+        The caller separately validates the requested report scope in this site.
+        """
+        with self._engine.connect() as connection:
+            version = connection.scalar(
+                sa.text(
+                    "SELECT current_catalog_version_id "
+                    "FROM product_catalog_publications "
+                    "WHERE site_id=:site"
+                ),
+                {"site": site_id},
+            )
+            if version is None:
+                return {"catalog_version_id": None, "styles": [], "variants": []}
+            params = {"site": site_id, "version": int(version), "style": style_id}
+            styles = [
+                dict(row)
+                for row in connection.execute(
+                    sa.text("""
+                SELECT r.style_id, r.style_code, r.standard_name, r.status
+                FROM product_catalog_style_members m
+                JOIN product_style_revisions r ON r.id=m.style_revision_id
+                WHERE m.site_id=:site AND m.catalog_version_id=:version
+                  AND (:style IS NULL OR r.style_id=:style)
+                ORDER BY r.style_code,r.style_id
+            """),
+                    params,
+                ).mappings()
+            ]
+            variants = (
+                [
+                    dict(row)
+                    for row in connection.execute(
+                        sa.text("""
+                SELECT r.sku_id, r.standard_color, r.standard_size, r.status
+                FROM product_catalog_sku_members m
+                JOIN product_sku_revisions r ON r.id=m.sku_revision_id
+                WHERE m.site_id=:site AND m.catalog_version_id=:version
+                  AND r.style_id=:style ORDER BY r.sku_id
+            """),
+                        params,
+                    ).mappings()
+                ]
+                if style_id is not None
+                else []
+            )
+            for item in styles:
+                item["style_id"] = str(item["style_id"])
+            for item in variants:
+                item["sku_id"] = str(item["sku_id"])
+            return {
+                "catalog_version_id": str(version),
+                "styles": styles,
+                "variants": variants,
+            }
+
     def current_catalog(
         self,
         *,

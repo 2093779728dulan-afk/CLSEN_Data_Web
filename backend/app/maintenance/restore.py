@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -384,15 +385,34 @@ def _verify_database(
             or not expected_checksum.isdecimal()
         ):
             raise BackupIntegrityError("backup manifest semantic checksum is invalid")
-        checksum_output = _run_mysql(
-            settings,
-            operation="verify restored semantic checksum",
-            database_name=database_name,
-            sql=f"CHECKSUM TABLE `{table}`;",
-        )
+        # An empty successful CLI response is incomplete. Repeat this read once.
+        for read_number in range(2):
+            checksum_output = _run_mysql(
+                settings,
+                operation="verify restored semantic checksum",
+                database_name=database_name,
+                sql=f"CHECKSUM TABLE `{table}`;",
+            )
+            if checksum_output:
+                break
+            if read_number == 0:
+                logging.getLogger(__name__).warning(
+                    "MySQL checksum query returned no row for %s; re-reading once",
+                    table,
+                )
+        else:
+            raise RestoreError(f"mysql returned no semantic checksum row for {table}")
         checksum_fields = checksum_output.split("\t")
         if len(checksum_fields) != 2 or checksum_fields[1] != expected_checksum:
-            raise RestoreError("restored database semantic checksum differs")
+            actual = (
+                checksum_fields[1]
+                if len(checksum_fields) == 2 and checksum_fields[1].isdecimal()
+                else "unavailable"
+            )
+            raise RestoreError(
+                f"restored database semantic checksum differs for {table}: "
+                f"expected {expected_checksum}, actual {actual}"
+            )
 
 
 def _begin_verification(

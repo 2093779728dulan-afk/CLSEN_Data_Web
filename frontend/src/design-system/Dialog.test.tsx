@@ -30,6 +30,8 @@ describe("Dialog", () => {
     await user.click(opener);
 
     expect(screen.getByRole("dialog", { name: "基础款衬衫" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "查看变体" }).closest("[data-dialog-body]")?.parentElement)
+      .toBe(screen.getByRole("dialog", { name: "基础款衬衫" }));
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

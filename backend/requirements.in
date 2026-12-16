@@ -18,6 +18,9 @@ tzdata>=2025,<2027
 uvicorn>=0.35,<1
 
 # Test and quality dependencies
+# Optional MCP adapter and its protocol tests; regular API imports do not load it.
+mcp==1.30.0
+httpx==0.28.1
 mypy>=1.17,<2
 pytest>=8.4,<10
 pytest-cov>=7,<8

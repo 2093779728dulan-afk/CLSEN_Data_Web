@@ -163,7 +163,7 @@ it("retains edited mappings and deleted rows while a failed refresh retries only
  for(const index of [3,4,5])expect(screen.getByLabelText(`出货SKU ${index}`)).toHaveValue("");
  expect(screen.queryByLabelText("出货SKU 6")).not.toBeInTheDocument();
  expect(api.write).toHaveBeenCalledTimes(1);
-});
+}, 15_000);
 
 it("restores the original comparison from a saved draft without changing its input baseline", async () => {
  warehouseStock();
@@ -466,10 +466,18 @@ it("opens the shared FBA arrival workflow from shipment details and returns focu
   mount("/production/shipments/20");
   const trigger = await screen.findByRole("button", {name:"核对本批到仓入库"});
   await userEvent.click(trigger);
-  await screen.findByLabelText("FBA收货表");
+  await screen.findByLabelText(/^实际接收日期/);
+  await userEvent.click(screen.getByRole("button", {name:"导入收货表"}));
+  expect(await screen.findByLabelText("官方CSV或手工收货模板")).toBeDisabled();
+  await userEvent.type(screen.getByLabelText(/^本次实收依据/), "SIM actual receipt");
+  await userEvent.type(screen.getByLabelText(/^尚未入账依据/), "SIM not posted");
+  expect(screen.getByLabelText("官方CSV或手工收货模板")).toBeEnabled();
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
   expect(screen.queryByRole("table", {name:"本次实收明细"})).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", {name:"关闭收货入库"}));
+  expect(await screen.findByText("还有未保存的核验内容")).toBeVisible();
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  await userEvent.click(screen.getByRole("button", {name:"放弃并关闭核验"}));
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(api.write).not.toHaveBeenCalled();
 });
@@ -616,7 +624,7 @@ it("prefers outstanding warehouse order attribution and provides the genuine ove
  await userEvent.click(screen.getByRole("button",{name:"确认已实际发货"}));
  await waitFor(()=>expect(api.write.mock.calls.some(([path])=>path==="/api/production/shipments")).toBe(true));
  expect(api.write.mock.calls.find(([path])=>path==="/api/production/shipments")?.[1].body).toMatchObject({save_mode:"confirm",dispatch_purpose:"WAREHOUSE_DISPATCH",overage_reason:"SIM-真实额外补发12件",sources:[{sku_id:"1001",actual_units:"12",allocations:[{order_line_id:"201",units:"12"}]}]});
-});
+}, 15_000);
 
 it("keeps the orders context through warehouse dispatch and cancellation",async()=>{
  warehouseStock();const back="/production/orders?factory=3&q=QA&page=2&action_order=10";

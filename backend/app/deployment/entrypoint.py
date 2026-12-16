@@ -636,6 +636,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("api")
     commands.add_parser("worker")
+    commands.add_parser("analytics-mcp")
     commands.add_parser("migrate")
     commands.add_parser("sync-test-grants")
     reset = commands.add_parser("reset-test-database")
@@ -694,7 +695,7 @@ def main(arguments: list[str] | None = None) -> int:
         accounts = frozenset(
             {"app", "backup", "migrator", "schema_unreadable", "session"}
         )
-    elif command == "admin":
+    elif command in {"admin", "analytics-mcp"}:
         accounts = frozenset({"app"})
     elif command == "restore-verify":
         accounts = frozenset({"backup"})
@@ -704,6 +705,36 @@ def main(arguments: list[str] | None = None) -> int:
         accounts=accounts,
         include_test=command == "pytest",
     )
+    if command == "analytics-mcp":
+        from urllib.parse import urlsplit
+
+        from app.analytics_mcp.access import endpoint_url
+
+        public_url = endpoint_url(
+            os.environ.get("CLSEN_ANALYTICS_MCP_PUBLIC_URL"), allow_loopback=False
+        )
+        if public_url is None:
+            raise DeploymentConfigurationError("analytics MCP HTTPS URL is required")
+        site_id = os.environ.get("CLSEN_ANALYTICS_SITE_ID", "")
+        if not site_id.isdecimal() or int(site_id) < 1:
+            raise DeploymentConfigurationError("analytics MCP site is required")
+        os.environ["CLSEN_ANALYTICS_DATABASE_URL"] = os.environ["APP_DATABASE_URL"]
+        # The MCP CLI checks schema compatibility before opening its listener.
+        _exec(
+            [
+                sys.executable,
+                "-m",
+                "app.analytics_mcp",
+                "--transport",
+                "streamable-http",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "24390",
+                "--allowed-host",
+                urlsplit(public_url).netloc,
+            ]
+        )
     if command in {"api", "worker"} and os.getenv("APP_PRODUCTION_SERVICE_URL"):
         os.environ["APP_PRODUCTION_SERVICE_TOKEN"] = _read_secret("production")
     if command in {"api", "worker"}:

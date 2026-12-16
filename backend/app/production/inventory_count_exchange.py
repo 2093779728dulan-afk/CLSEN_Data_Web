@@ -118,7 +118,7 @@ def inventory_count_workbook(
                     *identity,
                     label,
                     _text(current) if current is not None else "待核",
-                    _text(current) if editable else None,
+                    _text(current) if editable and int(str(current)) >= 0 else None,
                     str(balance["revision"]),
                     item["catalog_version"],
                 ]
@@ -142,7 +142,7 @@ def inventory_count_workbook(
     info.append(
         [
             "FBA说明",
-            "FBA仅盘点合格品；待检、次品和质量未核只供查看，变更沿调整可售状态及分类核对办理。",
+            "FBA仅盘点合格品；负账面保留，实盘须填非负总数。待检、次品和质量未核只供查看，变更沿调整可售状态及分类核对办理。",
         ]
     )
     info.append(

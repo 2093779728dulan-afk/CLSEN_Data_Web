@@ -970,6 +970,77 @@
       "font": "Noto Sans SC Variable 5.3.0",
       "playwright": "1.62.1",
       "story_filter": "pages-operations-experience--fba-(inbound-followup|by-source-orders|choose-reference)"
+    },
+    {
+      "approved_by": "Codex（用户批准011修复及局部排版优化，代理审阅；非用户体验确认）",
+      "reason": "用户批准盘点商品选择故障修复及关联页面布局优化，代理审阅新盘点菜单三种尺寸；只新增本次回归基线，不改旧基线",
+      "generated_at": "2026-12-12T03:55:09.250Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--stocktake-select"
+    },
+    {
+      "approved_by": "Codex（用户指定盘点原表区域优化，代理视觉审阅；非用户验收）",
+      "reason": "用户指出其他排版原表区域需要优化；将原表入口归入已有导入工具栏，去掉单链接折叠及重复说明，审阅三尺寸截图",
+      "generated_at": "2026-12-12T05:28:04.687Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--stocktake-select"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Register the new historical-report dialog and add only its three viewport baselines; preserve all previous images and acceptance states.",
+      "generated_at": "2026-12-14T03:04:06.077Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-fba-report-history--historical-report"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Review the combined web analysis and production pending paths across three viewports; retain all historical baseline records and user confirmation boundaries.",
+      "generated_at": "2026-12-14T04:11:57.254Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "production-order-pending-receipts--|pages-product-detail--|pages-product-ledger--|patterns-coverage-reconciliation--|patterns-product-trend-chart--",
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:\\CLSEN_Analysis\\stocktake-picker-20261212\\three-dialog-integration-20261214",
+      "scope": "combined web analytics and production pending receipts; preserves earlier acceptance records"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Review the combined web analysis and production pending paths across three viewports; retain all historical baseline records and user confirmation boundaries.",
+      "generated_at": "2026-12-14T05:09:32.782Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "production-fba-historical-receipt-tracking--|pages-operations-experience--(stocktake-select|new-order-dialog|finished-goods-receipt|production-progress-status-select|fba-receipt-native-dialog-select|fba-shipment-outbound-long)|pages-workspace-shell--navigation"
+    },
+    {
+      "approved_by": "Codex (user-authorized repair; agent visual review, user_verified=false)",
+      "reason": "Review the integrated dialog inset and scroll containment, AI navigation and daily locator, historical stock-neutral receipt explanation, and user-verified inventory sheet toolbar across desktop, tablet and mobile. Preserve earlier baseline and user acceptance records.",
+      "generated_at": "2026-12-14T07:20:36.447Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "patterns-row-review--|patterns-field-review--|pages-workspace-shell--|pages-catalog-product-list--quick-view|pages-operations-experience--(opening-transit-reconciliation|finished-goods-review|inventory-sheet)",
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:/CLSEN_Analysis/stocktake-picker-20261212/three-dialog-integration-20261214/ci-close-20261214/visual-review-scope.json"
+    },
+    {
+      "approved_by": "Codex developer visual review within user-authorized single-dialog and button UI scope; not release acceptance",
+      "reason": "Review eight direct FBA consumers at desktop/tablet/mobile after single-container history integration and compact legacy form spacing. Preserve the old references and failed run. Keep all functional assertions and screenshot thresholds; independent complete CI comparison remains required.",
+      "generated_at": "2026-12-15T06:53:59.801392+00:00",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "platform": "linux",
+      "source_ci_run": 49480556137,
+      "source_private_sha": "e008f3d652d860e5b36c6599702c8ec0713a6103",
+      "source_public_sha": "d956033cc3c41c729a1911261ec7e8de1880c34b",
+      "story_filter": "pages-fba-report-history--historical-report|pages-operations-experience--fba-import-already-processed|pages-operations-experience--fba-import-association-review|pages-operations-experience--fba-import-quantity-conflict|pages-operations-experience--fba-import-selected-rows|pages-operations-experience--fba-import-unknown-result-recovery|pages-operations-experience--fba-receipt-per-reference|pages-operations-experience--opening-transit-reconciliation",
+      "baseline_count": 24,
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:\\CLSEN_Analysis\\stocktake-picker-20261212\\three-dialog-integration-20261214\\unified-receiving-20261215\\ci-close-20261215\\visual-baseline-review.json"
     }
   ]
 }

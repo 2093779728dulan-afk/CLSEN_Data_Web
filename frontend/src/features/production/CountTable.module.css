@@ -1,0 +1,18 @@
+.table.table { table-layout: fixed; min-width: 620px; }
+.product { width: 30%; }
+.quality { width: 17%; }
+.book { width: 10%; }
+.count { width: 24%; }
+.delta { width: 11%; }
+.actions { width: 8%; }
+.table > :is(thead, tbody) > tr > :is(th, td) { padding: 12px 8px; vertical-align: middle; }
+.table > thead > tr > th { white-space: nowrap; }
+.table > tbody > tr > td:nth-child(3),
+.table > tbody > tr > td:nth-child(5) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table :is(input, select) { width: 100%; min-width: 0; }
+.table > tbody > tr > td:last-child { text-align: center; }
+.importSection { min-width: 0; display: grid; gap: var(--space-2); }
+.importToolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.fileInput { flex: 1 1 220px; width: 220px; min-width: 0; }
+.importActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.importActions > a { white-space: nowrap; }

@@ -8,10 +8,11 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 class RecoveryReadOnlyTest {
-    private boolean check(String method,String path,boolean allowed) throws Exception {
+    private boolean check(String method,String path,boolean allowed) throws Exception {return check(method,path,allowed,true);}
+    private boolean check(String method,String path,boolean allowed,boolean recovery) throws Exception {
         String token="recovery-contract-internal-token-0123456789";
         var filter=new InternalIdentityFilter(token,true,true,true,true,true);
-        var field=InternalIdentityFilter.class.getDeclaredField("recoveryReadOnly");field.setAccessible(true);field.setBoolean(filter,true);
+        var field=InternalIdentityFilter.class.getDeclaredField("recoveryReadOnly");field.setAccessible(true);field.setBoolean(filter,recovery);
         var request=new MockHttpServletRequest(method,path);
         request.addHeader("Authorization","Bearer "+token);request.addHeader("X-Production-Site","1");request.addHeader("X-Production-Actor","1");request.addHeader("X-Production-Roles","admin");
         var called=new AtomicBoolean();var response=new MockHttpServletResponse();
@@ -22,8 +23,9 @@ class RecoveryReadOnlyTest {
     }
     @Test void recoveryOverridesAllExistingWriteExceptions() throws Exception {
         for(String method:List.of("POST","PUT","PATCH","DELETE"))
-            for(String path:List.of("/internal/production/inventory/fba-batch-confirm","/internal/production/inventory/fba-stocktake","/internal/production/inventory/documents","/internal/production/orders","/internal/production/files/orders/preview","/internal/production/inventory/identity-rebindings"))check(method,path,false);
+            for(String path:List.of("/internal/production/inventory/fba-sales-negative-enable","/internal/production/inventory/fba-report-sync","/internal/production/inventory/fba-receiving-group","/internal/production/inventory/fba-batch-confirm","/internal/production/inventory/fba-stocktake","/internal/production/inventory/documents","/internal/production/orders","/internal/production/files/orders/preview","/internal/production/inventory/identity-rebindings"))check(method,path,false);
     }
+    @Test void normalRuntimeRetainsExistingWriterAccess() throws Exception {check("POST","/internal/production/inventory/fba-sales-negative-enable",true,false);}
     @Test void readsRetainAuthenticationAndAvailabilityBatch() throws Exception {
         check("GET","/internal/production/health",true);
         check("GET","/internal/production/inventory/availability",true);

@@ -17,6 +17,9 @@ const demoReceiptReport:FbaBatch={id:"701",scope_id:"1",filename:"示例收货.c
 let receiptDraft:unknown;
 const simulatedUnknownKeys=new Set<string>();
 let draftLines: {sku_id:string;units:string;quality:string}[] = [];
+let stocktakeDraft: {id:string;revision:string;status:string;lines:typeof draftLines}|undefined;
+const stocktakeUnits=new Map<string,Record<string,string>>();
+export function resetStocktakeDemo(){stocktakeDraft=undefined;stocktakeUnits.clear();}
 
 export const demoDispatchPlan={shipment_id:"201",shipment_revision:"1",scope_id:"7",references:[{id:"301",reference_number:"DEMO-FBA-001",revision:"1"},{id:"302",reference_number:"DEMO-FBA-002",revision:"0"}],bindings:[{id:"401",sku_id:"1001",sku_label:"1101 Black / S",carton_id:"DEMO-CARTON-1",order_number:"DEMO-ORDER-101",units:"80",assigned_units:"50"},{id:"402",sku_id:"1002",sku_label:"1101 Navy / M",carton_id:"DEMO-CARTON-2",order_number:"DEMO-ORDER-102",units:"20",assigned_units:"10"}],lines:[{reference_id:"301",binding_id:"401",units:"50"},{reference_id:"301",binding_id:"402",units:"10"}],transport:{carrier:"示例承运商",tracking_number:"DEMO-FBA-EXISTING"}};
 let dispatchPlanDemo=structuredClone(demoDispatchPlan);
@@ -27,6 +30,25 @@ export async function fictionalOperationsFetch(input: RequestInfo | URL, init?: 
  const path=url.pathname; const method=init?.method || (input instanceof Request?input.method:"GET");
  const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
  const page=(items:unknown[])=>({items,total:items.length,page:1,page_size:50});
+ if(receiptCase==="stocktake"){
+  if(path==="/api/production/inventory/availability")return json({...demoStock,items:demoSkus.slice(0,3).map(sku=>{
+   const quantities={QUALIFIED:"30",PENDING:"0",DEFECTIVE:"0",...stocktakeUnits.get(sku.sku_id)};
+   const total=Object.values(quantities).reduce((sum,value)=>sum+BigInt(value),0n);
+   return {...sku,warehouse_id:"1",owner_id:"1",sku_label:sku.label,state:"ready",qualified_units:quantities.QUALIFIED,pending_units:quantities.PENDING,defective_units:quantities.DEFECTIVE,on_hand_units:total.toString(),free_available_units:(BigInt(quantities.QUALIFIED)>5n?BigInt(quantities.QUALIFIED)-5n:0n).toString(),reserved_units:"5",held_units:"0"};
+  })});
+  if(path==="/api/production/inventory/documents"&&method==="GET")return json(page(stocktakeDraft?[stocktakeDraft]:[]));
+  if(["/api/production/inventory/plans","/api/production/inventory/loans"].includes(path))return json(page([]));
+  if(path==="/api/production/inventory/documents"&&method==="POST"){
+   const body=JSON.parse(typeof init?.body==="string"?init.body:"{}") as {lines:typeof draftLines};
+   stocktakeDraft={...body,id:"701",revision:"1",status:"DRAFT"};return json(stocktakeDraft);
+  }
+  if(path==="/api/production/inventory/documents/701"&&method==="GET")return json(stocktakeDraft);
+  if(path==="/api/production/inventory/documents/701/preview"&&stocktakeDraft)return json({id:"701",revision:stocktakeDraft.revision,preview_hash:"fictional-stocktake-preview",impacts:stocktakeDraft.lines.map(line=>({warehouse_id:"1",sku_id:line.sku_id,on_hand_before:"30",on_hand_after:line.units,free_before:"25",free_after:line.quality==="QUALIFIED"?String(Math.max(0,Number(line.units)-5)):"25"}))});
+  if(path==="/api/production/inventory/documents/701/confirm"&&stocktakeDraft){
+   for(const line of stocktakeDraft.lines)stocktakeUnits.set(line.sku_id,{...stocktakeUnits.get(line.sku_id),[line.quality]:line.units});
+   stocktakeDraft={...stocktakeDraft,status:"POSTED",revision:"2"};return json(stocktakeDraft);
+  }
+ }
  if(path==="/api/production/inventory/warehouse-transit"&&url.searchParams.get("projection")==="dispatch-plan")return json(dispatchPlanDemo);
  if(path==="/api/production/fba/commands/references"&&method==="POST"){
   const body=JSON.parse(typeof init?.body==="string"?init.body:"{}") as {reference_id:string};dispatchPlanDemo.references.push({id:String(301+dispatchPlanDemo.references.length),reference_number:body.reference_id,revision:"0"});return json(dispatchPlanDemo);
@@ -41,9 +63,10 @@ export async function fictionalOperationsFetch(input: RequestInfo | URL, init?: 
   const quantity=(value:number)=>({value:String(value),state:"ready",partial:false,reason:""});
   const keys=["production.pending","production.pendingReceipt","domestic","available","transit","fba","unsellable","dispatched","units","returns","net",...(["week","month","quarter","year"].flatMap(period=>["units","returns","net"].flatMap(metric=>[`${period}.${metric}`,`${period}.previous.${metric}`])))];
   if(url.searchParams.get("totals_only")==="1")return json({version:"STORYBOOK-SHEET-ONLY",totals:Object.fromEntries(keys.map(key=>[key,quantity(large?1668:126)]))});
-  const selected=large?styles:styles.slice((page-1)*20,page*20),rows=selected.flatMap((style,i)=>["S","M"].map((size,j)=>({sku_id:String(1001+(page-1)*40+i*2+j),style_id:style.id,style_code:style.style_code,sku:`${style.style_code}-Black-${size}`,standard_color:"Black",standard_size:size,values:Object.fromEntries(keys.map(key=>[key,quantity(3)])),alert:{level:"normal",configurable:true}})));
+  const selected=url.searchParams.has('style_id')?styles.filter(style=>style.id===url.searchParams.get('style_id')):large?styles:styles.slice((page-1)*20,page*20),rows=selected.flatMap(style=>["S","M"].map((size,j)=>({sku_id:String(1001+styles.indexOf(style)*2+j),style_id:style.id,style_code:style.style_code,sku:`${style.style_code}-Black-${size}`,standard_color:"Black",standard_size:size,values:Object.fromEntries(keys.map(key=>[key,quantity(3)])),alert:{level:"normal",configurable:true}})));
   const displayedRows=large?Array.from({length:Math.min(50,556-(page-1)*50)},(_,i)=>({...rows[0]!,sku_id:String(1001+(page-1)*50+i),style_id:"200",style_code:"DEMO-1000",sku:`DEMO-1000-Black-${(page-1)*50+i+1}`,standard_size:String((page-1)*50+i+1)})):rows;
-  return json({version:"STORYBOOK-SHEET-ONLY",today:"2026-12-10",as_of:"2026-12-10",reporting_timezone:"America/Los_Angeles",cumulative_from:"2026-11-01",rows:displayedRows,totals:Object.fromEntries(keys.map(key=>[key,quantity(displayedRows.length*3)])),settings:{revision:"1",style_ids:styles.map(style=>style.id),sku_alert_settings:{},can_manage:true},resolved_scope:{domestic:{warehouse_id:"1",owner_id:"1"},fba:{id:"1",warehouse_id:"2",owner_id:"1"}},display_styles:styles,issues:[],pagination:{page,page_size:50,total_pages:large?12:2,total_styles:large?1:21,total_skus:large?556:42},totals_scope:"page"});
+  const overview=url.searchParams.get('style_overview')==='1',detail=url.searchParams.has('style_id');
+  return json({version:"STORYBOOK-SHEET-ONLY",today:"2026-12-10",as_of:"2026-12-10",reporting_timezone:"America/Los_Angeles",cumulative_from:"2026-11-01",rows:overview?[]:displayedRows,totals:Object.fromEntries(keys.map(key=>[key,quantity(overview?(large?1668:126):displayedRows.length*3)])),settings:{revision:"1",style_ids:styles.map(style=>style.id),sku_alert_settings:{},can_manage:true},resolved_scope:{domestic:{warehouse_id:"1",owner_id:"1"},fba:{id:"1",warehouse_id:"2",owner_id:"1"}},display_styles:styles,issues:[],...(overview?{style_summaries:styles.map(style=>({style_id:style.id,style_code:style.style_code,sku_count:style.sku_count,values:Object.fromEntries(keys.map(key=>[key,quantity(style.sku_count*3)])),members:["S","M"].map((size,j)=>({sku_id:String(1001+styles.indexOf(style)*2+j),style_id:style.id,style_code:style.style_code,sku:`${style.style_code}-Black-${size}`,standard_color:'Black',standard_size:size,values:{available:quantity(3)},alert:{level:'normal',configurable:true}}))}))}:detail?{}:{pagination:{page,page_size:50,total_pages:large?12:2,total_styles:large?1:21,total_skus:large?556:42},totals_scope:"page"})});
  }
  if(path==="/api/production/workbench")return json({version:1});
  if(path==="/api/production/skus")return json({items:demoSkus});

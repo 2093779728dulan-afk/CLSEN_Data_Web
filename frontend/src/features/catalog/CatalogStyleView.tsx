@@ -122,7 +122,7 @@ export function CatalogStyleView({ value, failure, reading = false, styleReturn 
   const skus = (value?.skus ?? []).filter(sku => `${sku.internal_display_sku || "正式SKU待补"} ${sku.standard_color} ${sku.standard_size}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const status = value ? catalogStatusDisplay(value.style.status) : undefined;
   return <section className={styles.page} aria-label="商品完整详情">
-    <div className={styles.toolbar}><LinkButton to={styleReturn} icon={<ArrowLeft />} variant="quiet">{styleReturn === "/catalog/unmatched" ? "返回待处理" : "返回商品主档"}</LinkButton><Button icon={<RefreshCw />} loading={reading} loadingLabel="正在读取商品" disabled={Boolean(failure && !failure.retry)} onClick={onRefresh}>刷新商品详情</Button></div>
+    <div className={styles.toolbar}><LinkButton to={styleReturn} icon={<ArrowLeft />} variant="quiet">{/^\/products(?:\/reports)?\?/.test(styleReturn) ? "返回经营报告" : styleReturn === "/catalog/unmatched" ? "返回待处理" : "返回商品主档"}</LinkButton><Button icon={<RefreshCw />} loading={reading} loadingLabel="正在读取商品" disabled={Boolean(failure && !failure.retry)} onClick={onRefresh}>刷新商品详情</Button></div>
     {failure && !retained ? <ErrorState title="商品详情读取未完成" description={failure.message} action={failure.retry ? <Button onClick={onRefresh}>重新读取商品</Button> : <LinkButton to={styleReturn}>返回列表</LinkButton>} /> : !value ? <div role="status" aria-label="正在读取商品详情"><Skeleton lines={5} /><Skeleton lines={4} /></div> : <>
       {retained && <StatusMessage kind="warning" title="刷新未完成，当前显示上次读取的商品">{failure?.message}</StatusMessage>}
       <ContentReveal className={styles.content}>

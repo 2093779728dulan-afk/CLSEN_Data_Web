@@ -11,6 +11,7 @@ import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from app.db.settings import DatabaseSettings
+from app.maintenance import restore as restore_module
 from app.maintenance.backup import (
     BackupSettings,
     create_backup,
@@ -62,8 +63,11 @@ def test_current_reader_authenticates_independent_v1_0020_golden(
 
 
 @pytest.mark.mysql
+@pytest.mark.parametrize("lose_first_checksum_result", [False, True])
 def test_current_head_encrypted_backup_restores_to_random_database(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lose_first_checksum_result: bool,
 ) -> None:
     if os.getenv("APP_REQUIRE_PRODUCT_CATALOG_BACKUP_RESTORE") != "1":
         pytest.skip("canonical backup/restore runner is required")
@@ -117,6 +121,33 @@ def test_current_head_encrypted_backup_restores_to_random_database(
         + (f'ssl-ca="{ca_path}"\nssl-mode=VERIFY_CA\n' if ca_path else ""),
         encoding="utf-8",
     )
+    dropped_queries: list[str] = []
+    original_run_mysql = restore_module._run_mysql
+
+    def drop_first_checksum_result(
+        settings: RestoreSettings,
+        *,
+        operation: str,
+        sql: str | None = None,
+        database_name: str | None = None,
+        input_path: Path | None = None,
+    ) -> str:
+        output = original_run_mysql(
+            settings,
+            operation=operation,
+            sql=sql,
+            database_name=database_name,
+            input_path=input_path,
+        )
+        if operation == "verify restored semantic checksum" and not dropped_queries:
+            assert sql is not None
+            dropped_queries.append(sql)
+            return ""
+        return output
+
+    if lose_first_checksum_result:
+        monkeypatch.setattr(restore_module, "_run_mysql", drop_first_checksum_result)
+
     restored = verify_restore(
         RestoreSettings(
             backup_directory=result.directory,
@@ -132,3 +163,4 @@ def test_current_head_encrypted_backup_restores_to_random_database(
     assert restored.database_name.startswith("clsen_restore_")
     assert restored.retained is False
     assert not restored.target_directory.exists()
+    assert len(dropped_queries) == int(lose_first_checksum_result)

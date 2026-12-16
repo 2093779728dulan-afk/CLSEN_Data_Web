@@ -5,6 +5,7 @@ import { Button, Dialog, FormField, Input, LinkButton, Pagination, StatusMessage
 import { useCommand } from "./useProductionApi";
 import { useProductionLeave } from "./useProductionLeave";
 import { fbaReasons, type FbaReason, type FbaDailyIssue, type FbaScope, type FbaState } from "./fbaTypes";
+import { FbaSalesAccounting, FbaBookDeficits } from "./FbaSalesAccounting";
 import { FbaStocktake } from "./FbaStocktake";
 import { FbaClassification } from "./FbaClassification";
 import { InventoryCountExchange } from "./InventoryCountExchange";
@@ -16,6 +17,8 @@ const api = "/api/production/fba";
 export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions, showStatus = false }: {
   data: FbaState; scope: FbaScope; catalog: Sku[]; saved: () => void; canWrite: boolean; actions: ReactNode; showStatus?: boolean;
 }) {
+  const [accounting, setAccounting] = useState(false);
+  const [accountingGuard, setAccountingGuard] = useState({ dirty: false, busy: false, unknown: false });
   const [quality, setQuality] = useState(false);
   const [stocktake, setStocktake] = useState(false);
   const [stocktakeSku, setStocktakeSku] = useState<string>();
@@ -27,7 +30,7 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
   const [exchangeGuard, setExchangeGuard] = useState({ dirty: false, busy: false, unknown: false });
   const { registerSensitivePurge } = useAuthzGeneration();
   useEffect(() => registerSensitivePurge(() => {
-    setSyncIssues([]); setSyncComplete(false); setQuality(false); setStocktake(false);
+    setSyncIssues([]); setSyncComplete(false); setQuality(false); setStocktake(false); setAccounting(false); setAccountingGuard({ dirty: false, busy: false, unknown: false });
   }), [registerSensitivePurge]);
   const daily = data.daily?.[scope.id];
   const sync = useCommand<FbaState | { updated: FbaState; issues: FbaDailyIssue[] }>(result => {
@@ -37,11 +40,11 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
     setSyncComplete(issues.length === 0);
     saved();
   });
-  const leave = useProductionLeave(qualityGuard.dirty || classificationGuard.dirty || countGuard.dirty || exchangeGuard.dirty, sync.busy || qualityGuard.busy || classificationGuard.busy || countGuard.busy || exchangeGuard.busy, sync.unknown || qualityGuard.unknown || classificationGuard.unknown || countGuard.unknown || exchangeGuard.unknown);
+  const leave = useProductionLeave(qualityGuard.dirty || classificationGuard.dirty || countGuard.dirty || exchangeGuard.dirty, accountingGuard.busy || sync.busy || qualityGuard.busy || classificationGuard.busy || countGuard.busy || exchangeGuard.busy, accountingGuard.unknown || sync.unknown || qualityGuard.unknown || classificationGuard.unknown || countGuard.unknown || exchangeGuard.unknown);
   return <>
     {leave.prompt}
     {!showStatus && <><div className={styles.balanceToolbar}>
-      <h2>库存管理</h2>
+      <h2>系统账面库存</h2>
       <div className={styles.balanceActions}>
       <InventoryCountExchange key={`${scope.warehouse_id}:${scope.owner_id}`} warehouse={scope.warehouse_id} owner={scope.owner_id} canWrite={canWrite} saved={saved} onGuard={setExchangeGuard} />
       {canWrite && <><Button variant="secondary" onClick={() => {setStocktakeSku(undefined);setStocktake(true);}}>调整库存</Button><Button variant="secondary" onClick={() => setQuality(true)}>调整可售状态</Button></>}
@@ -53,12 +56,14 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
       <header className={styles.updateHeader}><h2>库存更新</h2><div className={styles.actions}>
         <LinkButton to="/ledger/published-details">查看已发布日报</LinkButton>
         {canWrite && <Button variant="primary" disabled={sync.busy || sync.unknown} onClick={() => {
+          if (scope.sales_accounting_mode !== "FBA_REPORT_BOOK" && daily?.issues.some(issue => issue.code === "sales_stock_shortage")) { setAccounting(true); return; }
           setSyncComplete(false); setSyncIssues([]); sync.submit(`${api}/daily/sync?scope_id=${scope.id}`, {});
         }}>重试库存更新</Button>}
       </div></header>
       {daily && daily.report_count > 0 && <div>日报销售 {daily.sales_units} 件 · 最近报告 {daily.latest_report_on}</div>}
       {sync.feedback}
       {syncComplete && <StatusMessage kind={daily?.issues.length ? "warning" : "success"} title={daily?.issues.length ? "已核对，仍有待处理记录" : "库存同步已完成"} />}
+      <FbaBookDeficits view={data.inventory_view?.[scope.id]} scope={scope} />
       <DailyIssues key={scope.id} issues={daily?.issues ?? syncIssues} canWrite={canWrite} count={sku => {setStocktakeSku(sku);setStocktake(true);}} />
       {!!daily?.covered_issues?.length && <section aria-label="历史资料问题">
         <h3>历史资料 · {daily.covered_issues.length} 条</h3>
@@ -68,6 +73,7 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
         </tbody></Table>
       </section>}
     </section>}
+    {accounting && canWrite && <FbaSalesAccounting open close={() => setAccounting(false)} scope={scope} catalog={catalog} saved={saved} onGuard={setAccountingGuard} />}
     <FbaStocktake open={stocktake} close={() => setStocktake(false)} data={data} scope={scope} catalog={catalog} saved={saved} onGuard={setCountGuard} initialSku={stocktakeSku} />
     <FbaQuality open={quality} close={() => setQuality(false)} data={data} scope={scope} catalog={catalog} saved={saved} onGuard={setQualityGuard} />
   </>;

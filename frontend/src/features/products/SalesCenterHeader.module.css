@@ -1,0 +1,5 @@
+.header { display:grid; gap:16px; min-width:0; }
+.titleRow { display:flex; justify-content:space-between; align-items:center; gap:16px; min-height:40px; }
+.titleRow h1 { margin:0; color:var(--color-text); font-size:24px; font-weight:600; line-height:1.35; letter-spacing:-.02em; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
+@media(max-width:640px) { .titleRow h1 { font-size:22px; } .actions { flex-shrink:0; } }

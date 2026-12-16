@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { catalogNameDisplay } from "../catalog/catalogTypes";
 import { Button, Tooltip } from "../../design-system";
 import type { StyleLedgerResponse } from "./productAnalyticsTypes";
@@ -11,9 +11,12 @@ type Props = {
   showName: boolean;
   detailUrl: string;
   ledgerUrl: string;
+  detailLabel?: string;
 };
 
-export function ProductIdentityCell({ row, showName, detailUrl, ledgerUrl }: Props) {
+export function ProductIdentityCell({ row, showName, detailUrl, ledgerUrl, detailLabel = "进入款式详情" }: Props) {
+  const location = useLocation();
+  const reportUrl: unknown = (location.state as { reportUrl?: unknown } | null)?.reportUrl;
   return <Dialog.Root>
     <Tooltip content={<span className={css.preview}><strong>款号 {row.style_code}</strong><span>{catalogNameDisplay(row.standard_name)}</span><small>点击查看商品信息</small></span>} side="right">
       <Dialog.Trigger asChild><Button variant="quiet" type="button" className={css.trigger} aria-label={`查看款号 ${row.style_code} 商品信息`}>
@@ -36,7 +39,7 @@ export function ProductIdentityCell({ row, showName, detailUrl, ledgerUrl }: Pro
           <div><dt>来源标题</dt><dd>{row.source_title_count} 个</dd></div>
           <div><dt>最近发布</dt><dd>{row.latest_report_date ?? "无发布"}</dd></div>
         </dl>
-        <footer className={css.footer}><Link to={detailUrl} state={{ focusId: `style-${row.style_id}`, ledgerUrl }}>进入款式详情 <ArrowUpRight size={16} aria-hidden="true" /></Link><p>查看经营趋势及颜色、尺码明细</p></footer>
+        <footer className={css.footer}><Link to={detailUrl} state={{ focusId: `style-${row.style_id}`, ledgerUrl, ...(typeof reportUrl === "string" ? { reportUrl } : {}) }}>{detailLabel} <ArrowUpRight size={16} aria-hidden="true" /></Link><p>查看日报记录、规格和来源</p></footer>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

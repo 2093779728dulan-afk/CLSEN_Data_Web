@@ -35,6 +35,7 @@ def report_projection(
     returns: dict[str, dict[str, Any]] = {}
     conflicting_returns: set[str] = set()
     issues = []
+    sales_complete = True
     covered_issues = []
     report_ids = set()
     report_types: dict[str, set[str]] = defaultdict(set)
@@ -99,6 +100,8 @@ def report_projection(
             "report_version_id": str(row["version_id"]),
         }
         if identity is None:
+            if row["report_type"] == "business_report":
+                sales_complete = False
             issues.append(
                 issue_context
                 | {
@@ -109,6 +112,8 @@ def report_projection(
             )
             continue
         if str(identity["tracked"]).lower() not in {"true", "1"}:
+            if row["report_type"] == "business_report":
+                sales_complete = False
             issues.append(
                 issue_context
                 | {
@@ -122,6 +127,7 @@ def report_projection(
         if row["report_type"] == "business_report":
             amount = int(row["units_ordered"])
             if amount < 0:
+                sales_complete = False
                 issues.append(
                     issue_context
                     | {
@@ -388,6 +394,7 @@ def report_projection(
     return {
         "sales_units": str(sum(sales.values())),
         "sales": sales_updates,
+        "sales_complete": sales_complete,
         "sales_sources": {
             f"{day}:{sku}": rows for (day, sku), rows in sales_sources.items()
         },
@@ -459,7 +466,11 @@ def prepare_stock_sync(
                 max(0, int(sale["report_units"]) - manual[day, sku])
                 - automatic[day, sku]
             )
-    blocked = {sku for sku, units in required.items() if units > available[sku]}
+    blocked = (
+        set()
+        if scope.get("sales_accounting_mode") == "FBA_REPORT_BOOK"
+        else {sku for sku, units in required.items() if units > available[sku]}
+    )
     labels = {
         str(item["sku_id"]): item.get("seller_sku", str(item["sku_id"]))
         for item in state["identities"]
@@ -467,6 +478,7 @@ def prepare_stock_sync(
     }
     return {
         **projection,
+        "sales_complete": projection.get("sales_complete", False) and not blocked,
         "sales": [
             sale for sale in projection["sales"] if str(sale["sku_id"]) not in blocked
         ],
@@ -562,3 +574,25 @@ def load_reports(
         .all()
     )
     return [dict(row) for row in [*business, *returned]]
+
+
+def load_sales_publications(
+    connection: Connection, site: int, scope: dict[str, Any]
+) -> list[dict[str, str]]:
+    rows = connection.execute(
+        sa.text("""
+            SELECT d.id,p.version_id,d.report_date
+            FROM daily_datasets d JOIN dataset_publications p ON p.dataset_id=d.id
+            JOIN report_dataset_scope_assignments a
+              ON a.dataset_id=d.id AND a.site_id=d.site_id
+            WHERE d.site_id=:site AND a.report_source_scope_id=:scope
+              AND d.report_date>:cutoff AND d.report_type='business_report'
+              AND p.version_id IS NOT NULL ORDER BY d.id
+        """),
+        {
+            "site": site,
+            "scope": scope["report_source_scope_id"],
+            "cutoff": scope["cutoff_on"],
+        },
+    ).mappings()
+    return [{key: str(value) for key, value in row.items()} for row in rows]

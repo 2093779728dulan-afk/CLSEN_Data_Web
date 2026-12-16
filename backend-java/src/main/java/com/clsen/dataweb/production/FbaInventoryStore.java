@@ -31,13 +31,13 @@ final class FbaInventoryStore {
         if(db.queryForObject("SELECT COUNT(*) FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND s.warehouse_id=? AND s.owner_id=? AND w.type='FBA' AND w.status='ACTIVE'",Long.class,site,warehouse,owner)!=1)
             throw fail("fba_scope_conflict","FBA逻辑仓、账号、货权未明确或已停用。");
     }
-    private Map<String,Object> scope(ProductionContext c,long scope){var value=one("SELECT * FROM fba_scope WHERE site_id=? AND id=?",c.site(),scope);var opening=one("SELECT opening_metadata FROM inventory_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",c.site(),value.get("warehouse_id"),value.get("owner_id"));if(opening.get("opening_metadata")!=null)value.put("opening_metadata",node(opening.get("opening_metadata")));return value;}
-    Object scopeContext(ProductionContext c,long id){var result=scope(c,id);result.put("transit_receipts",historicalSettlements(c,result));return result;}
+    Map<String,Object> scope(ProductionContext c,long scope){var value=one("SELECT * FROM fba_scope WHERE site_id=? AND id=?",c.site(),scope);var opening=one("SELECT opening_metadata FROM inventory_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",c.site(),value.get("warehouse_id"),value.get("owner_id"));if(opening.get("opening_metadata")!=null)value.put("opening_metadata",node(opening.get("opening_metadata")));return value;}
+    Object scopeContext(ProductionContext c,long id){var result=scope(c,id);result.put("transit_receipts",historicalSettlements(c,result));result.put("transit_coverage",coverageRows(c,result));return result;}
     Object actionScopeContext(ProductionContext c, long id) {
         var action = one("SELECT scope_id FROM fba_action WHERE site_id=? AND id=?", c.site(), id);
         return scope(c, n(action.get("scope_id")));
     }
-    private String receiptQuality(JsonNode row) {
+    String receiptQuality(JsonNode row) {
         return switch(row.path("raw").path("Disposition").asText().trim().toUpperCase(Locale.ROOT)) {
             case "", "SELLABLE" -> "QUALIFIED";
             case "PENDING" -> "PENDING";
@@ -53,7 +53,7 @@ final class FbaInventoryStore {
             default -> "UNKNOWN";
         };
     }
-    private Map<String,String> snapshotCutoffs(ProductionContext c,Map<String,Object> scope) {
+    Map<String,String> snapshotCutoffs(ProductionContext c,Map<String,Object> scope) {
         return snapshotCutoffs(c,scope,Set.of());
     }
     private Map<String,String> snapshotCutoffs(ProductionContext c,Map<String,Object> scope,Set<Long> excluded) {
@@ -127,6 +127,86 @@ final class FbaInventoryStore {
             var row=historicalDecision(node(event.get("source_rows")),n(event.get("source_row")));
             result.add(Map.of("event_id",event.get("id"),"event_key",event.get("event_key"),"reference_id",row.path("raw").path("Reference ID").asText(),"sku_id",event.get("sku_id"),"units",event.get("units"),"business_date",event.get("business_date"),"source_id",basis.path("source_id").asText(),"source_row",basis.path("source_row").asText()));
         }
+        for(var event:coverageRows(c,scope))result.add(Map.of(
+            "event_id","coverage:"+event.get("id"),"event_key","coverage:"+event.get("id"),
+            "reference_id","","sku_id",event.get("sku_id"),"units",event.get("units"),
+            "business_date",event.get("business_date"),"source_id",event.get("source_id"),"source_row",event.get("source_row")));
+        return result;
+    }
+    private List<Map<String,Object>> coverageRows(ProductionContext c,Map<String,Object> scope) {
+        return rows("SELECT v.*,r.id AS reversed_by FROM fba_transit_coverage v LEFT JOIN fba_transit_coverage r ON r.site_id=v.site_id AND r.reversal_of=v.id WHERE v.site_id=? AND v.scope_id=? ORDER BY v.id",c.site(),scope.get("id"));
+    }
+    Object currentInventoryReport(ProductionContext c,long scopeId) {
+        scope(c,scopeId);
+        var reports=rows("SELECT id,site_id,scope_id,source_id,source_actor_id,report_on,catalog_version,reason,created_at FROM fba_inventory_report WHERE site_id=? AND scope_id=? ORDER BY report_on DESC,id DESC",c.site(),scopeId);
+        Map<String,Object> latest=null;if(!reports.isEmpty()){latest=new LinkedHashMap<>(reports.getFirst());var raw=one("SELECT source_rows,excluded_rows FROM fba_inventory_report WHERE site_id=? AND id=?",c.site(),latest.get("id"));latest.put("rows",node(raw.get("source_rows")));latest.put("excluded_rows",node(raw.get("excluded_rows")));}
+        var result=new LinkedHashMap<String,Object>();result.put("latest",latest);result.put("history",reports);result.put("live",false);result.put("stock_effect",false);return result;
+    }
+    private Object saveInventoryReport(ProductionContext c,JsonNode b,String token) {
+        var scope=scope(c,id(b,"scope_id"));requireScope(db,c.site(),n(scope.get("warehouse_id")),n(scope.get("owner_id")));
+        var report=b.path("_verified_current_inventory");String source=required(b,"source_id",64),reason=required(b,"reason",2000);
+        if(!report.isObject()||!source.matches("[a-f0-9]{64}")||!source.equals(report.path("source_id").asText())||!report.path("scope_id").asText().equals(scope.get("id").toString()))throw fail("fba_inventory_report_source","库存报告原件或仓库范围尚未重新核实。");
+        var existing=rows("SELECT id FROM fba_inventory_report WHERE site_id=? AND scope_id=? AND source_id=?",c.site(),scope.get("id"),source);
+        if(!existing.isEmpty())return currentInventoryReport(c,n(scope.get("id")));
+        long latest=db.queryForObject("SELECT COALESCE((SELECT id FROM fba_inventory_report WHERE site_id=? AND scope_id=? ORDER BY report_on DESC,id DESC LIMIT 1),0)",Long.class,c.site(),scope.get("id"));
+        if(latest!=InventoryService.number(b,"expected_latest_id"))throw fail("fba_inventory_report_conflict","最新报告已变化，请刷新核对后保存；原文件保留。");
+        if(!b.path("report_confirmed").asBoolean())throw fail("fba_inventory_report_confirmation","请确认报告日期、范围及数量；本次保存不会改变业务账面库存。");
+        String day=report.path("snapshot_on").asText();if(InventoryService.day(day).isAfter(LocalDate.now(ZoneId.of("America/Los_Angeles"))))throw fail("fba_inventory_report_future","库存报告日期晚于店铺当前日期。");
+        if(!report.path("rows").isArray()||report.path("rows").isEmpty()||report.path("rows").size()>5000)throw fail("fba_inventory_report_rows","库存报告须包含1至5000条有效商品明细。");
+        var seen=new HashSet<Long>();for(var line:report.path("rows")){
+            long sku=id(line,"sku_id");if(!seen.add(sku))throw fail("fba_inventory_report_rows","库存报告同一规格重复。");
+            var identity=inventory.identity(c.site(),b,sku);if(!identity.path("catalog_version").asText().equals(report.path("catalog_version").asText()))throw fail("fba_catalog_conflict","商品目录已变化，请重新读取库存报告。");
+            for(String key:List.of("available","on_hand","reserved","unsellable"))if(!line.path(key).isNull())InventoryService.number(line,key);
+        }
+        db.update("INSERT INTO fba_inventory_report(site_id,scope_id,source_id,source_actor_id,report_on,catalog_version,source_rows,excluded_rows,reason,operation_token) VALUES(?,?,?,?,?,?,?,?,?,?)",c.site(),scope.get("id"),source,c.actor(),day,report.path("catalog_version").asText(),encode(report.path("rows")),encode(report.path("excluded_rows")),reason,token);
+        long saved=last();inventory.audit(c,"fba_report",saved,1,token,"SAVE_REPORT",reason,null,Map.of("source_id",source,"report_on",day,"stock_effect",false));
+        return currentInventoryReport(c,n(scope.get("id")));
+    }
+    private Object settleTransit(ProductionContext c,JsonNode body,String token,boolean reverse) {
+        var scope=scope(c,id(body,"scope_id"));
+        requireScope(db,c.site(),n(scope.get("warehouse_id")),n(scope.get("owner_id")));
+        var metadata=scope.get("opening_metadata")==null?json.readTree("null"):node(scope.get("opening_metadata"));
+        var source=metadata.path("snapshot");String sourceId=source.path("source_id").asText();
+        if(!metadata.path("quantity_basis").asText().equals("FBA_REAL_SNAPSHOT")||!source.path("source_kind").asText().equals("REAL_SOURCE")
+            ||sourceId.isBlank()||!sourceId.equals(body.path("source_id").asText())||!sourceId.equals(body.path("_verified_historical_source").asText()))
+            throw fail("fba_historical_source_conflict","期初在途原件或范围已变化，请重新读取核对。");
+        String evidence=required(body,"reason",2000),date=required(body,"business_date",10);
+        var day=InventoryService.day(date);
+        if(day.isBefore(InventoryService.day(source.path("snapshot_on").asText()))||day.isAfter(LocalDate.now(ZoneId.of("America/Los_Angeles"))))
+            throw fail("fba_transit_date_invalid","核销日期须在期初日期至今天之间；不代表实际接收日期。");
+        if(!body.path(reverse?"reversal_confirmed":"included_confirmed").asBoolean())throw fail("fba_transit_confirmation_required",reverse?"请确认仅撤销所选历史核销，库存数量不变。":"请确认这些数量已包含在现有库存中，本次只核销在途。");
+        if(!body.path("lines").isArray()||body.path("lines").isEmpty()||body.path("lines").size()>500)
+            throw fail("fba_transit_lines_required","请选择1至500条历史在途明细。");
+        var settlements=historicalSettlements(c,scope);var seen=new HashSet<Long>();var saved=new ArrayList<Object>();
+        for(var line:body.path("lines")) {
+            long sku=id(line,"sku_id"),amount=id(line,"units");
+            if(!seen.add(sku))throw fail("fba_transit_duplicate_line","同一规格不能重复核销。");
+            currentIdentity(c,scope,body,sku);
+            var original=transitSource(scope,sku);
+            if(original.isNull()||!original.path("source_row").asText().equals(line.path("source_row").asText()))
+                throw fail("fba_historical_source_conflict","规格与期初来源行不一致。");
+            long settled=settlements.stream().filter(e->n(e.get("sku_id"))==sku&&sourceId.equals(e.get("source_id"))&&original.path("source_row").asText().equals(e.get("source_row"))).mapToLong(e->n(e.get("units"))).sum();
+            if(InventoryService.number(line,"expected_settled")!=settled)throw fail("fba_transit_revision_conflict","已核销量发生变化，请刷新后重新核对；当前输入保留。");
+            Long reversal=null;
+            if(reverse) {
+                reversal=id(line,"coverage_id");
+                var old=one("SELECT * FROM fba_transit_coverage WHERE site_id=? AND scope_id=? AND id=?",c.site(),scope.get("id"),reversal);
+                if(n(old.get("sku_id"))!=sku||!sourceId.equals(old.get("source_id"))||n(old.get("units"))!=amount||old.get("reversal_of")!=null
+                    ||date.compareTo(old.get("business_date").toString())<0||db.queryForObject("SELECT COUNT(*) FROM fba_transit_coverage WHERE site_id=? AND reversal_of=?",Long.class,c.site(),reversal)>0)
+                    throw fail("fba_transit_reversal_conflict","原核销已撤销、数量或日期不一致，请重新核对。");
+            }
+            long delta=reverse?-amount:amount,next=InventoryService.total(settled,delta);
+            if(next<0||next>original.path("transit_units").asLong())throw fail("fba_historical_quantity_conflict","核销量超过剩余历史在途，或撤销超过当前已核销量。");
+            var byDate=new TreeMap<String,Long>();
+            for(var event:settlements)if(n(event.get("sku_id"))==sku&&sourceId.equals(event.get("source_id")))byDate.merge(event.get("business_date").toString(),n(event.get("units")),InventoryService::total);
+            byDate.merge(date,delta,InventoryService::total);long running=0;
+            for(long value:byDate.values()){running=InventoryService.total(running,value);if(running<0||running>original.path("transit_units").asLong())throw fail("fba_transit_date_conflict","该日期会使历史核销余额超限，请核对核销日期。");}
+            db.update("INSERT INTO fba_transit_coverage(site_id,scope_id,sku_id,source_id,source_row,units,business_date,evidence,actor_id,actor_name,operation_token,reversal_of) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                c.site(),scope.get("id"),sku,sourceId,original.path("source_row").asText(),delta,date,evidence,c.actor(),text(body,"_actor_name",255),token,reversal);
+            saved.add(Map.of("id",Long.toString(last()),"sku_id",Long.toString(sku),"units",Long.toString(delta),"settled_units",Long.toString(next)));
+        }
+        var result=Map.of("scope_id",scope.get("id"),"source_id",sourceId,"lines",saved,"inventory_delta","0","business_date",date);
+        inventory.audit(c,"fba_transit",n(scope.get("id")),db.queryForObject("SELECT COALESCE(MAX(revision),0)+1 FROM production_revision WHERE site_id=? AND document_kind='fba_transit' AND document_id=?",Long.class,c.site(),scope.get("id")),token,reverse?"REVERSE_COVERAGE":"COVERED_IN_STOCK",evidence,null,result);
         return result;
     }
     @SuppressWarnings("unchecked")
@@ -142,14 +222,14 @@ final class FbaInventoryStore {
         }
         return value;
     }
-    private void checkFactDate(ProductionContext c,Map<String,Object> scope,long sku,String quality,String date) {
+    void checkFactDate(ProductionContext c,Map<String,Object> scope,long sku,String quality,String date) {
         inventory.checkDate(c.site(),new InventoryService.Key(n(scope.get("warehouse_id")),n(scope.get("owner_id")),sku),date);
         String snapshot=snapshotCutoffs(c,scope).get(sku+":"+quality);
         if(snapshot!=null&&LocalDate.parse(date).compareTo(LocalDate.parse(snapshot))<=0)
             throw fail("fba_snapshot_covered","该日期早于或等于已确认结存记录，请先核对覆盖关系，原行保留，不能直接累计。");
     }
     private void revision(Map<String,Object> record,JsonNode b){if(n(record.get("revision"))!=id(b,"expected_revision"))throw fail("fba_revision_conflict","记录已变化，输入保留；读取最新修订后核对。");}
-    private JsonNode currentIdentity(ProductionContext c,Map<String,Object> scope,JsonNode b,long sku){
+    JsonNode currentIdentity(ProductionContext c,Map<String,Object> scope,JsonNode b,long sku){
         requireScope(db,c.site(),n(scope.get("warehouse_id")),n(scope.get("owner_id")));
         var current=inventory.identity(c.site(),b,sku);
         if(!scope.get("catalog_version").equals(current.path("catalog_version").asText()))throw fail("fba_catalog_conflict","本范围的已确认目录与当前目录不一致，请先核对商品映射，不能沿用过期身份过账。");
@@ -203,17 +283,23 @@ final class FbaInventoryStore {
             if(path.equals("fba-extend-identities"))return state(c,n(scope.get("warehouse_id")));
         }
         return switch(path){
+            case "fba-sales-negative-enable"->{new FbaSalesAccounting(db,json,inventory).enable(c,b,token);var enabledScope=scope(c,id(b,"scope_id"));syncSales(c,enabledScope,b,token);yield state(c,n(enabledScope.get("warehouse_id")));}
+            case "fba-inventory-report"->saveInventoryReport(c,b,token);
+            case "fba-transit-settle"->settleTransit(c,b,token,false);
+            case "fba-transit-reverse"->settleTransit(c,b,token,true);
             case "fba-scopes"->initialize(c,b,token);
             case "fba-extend-identities" -> extendIdentities(c,b,token);
             case "fba-tracking"->tracking(c,b,token);
             case "fba-references"->reference(c,b,token);
             case "fba-dispatch-plan"->new FbaDispatchPlanStore(db).save(c,b,token,inventory);
             case "fba-uploads"->upload(c,b,token);
+            case "fba-receiving-save","fba-receiving-decisions","fba-receiving-analyze","fba-receipt-link","fba-receiving-group" -> new FbaReceivingStore(db,json,inventory).command(c,path,b,token);
             case "fba-unified-save"->saveUnified(c,b,token);
             case "fba-unified-confirm"->confirmUnified(c,b,token);
             case "fba-batch-save"->save(c,b,token);
             case "fba-batch-confirm"->confirm(c,b,token);
             case "fba-batch-abandon"->abandon(c,b,token);
+            case "fba-batch-history"->archiveReport(c,b,token);
             case "fba-actions"->manualAction(c,b,token,false);
             case "fba-action-reverse"->manualAction(c,b,token,true);
             case "fba-report-sync"->syncReports(c,b,token);
@@ -291,7 +377,7 @@ final class FbaInventoryStore {
             if(db.queryForObject("SELECT COUNT(*) FROM inventory_balance WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?",Long.class,c.site(),scope.get("warehouse_id"),scope.get("owner_id"),sku)>0)
                 throw fail("fba_opening_exists","该规格已有库存基线，请先核对原账簿，不能覆盖。");
             db.update("INSERT INTO fba_identity(site_id,scope_id,sku_id,seller_sku,seller_sku_raw,fnsku,asin,style_id,catalog_version,evidence,tracked) VALUES(?,?,?,?,?,?,?,?,?,?,TRUE)",c.site(),scope.get("id"),sku,match,raw,bytes(fnsku),bytes(asin),identity.path("style_id").asLong(),scope.get("catalog_version"),required(line,"reason",2000));
-            db.update("INSERT INTO inventory_balance(site_id,warehouse_id,owner_id,sku_id,sku_label,catalog_version) VALUES(?,?,?,?,?,?)",c.site(),scope.get("warehouse_id"),scope.get("owner_id"),sku,identity.path("label").asText(),scope.get("catalog_version"));
+            db.update("INSERT INTO inventory_balance(site_id,warehouse_id,owner_id,sku_id,sku_label,catalog_version,quantity_policy) VALUES(?,?,?,?,?,?,?)",c.site(),scope.get("warehouse_id"),scope.get("owner_id"),sku,identity.path("label").asText(),scope.get("catalog_version"),FbaSalesAccounting.BOOK.equals(scope.get("sales_accounting_mode"))?FbaSalesAccounting.BOOK:"NON_NEGATIVE");
         }
         db.update("UPDATE fba_scope SET revision=revision+1 WHERE site_id=? AND id=?",c.site(),scope.get("id"));
         inventory.audit(c,"fba_scope",n(scope.get("id")),n(scope.get("revision"))+1,token,"CONNECT_EXISTING_SKUS",reason,null,Map.of("sku_ids",seen,"zero_cutoff",scope.get("cutoff_on").toString()));
@@ -346,13 +432,15 @@ final class FbaInventoryStore {
         byte[] raw;String digest;
         try{raw=Base64.getDecoder().decode(text(b,"file_base64",2_800_000));digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw));}catch(java.security.NoSuchAlgorithmException ex){throw new IllegalStateException(ex);}catch(IllegalArgumentException ex){throw fail("fba_file_invalid","原件编码无效。");}
         if(raw.length==0||raw.length>2_000_000||!b.path("_parsed").path("rows").isArray())throw fail("fba_file_invalid","原件或专用解析结果无效。");
-        var prior=rows("SELECT id FROM fba_receipt_batch WHERE site_id=? AND scope_id=? AND digest=?",c.site(),scope.get("id"),digest);if(!prior.isEmpty()){var result=batch(c,n(prior.getFirst().get("id")));result.put("exact_file_duplicate",true);return result;}
+        var prior=rows("SELECT id FROM fba_receipt_batch WHERE site_id=? AND scope_id=? AND digest=?",c.site(),scope.get("id"),digest);if(!prior.isEmpty()){var result="receiving-summary".equals(b.path("response_projection").asText())?new FbaReceivingStore(db,json,inventory).summary(c,n(prior.getFirst().get("id"))):batch(c,n(prior.getFirst().get("id")));result.put("exact_file_duplicate",true);return result;}
         connectApprovedProducts(c,scope,b,token);
-        var parsed=b.path("_parsed");db.update("INSERT INTO fba_receipt_batch(site_id,scope_id,filename,digest,original_data,source_rows,source_issues,decisions,actor_id) VALUES(?,?,?,?,?,?,?,?,?)",c.site(),scope.get("id"),name,digest,raw,encode(parsed.path("rows")),encode(parsed.path("issues")),"[]",c.actor());long id=last();inventory.audit(c,"fba_batch",id,1,token,"UPLOAD","保留FBA接收原件；尚未入账",null,Map.of("filename",name,"digest",digest));return batch(c,id);
+        var parsed=b.path("_parsed");db.update("INSERT INTO fba_receipt_batch(site_id,scope_id,filename,digest,original_data,source_rows,source_issues,decisions,actor_id) VALUES(?,?,?,?,?,?,?,?,?)",c.site(),scope.get("id"),name,digest,raw,encode(parsed.path("rows")),encode(parsed.path("issues")),"[]",c.actor());long id=last();inventory.audit(c,"fba_batch",id,1,token,"UPLOAD","保留FBA接收原件；尚未入账",null,Map.of("filename",name,"digest",digest));return "receiving-summary".equals(b.path("response_projection").asText())?new FbaReceivingStore(db,json,inventory).summary(c,id):batch(c,id);
     }
     byte[] original(ProductionContext c,long id){var result=db.queryForList("SELECT original_data FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),id);if(result.isEmpty())throw fail("fba_batch_missing","原件不存在或不在当前范围。");return (byte[])result.getFirst().get("original_data");}
     Map<String,Object> batch(ProductionContext c,long id){
-        var result=one("SELECT id,scope_id,filename,digest,source_rows,source_issues,decisions,status,revision,source_kind,shipment_id,draft_payload FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),id);var scope=scope(c,n(result.get("scope_id")));result.put("rows",node(result.remove("source_rows")));result.put("issues",node(result.remove("source_issues")));result.put("decisions",node(result.get("decisions")));
+        var result=one("SELECT id,scope_id,filename,digest,source_rows,source_issues,decisions,status,revision,source_kind,shipment_id,draft_payload,receipt_analysis FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),id);var scope=scope(c,n(result.get("scope_id")));result.put("rows",node(result.remove("source_rows")));result.put("issues",node(result.remove("source_issues")));result.put("decisions",node(result.get("decisions")));
+        if(result.get("receipt_analysis")!=null)result.put("receipt_analysis",node(result.get("receipt_analysis")));
+        result.put("segments",rows("SELECT * FROM fba_receipt_segment WHERE site_id=? AND batch_id=? ORDER BY id",c.site(),id));
         if(result.get("draft_payload")!=null)result.put("draft_payload",node(result.get("draft_payload")));
         if("MANUAL".equals(result.get("source_kind"))){
             var reports=new ArrayList<Object>();var reportIds=new HashSet<Long>();
@@ -369,7 +457,7 @@ final class FbaInventoryStore {
         var settlements=historicalSettlements(c,scope);
         var businessReview=new FbaReceiptReview(db,json);
         for(var row:(JsonNode)result.get("rows")){
-            var item=new LinkedHashMap<String,Object>();item.put("source_row",row.path("source_row").asInt());item.put("raw",row.path("raw"));item.put("fingerprint",row.path("fingerprint").asText());item.put("quantity",row.path("quantity").asText());item.put("occurred_at",row.path("occurred_at").asText());item.put("business_date",row.path("business_date").asText());item.put("same_file_candidates",row.path("same_file_candidates"));item.put("seller_match",row.path("seller_match").asText());
+            var item=new LinkedHashMap<String,Object>();item.put("source_row",row.path("source_row").asInt());item.put("raw",row.path("raw"));if(row.hasNonNull("sku_id"))item.put("sku_id",row.path("sku_id").asText());if(row.hasNonNull("quality"))item.put("quality",row.path("quality").asText());item.put("fingerprint",row.path("fingerprint").asText());item.put("quantity",row.path("quantity").asText());item.put("occurred_at",row.path("occurred_at").asText());item.put("business_date",row.path("business_date").asText());item.put("same_file_candidates",row.path("same_file_candidates"));item.put("seller_match",row.path("seller_match").asText());
             var found=identityRows(c,n(scope.get("id")),row);item.put("identity",found.isEmpty()?null:found.getFirst());
             boolean correction=false;
             for(var decision:(JsonNode)result.get("decisions"))
@@ -377,7 +465,7 @@ final class FbaInventoryStore {
             item.put("ledger_kind",correction?"CORRECTION":ledgerKind(row));
             var savedDecision=historicalDecision((JsonNode)result.get("decisions"),row.path("source_row").asLong());
             String snapshot=found.isEmpty()?null:snapshots.get(found.getFirst().get("sku_id")+":"+receiptQuality(row));
-            if(found.size()==1&&!Boolean.parseBoolean(scope.get("simulated").toString())) {
+            if(found.size()==1&&!"HISTORY".equals(savedDecision.path("decision").asText())&&!Boolean.parseBoolean(scope.get("simulated").toString())) {
                 long sku=n(found.getFirst().get("sku_id"));var original=transitSource(scope,sku);
                 if(!original.isNull()) {
                     var source=node(scope.get("opening_metadata")).path("snapshot");
@@ -390,9 +478,11 @@ final class FbaInventoryStore {
             String sourceDate=row.path("business_date").asText();
             boolean covered=snapshot!=null&&!sourceDate.isBlank()&&sourceDate.compareTo(snapshot)<=0;
             item.put("snapshot_on",snapshot);
-            item.put("posting_block",covered?"SNAPSHOT_COVERED":!row.path("raw").path("Event Type").asText().equals("Receipts")?"REVIEW_REQUIRED":"");
+            boolean historical="HISTORY".equals(savedDecision.path("decision").asText());
+            item.put("posting_block",historical?"HISTORY":covered?"SNAPSHOT_COVERED":!row.path("raw").path("Event Type").asText().equals("Receipts")?"REVIEW_REQUIRED":"");
+            if(historical){item.put("history_before",savedDecision.path("history_before").asText());item.put("history_reason",savedDecision.path("reason").asText());}
 
-            item.put("existing_candidates",rows("SELECT DISTINCT e.id,CAST(e.event_key AS CHAR CHARACTER SET utf8mb4) AS event_key,COALESCE(r.confirmed_units,e.units) AS units,e.batch_id,e.source_row FROM fba_receipt_event e LEFT JOIN fba_receipt_resolution r ON r.site_id=e.site_id AND r.event_id=e.id AND r.source_fingerprint=? WHERE e.site_id=? AND e.scope_id=? AND (e.fingerprint=? OR r.event_id IS NOT NULL) ORDER BY e.id",row.path("fingerprint").asText(),c.site(),scope.get("id"),row.path("fingerprint").asText()));
+            item.put("existing_candidates",rows("SELECT DISTINCT e.id,CAST(e.event_key AS CHAR CHARACTER SET utf8mb4) AS event_key,COALESCE(r.confirmed_units,e.units) AS units,e.batch_id,e.source_row FROM fba_receipt_event e LEFT JOIN fba_receipt_resolution r ON r.site_id=e.site_id AND r.event_id=e.id AND r.source_fingerprint=? WHERE e.site_id=? AND e.scope_id=? AND (e.fingerprint=? OR e.source_fingerprint=? OR r.event_id IS NOT NULL) ORDER BY e.id",row.path("fingerprint").asText(),c.site(),scope.get("id"),row.path("fingerprint").asText(),row.path("fingerprint").asText()));
             item.put("bindings",found.isEmpty()?List.of():rows("SELECT b.id,b.source_line_id,b.allocation_id,b.carton_id,b.sku_id,b.units,r.shipment_id,r.id AS reference_link_id,CAST(r.reference_key AS CHAR CHARACTER SET utf8mb4) AS reference_id,COALESCE((SELECT SUM(a.units) FROM fba_event_allocation a WHERE a.site_id=b.site_id AND a.binding_id=b.id),0) AS received_units FROM fba_reference r JOIN production_shipment s ON s.site_id=r.site_id AND s.id=r.shipment_id AND s.status='CONFIRMED' AND s.revision=r.shipment_revision JOIN destination_shipment_binding b ON b.site_id=r.site_id AND b.shipment_id=r.shipment_id AND b.is_active=TRUE WHERE r.site_id=? AND r.scope_id=? AND r.reference_key=? AND b.sku_id=? ORDER BY b.id",c.site(),scope.get("id"),bytes(row.path("raw").path("Reference ID").asText()),found.getFirst().get("sku_id")));
             item.put("receipt_candidates",found.isEmpty()?List.of():receiptCandidates(c,n(scope.get("id")),n(found.getFirst().get("sku_id")),row.path("raw").path("Reference ID").asText(),receiptQuality(row)));
             var businessCandidates=found.isEmpty()?List.<Map<String,Object>>of():businessReview.candidates(c,n(scope.get("id")),n(found.getFirst().get("sku_id")),row);
@@ -403,9 +493,13 @@ final class FbaInventoryStore {
             item.put("existing_candidates",existing);
             enriched.add(item);
         }
+        int historyRows=0;for(var decision:(JsonNode)result.get("decisions"))if("HISTORY".equals(decision.path("decision").asText()))historyRows++;
+        result.put("history_rows",Integer.toString(historyRows));
+        result.put("pending_rows",Integer.toString(enriched.size()-((List<?>)result.get("resolved")).size()-historyRows));
         result.put("rows",enriched);result.put("history",rows("SELECT revision,operation_kind,reason,actor_name,created_at FROM production_revision WHERE site_id=? AND document_kind='fba_batch' AND document_id=? ORDER BY id",c.site(),id));return result;
     }
     private List<Map<String,Object>> identityRows(ProductionContext c,long scope,JsonNode row){
+        if(row.hasNonNull("sku_id"))return rows("SELECT sku_id,style_id,seller_sku_raw AS seller_sku,tracked,catalog_version FROM fba_identity WHERE site_id=? AND scope_id=? AND sku_id=?",c.site(),scope,id(row,"sku_id"));
         byte[] match;try{match=Base64.getDecoder().decode(row.path("seller_match").asText());}catch(IllegalArgumentException ex){return List.of();}
         return rows("SELECT sku_id,style_id,seller_sku_raw AS seller_sku,tracked,catalog_version FROM fba_identity WHERE site_id=? AND scope_id=? AND seller_sku=? AND fnsku=? AND asin=?",c.site(),scope,match,bytes(row.path("raw").path("FNSKU").asText()),bytes(row.path("raw").path("ASIN").asText()));
     }
@@ -444,10 +538,11 @@ final class FbaInventoryStore {
             currentIdentity(c,scope,b,sku);
             if(db.queryForObject("SELECT COUNT(*) FROM destination_shipment_binding WHERE site_id=? AND shipment_id=? AND sku_id=? AND is_active=TRUE",Long.class,c.site(),shipmentId,sku)==0)throw fail("fba_source_conflict","接收商品不属于本批已核实出货。");
             if(line.hasNonNull("batch_id")) {
-                var report=one("SELECT scope_id,source_kind,source_rows FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),id(line,"batch_id"));
+                var report=one("SELECT scope_id,source_kind,source_rows,decisions FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),id(line,"batch_id"));
                 if(n(report.get("scope_id"))!=n(scope.get("id"))||!"REPORT".equals(report.get("source_kind")))throw fail("fba_source_conflict","报告不属于当前账号范围。");
                 if(!node(report.get("source_rows")).isArray())throw fail("fba_row_coverage","原报告行无效。");
                 var original=originalRow(report,line);
+                if("HISTORY".equals(historicalDecision(node(report.get("decisions")),original.path("source_row").asLong()).path("decision").asText()))throw fail("fba_history_read_only","该报告行已归入历史，不再登记接收。");
                 var identities=identityRows(c,n(scope.get("id")),original);
                 if(identities.size()!=1||n(identities.getFirst().get("sku_id"))!=sku)throw fail("fba_identity_conflict","导入商品与原始报告身份不一致。");
             }
@@ -500,6 +595,7 @@ final class FbaInventoryStore {
                 if(!seen.add(key))throw fail("fba_row_coverage","同一报告行不能重复接收。");
                 var report=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=? FOR UPDATE",c.site(),reportId);
                 if(n(report.get("scope_id"))!=n(scope.get("id"))||!"REPORT".equals(report.get("source_kind")))throw fail("fba_source_conflict","接收报告范围不一致。");
+                if("HISTORY".equals(historicalDecision(node(report.get("decisions")),id(line,"source_row")).path("decision").asText()))throw fail("fba_history_read_only","该报告行已归入历史，不再登记接收。");
                 var original=originalRow(report,line);
                 var identities=identityRows(c,n(scope.get("id")),original);
                 if(identities.size()!=1||n(identities.getFirst().get("sku_id"))!=id(line,"sku_id"))throw fail("fba_identity_conflict","原报告商品与本次核对不一致。");
@@ -584,12 +680,13 @@ final class FbaInventoryStore {
         String key="manual-"+batch+"-"+id(line,"line_id");
         String fingerprint=fingerprint(key);
         var reference=receiptReference(c,scope,shipment,payload);
+        FbaReceiptTrackingStore.requireNoHistoricalCandidate(db,c,n(scope.get("id")),one("SELECT CAST(reference_key AS CHAR CHARACTER SET utf8mb4) reference_number FROM fba_reference WHERE site_id=? AND id=?",c.site(),reference.get("id")).get("reference_number").toString(),sku,date);
         db.update("INSERT INTO fba_receipt_event(site_id,scope_id,batch_id,source_row,sku_id,event_key,fingerprint,reference_id,units,occurred_at,occurred_local,business_date,fulfillment_center,catalog_version,evidence,actor_id,source_kind,shipment_id,time_precision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'MANUAL',?,?)",c.site(),scope.get("id"),batch,id(line,"line_id"),sku,bytes(key),fingerprint,reference.get("id"),units,stamp==null?null:Timestamp.from(stamp.toInstant()),stamp==null?date:occurred,java.sql.Date.valueOf(date),"",scope.get("catalog_version"),reason,c.actor(),shipment,stamp==null?"DAY":"TIMESTAMP");
         long event=last();
         for(var allocation:line.path("allocations"))db.update("INSERT INTO fba_event_allocation(site_id,event_id,binding_id,units) VALUES(?,?,?,?)",c.site(),event,id(allocation,"binding_id"),receiptUnits(allocation,"units"));
         inventory.applyFba(c,List.of(new InventoryService.Delta(new InventoryService.Key(n(scope.get("warehouse_id")),n(scope.get("owner_id")),sku),"QUALIFIED",units,"手工验收","FBA逻辑范围")),"fba_receipt",event,1,token,reason,date);
     }
-    private long receiptNet(long site,long event) {
+    long receiptNet(long site,long event) {
         return db.queryForObject("""
             WITH RECURSIVE receipt_tree AS (
                 SELECT id,units FROM fba_receipt_event WHERE site_id=? AND id=?
@@ -613,10 +710,15 @@ final class FbaInventoryStore {
             """,c.site(),scope,sku,c.site(),c.site(),c.site(),scope,bytes(reference)).stream().filter(item->quality.equals(item.get("quality"))).toList();
     }
     private Object save(ProductionContext c,JsonNode b,String token){
-        long id=id(b,"batch_id");var before=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=? FOR UPDATE",c.site(),id);revision(before,b);if(Set.of("POSTED","ABANDONED").contains(before.get("status")))throw fail("fba_batch_read_only","批次已结束，保留原记录；更正请上传新证据。");
+        long id=id(b,"batch_id");new FbaReceivingStore(db,json,inventory).requireLegacy(c,id);var before=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=? FOR UPDATE",c.site(),id);revision(before,b);if(Set.of("POSTED","ABANDONED").contains(before.get("status")))throw fail("fba_batch_read_only","批次已结束，保留原记录；更正请上传新证据。");
         var originals=new HashSet<Integer>();for(var row:node(before.get("source_rows")))originals.add(row.path("source_row").asInt());var seen=new HashSet<Integer>();
         if(!b.path("decisions").isArray()||b.path("decisions").size()!=originals.size())throw fail("fba_row_coverage","每条原始明细必须有且只有一个处理决定，不能漏掉未匹配行。");
-        for(var d:b.path("decisions"))if(!originals.contains(d.path("source_row").asInt())||!seen.add(d.path("source_row").asInt())||!Set.of("PENDING","NEW","SAME").contains(d.path("decision").asText()))throw fail("fba_row_coverage","决定的行号或类型无效。");
+        for(var d:b.path("decisions")) {
+            var previous=historicalDecision(node(before.get("decisions")),d.path("source_row").asLong());
+            boolean historical="HISTORY".equals(previous.path("decision").asText());
+            if(historical&&!previous.equals(d)||!historical&&"HISTORY".equals(d.path("decision").asText()))throw fail("fba_history_read_only","历史处理决定不能由接收草稿改写，请保留原行。");
+            if(!originals.contains(d.path("source_row").asInt())||!seen.add(d.path("source_row").asInt())||!Set.of("PENDING","NEW","SAME","HISTORY").contains(d.path("decision").asText()))throw fail("fba_row_coverage","决定的行号或类型无效。");
+        }
         var scope=scope(c,n(before.get("scope_id")));
         for(var resolved:rows("SELECT source_row FROM fba_receipt_resolution WHERE site_id=? AND batch_id=?",c.site(),id)) {
             var previous=historicalDecision(node(before.get("decisions")),n(resolved.get("source_row")));
@@ -636,13 +738,55 @@ final class FbaInventoryStore {
     private Object abandon(ProductionContext c,JsonNode b,String token){
         long id=id(b,"batch_id");var before=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=? FOR UPDATE",c.site(),id);revision(before,b);if(!Set.of("DRAFT","PARTIAL").contains(before.get("status")))throw fail("fba_batch_read_only","批次已结束。");String reason=required(b,"reason",2000);db.update("UPDATE fba_receipt_batch SET status='ABANDONED',revision=revision+1 WHERE site_id=? AND id=?",c.site(),id);inventory.audit(c,"fba_batch",id,n(before.get("revision"))+1,token,"ABANDON",reason,null,Map.of("posted_events_retained",true));return batch(c,id);
     }
+    private Object archiveReport(ProductionContext c,JsonNode b,String token) {
+        long batchId=id(b,"batch_id");
+        var before=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=? FOR UPDATE",c.site(),batchId);
+        revision(before,b);
+        if(db.queryForObject("SELECT COUNT(*) FROM fba_receipt_segment WHERE site_id=? AND batch_id=?",Long.class,c.site(),batchId)>0)throw fail("fba_history_read_only","本报告已有数量段处理，不能把整行转历史；请保留原事实并核对剩余数量。");
+        if(!"REPORT".equals(before.get("source_kind"))||!Set.of("DRAFT","PARTIAL").contains(before.get("status")))
+            throw fail("fba_batch_read_only","只能将未结束接收报告的未处理行归入历史。");
+        var scope=scope(c,n(before.get("scope_id")));
+        requireScope(db,c.site(),n(scope.get("warehouse_id")),n(scope.get("owner_id")));
+        LocalDate cutoff;
+        try { cutoff=LocalDate.parse(required(b,"history_before",10)); }
+        catch(DateTimeException ex) { throw new ProductionError(422,"fba_history_date_invalid","请填写有效的历史截止日期。"); }
+        if(cutoff.isAfter(LocalDate.now(ZoneId.of("America/Los_Angeles"))))
+            throw new ProductionError(422,"fba_history_date_invalid","历史截止日期不能晚于今天。");
+        String reason=required(b,"reason",2000);
+        var processed=new HashSet<Long>();
+        for(var row:rows("SELECT source_row FROM fba_receipt_resolution WHERE site_id=? AND batch_id=?",c.site(),batchId))processed.add(n(row.get("source_row")));
+        var decisions=new LinkedHashMap<Long,JsonNode>();
+        for(var decision:node(before.get("decisions")))decisions.put(decision.path("source_row").asLong(),decision);
+        int archived=0,pending=0;
+        for(var row:node(before.get("source_rows"))) {
+            long sourceRow=row.path("source_row").asLong();
+            if(processed.contains(sourceRow))continue;
+            var previous=decisions.get(sourceRow);
+            if(previous!=null&&"HISTORY".equals(previous.path("decision").asText()))continue;
+            LocalDate businessDate;
+            try { businessDate=LocalDate.parse(row.path("business_date").asText()); }
+            catch(DateTimeException ex) { pending++;continue; }
+            if(!businessDate.isBefore(cutoff)){pending++;continue;}
+            var decision=json.createObjectNode();
+            decision.put("source_row",Long.toString(sourceRow));decision.put("decision","HISTORY");
+            decision.put("history_before",cutoff.toString());decision.put("reason",reason);
+            decisions.put(sourceRow,decision);archived++;
+        }
+        if(archived==0)throw fail("fba_history_rows_required","没有可归入历史的截止日前未处理行。");
+        String status=pending==0?"ABANDONED":processed.isEmpty()?"DRAFT":"PARTIAL";
+        var saved=json.valueToTree(decisions.values());
+        db.update("UPDATE fba_receipt_batch SET decisions=?,status=?,revision=revision+1 WHERE site_id=? AND id=?",encode(saved),status,c.site(),batchId);
+        inventory.audit(c,"fba_batch",batchId,n(before.get("revision"))+1,token,"HISTORY",reason,node(before.get("decisions")),Map.of("history_before",cutoff.toString(),"archived_rows",archived,"pending_rows",pending,"posted_events_retained",true,"inventory_delta",0));
+        return batch(c,batchId);
+    }
     private Object confirm(ProductionContext c,JsonNode b,String token){
-        long batchId=id(b,"batch_id");var batch=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=? FOR UPDATE",c.site(),batchId);revision(batch,b);if(!Set.of("DRAFT","PARTIAL").contains(batch.get("status")))throw fail("fba_batch_read_only","批次已结束，不能重复确认。");var scope=scope(c,n(batch.get("scope_id")));String reason=required(b,"reason",2000);
+        long batchId=id(b,"batch_id");new FbaReceivingStore(db,json,inventory).requireLegacy(c,batchId);var batch=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=? FOR UPDATE",c.site(),batchId);revision(batch,b);if(!Set.of("DRAFT","PARTIAL").contains(batch.get("status")))throw fail("fba_batch_read_only","批次已结束，不能重复确认。");var scope=scope(c,n(batch.get("scope_id")));String reason=required(b,"reason",2000);
         var selected=new HashSet<Integer>();for(var r:b.path("source_rows"))if(!selected.add(r.asInt()))throw fail("fba_row_coverage","选择行重复。");if(selected.isEmpty())throw fail("fba_rows_required","请先选择本次确认的原表行。");
         var decisions=new HashMap<Integer,JsonNode>();for(var d:node(batch.get("decisions")))decisions.put(d.path("source_row").asInt(),d);
         for(var issue:node(batch.get("source_issues")))if(selected.contains(issue.path("row").asInt()))throw fail("fba_source_issue","所选原表行存在格式或质量问题，请下载问题并保留待核。");
         for(var row:node(batch.get("source_rows"))){int sourceRow=row.path("source_row").asInt();if(!selected.remove(sourceRow))continue;
             if(db.queryForObject("SELECT COUNT(*) FROM fba_receipt_resolution WHERE site_id=? AND batch_id=? AND source_row=?",Long.class,c.site(),batchId,sourceRow)>0)throw fail("fba_row_already_processed","该原表行已处理，不能再次记账。");
+            if("HISTORY".equals(historicalDecision(node(batch.get("decisions")),sourceRow).path("decision").asText()))throw fail("fba_history_read_only","该报告行已归入历史，不再登记接收。");
             var d=decisions.get(sourceRow);if(d==null||d.path("decision").asText().equals("PENDING"))throw fail("fba_decision_required","每条所选明细必须明确新增事件或关联已有事件。");String evidence=required(d,"reason",2000),decision=d.path("decision").asText();if(!Set.of("NEW","SAME").contains(decision))throw fail("fba_decision_required","请选择本次新增接收或关联已有事件。");long event;
             long confirmed=d.hasNonNull("quantity")?receiptUnits(d,"quantity"):row.path("quantity").asLong();long linked=0;
             if(d.hasNonNull("quantity")&&confirmed!=row.path("quantity").asLong())required(d,"adjustment_reason",2000);
@@ -671,7 +815,9 @@ final class FbaInventoryStore {
             db.update("INSERT INTO fba_receipt_resolution(site_id,batch_id,source_row,event_id,decision,evidence,source_fingerprint,confirmed_units,linked_units) VALUES(?,?,?,?,?,?,?,?,?)",c.site(),batchId,sourceRow,event,decision,evidence,row.path("fingerprint").asText(),confirmed,linked);
         }
         if(!selected.isEmpty())throw fail("fba_row_coverage","所选原表行不存在。");
-        long processed=db.queryForObject("SELECT COUNT(*) FROM fba_receipt_resolution WHERE site_id=? AND batch_id=?",Long.class,c.site(),batchId);String status=processed==node(batch.get("source_rows")).size()?"POSTED":"PARTIAL";
+        long processed=db.queryForObject("SELECT COUNT(*) FROM fba_receipt_resolution WHERE site_id=? AND batch_id=?",Long.class,c.site(),batchId);
+        int historical=0;for(var decision:node(batch.get("decisions")))if("HISTORY".equals(decision.path("decision").asText()))historical++;
+        String status=processed+historical==node(batch.get("source_rows")).size()?(historical>0?"ABANDONED":"POSTED"):"PARTIAL";
         db.update("UPDATE fba_receipt_batch SET status=?,revision=revision+1 WHERE site_id=? AND id=?",status,c.site(),batchId);inventory.audit(c,"fba_batch",batchId,n(batch.get("revision"))+1,token,"CONFIRM",reason,null,Map.of("processed",processed,"status",status));return batch(c,batchId);
     }
     private long linkReport(ProductionContext c,Map<String,Object> scope,JsonNode body,JsonNode row,JsonNode decision,long batch) {
@@ -710,8 +856,9 @@ final class FbaInventoryStore {
         return linked;
     }
     private long postReceipt(ProductionContext c,Map<String,Object> scope,JsonNode body,JsonNode row,JsonNode decision,long batch,String token){
-        long scopeId=n(scope.get("id"));var identities=identityRows(c,scopeId,row);if(identities.size()!=1)throw fail("fba_identity_unmatched","MSKU/FNSKU/ASIN未共同匹配同账号已确认规格，原行保留待核。");var identity=identities.getFirst();long sku=n(identity.get("sku_id"));currentIdentity(c,scope,body,sku);
+        long scopeId=n(scope.get("id"));new FbaReceivingStore(db,json,inventory).requireLegacySource(c,scopeId,row);FbaReceiptTrackingStore.requireUnprocessed(db,c,scopeId,batch,row.path("source_row").asLong(),row.path("fingerprint").asText());var identities=identityRows(c,scopeId,row);if(identities.size()!=1)throw fail("fba_identity_unmatched","MSKU/FNSKU/ASIN未共同匹配同账号已确认规格，原行保留待核。");var identity=identities.getFirst();long sku=n(identity.get("sku_id"));currentIdentity(c,scope,body,sku);
         if(!Boolean.parseBoolean(identity.get("tracked").toString()))throw fail("fba_not_tracked","该规格未纳入跟踪；原行保留，选择跟踪不自动产生入库。");
+        if(!row.path("quantity").asText().startsWith("-")&&decision.path("correction_of").asText().isEmpty())FbaReceiptTrackingStore.requireNoHistoricalCandidate(db,c,scopeId,row.path("raw").path("Reference ID").asText(),sku,row.path("business_date").asText());
         String store=row.path("raw").path("Store").asText();if(!store.isEmpty()&&!scope.get("store_evidence").equals(store))throw fail("fba_store_conflict","原表Store与明确范围不符，不能猜店铺。");
         if(!row.path("raw").path("Country").asText().equals("US")||!row.path("raw").path("Event Type").asText().equals("Receipts"))throw fail("fba_source_issue","接收类型、国家或质量不支持过账。");
         long qty;try{String value=row.path("quantity").asText();if(!value.matches("-?[1-9][0-9]{0,8}"))throw new NumberFormatException();qty=Long.parseLong(value);}catch(NumberFormatException ex){throw fail("fba_quantity_invalid","接收须为带符号非零整数。");}
@@ -759,6 +906,7 @@ final class FbaInventoryStore {
         if(qty<0&&correctionKey.isEmpty())throw fail("fba_correction_required","负数须关联明确的原接收事件及更正依据。");
         if(!correctionKey.isEmpty()){
             var target=one("SELECT * FROM fba_receipt_event WHERE site_id=? AND scope_id=? AND event_key=?",c.site(),scopeId,bytes(correctionKey));correction=n(target.get("id"));
+            if(target.get("fact_key")!=null)throw fail("fba_receiving_conflict","通用收货的更正须从统一收货引用原事实，按原关联树及净量核对。");
             boolean earlier=target.get("occurred_at")==null?stamp.toLocalDate().isBefore(LocalDate.parse(target.get("business_date").toString())):stamp.toInstant().isBefore(Instant.parse(target.get("occurred_at").toString()));
             if(n(target.get("sku_id"))!=sku||!Objects.equals(target.get("shipment_id"),reference.get("shipment_id"))||!Objects.equals(target.get("reference_id"),reference.get("id"))||earlier)throw fail("fba_correction_conflict","更正的商品、货件或时间与原事件不符。");
             if(historical){
@@ -843,6 +991,7 @@ final class FbaInventoryStore {
         var scope=scope(c,id(b,"scope_id"));
         if(!b.has("_trusted_report_returns")||!scope.get("report_source_scope_id").toString().equals(b.path("_report_source_scope_id").asText()))throw fail("fba_report_reference_invalid","自动更新需要同店铺已发布日报依据。");
         requireScope(db,c.site(),n(scope.get("warehouse_id")),n(scope.get("owner_id")));
+        if(FbaSalesAccounting.BOOK.equals(scope.get("sales_accounting_mode")))inventory.validateReportPublications(c,scope,b);
         var previous=rows("SELECT * FROM fba_action WHERE site_id=? AND scope_id=? AND kind='RETURN' AND status='POSTED' AND JSON_EXTRACT(payload,'$.report_return_key') IS NOT NULL",c.site(),scope.get("id"));
         var seen=new HashSet<String>();
         var snapshots=snapshotCutoffs(c,scope);
@@ -913,7 +1062,7 @@ final class FbaInventoryStore {
             reports.add(sale);undoReportSale(c,b,prior,token);
         }
         if(reversing)reverse(c,b,token);else action(c,b,token);
-        var refresh=(tools.jackson.databind.node.ObjectNode)b.deepCopy();refresh.set("_trusted_report_sales",reports);refresh.put("_report_set_complete",false);
+        var refresh=(tools.jackson.databind.node.ObjectNode)b.deepCopy();refresh.set("_trusted_report_sales",reports);refresh.put("_report_set_complete",false);refresh.put("_report_sales_complete",false);
         syncSales(c,scope,refresh,token);
         return state(c,n(scope.get("warehouse_id")));
     }
@@ -967,7 +1116,7 @@ final class FbaInventoryStore {
             if(prior!=null)undoReportSale(c,b,prior,token);
             var prepared=(tools.jackson.databind.node.ObjectNode)sale.deepCopy();prepared.put("units",Long.toString(units));replacements.add(prepared);
         }
-        if(b.path("_report_set_complete").asBoolean())for(var prior:previous)if(!seen.contains(node(prior.get("payload")).path("report_sales_key").asText()))undoReportSale(c,b,prior,token);
+        if(b.path("_report_set_complete").asBoolean()||b.path("_report_sales_complete").asBoolean())for(var prior:previous)if(!seen.contains(node(prior.get("payload")).path("report_sales_key").asText()))undoReportSale(c,b,prior,token);
         for(var prepared:replacements){
             long sku=id(prepared,"sku_id"),units=InventoryService.number(prepared,"units");String date=prepared.path("business_date").asText(),key="report-sales:"+date+":"+sku;
             var sale=(tools.jackson.databind.node.ObjectNode)prepared.deepCopy();sale.remove("units");
@@ -981,7 +1130,7 @@ final class FbaInventoryStore {
             db.update("INSERT INTO fba_action(site_id,scope_id,kind,event_key,occurred_at,business_date,payload,effects,actor_id) VALUES(?,?,'FULFILLMENT',?,?,?,?,?,?)",c.site(),scope.get("id"),bytes(key+":"+sequence),Timestamp.from(time(prepared.path("occurred_at").asText()).toInstant()),java.sql.Date.valueOf(date),encode(payload),encode(encoded),c.actor());long action=last();
             if(units>0){
                 db.update("INSERT INTO fba_action_line(site_id,scope_id,action_id,sku_id,kind,source_event_key,customer_order_ref,units,quality) VALUES(?,?,?,?,'FULFILLMENT',?,'',?,'QUALIFIED')",c.site(),scope.get("id"),action,sku,bytes(key),units);
-                inventory.applyFba(c,effects,"fba_fulfillment",action,1,token,payload.path("reason").asText(),date);
+                inventory.applyFbaReportSales(c,effects,"fba_fulfillment",action,1,token,payload.path("reason").asText(),date);
             }
             db.update("UPDATE fba_scope SET revision=revision+1 WHERE site_id=? AND id=?",c.site(),scope.get("id"));
             inventory.audit(c,"fba_action",action,1,token,"REPORT_SALES",payload.path("reason").asText(),null,payload);
@@ -1022,7 +1171,10 @@ final class FbaInventoryStore {
         if(node(before.get("payload")).has("report_sales_key")&&!b.path("_report_sales_sync").asBoolean())throw fail("fba_report_managed","请在原经营日报更正或撤回发布，销售库存会自动更新。");
         var scope=scope(c,n(before.get("scope_id")));String reason=required(b,"reason",2000);var deltas=new ArrayList<InventoryService.Delta>();
         for(var e:node(before.get("effects"))){long sku=id(e,"sku_id");currentIdentity(c,scope,b,sku);checkFactDate(c,scope,sku,e.path("quality").asText(),before.get("business_date").toString());deltas.add(new InventoryService.Delta(new InventoryService.Key(n(scope.get("warehouse_id")),n(scope.get("owner_id")),sku),e.path("quality").asText(),-e.path("units").asLong(),"冲销","保留原事实历史"));}
-        if(!deltas.isEmpty())inventory.applyFba(c,deltas,"fba_"+before.get("kind").toString().toLowerCase(Locale.ROOT),n(before.get("id")),n(before.get("revision"))+1,token,reason,before.get("business_date").toString());
+        if(!deltas.isEmpty()){
+            if(node(before.get("payload")).has("report_sales_key"))inventory.applyFbaReportSales(c,deltas,"fba_fulfillment",n(before.get("id")),n(before.get("revision"))+1,token,reason,before.get("business_date").toString());
+            else inventory.applyFba(c,deltas,"fba_"+before.get("kind").toString().toLowerCase(Locale.ROOT),n(before.get("id")),n(before.get("revision"))+1,token,reason,before.get("business_date").toString());
+        }
         if(before.get("kind").equals("RETURN"))new FbaClassificationStore(db,json).recordAction(c,scope,n(before.get("id")),n(before.get("revision"))+1,token,node(before.get("payload")),true);
         db.update("UPDATE fba_scope SET revision=revision+1 WHERE site_id=? AND id=?",c.site(),scope.get("id"));
         db.update("UPDATE fba_action SET status='REVERSED',revision=revision+1 WHERE site_id=? AND id=?",c.site(),before.get("id"));inventory.audit(c,"fba_action",n(before.get("id")),n(before.get("revision"))+1,token,"REVERSE",reason,null,Map.of("status","REVERSED"));return state(c,n(scope.get("warehouse_id")));
@@ -1095,7 +1247,16 @@ final class FbaInventoryStore {
         result.put("identities",rows("SELECT i.scope_id,i.sku_id,i.style_id,i.seller_sku_raw AS seller_sku,CAST(i.fnsku AS CHAR CHARACTER SET utf8mb4) AS fnsku,CAST(i.asin AS CHAR CHARACTER SET utf8mb4) AS asin,i.tracked,i.catalog_version,i.evidence,b.qualified_units AS sellable,b.pending_units,b.defective_units AS unsellable,b.unassessed_units,b.revision AS balance_revision FROM fba_identity i JOIN fba_scope s ON s.site_id=i.site_id AND s.id=i.scope_id JOIN inventory_balance b ON b.site_id=s.site_id AND b.warehouse_id=s.warehouse_id AND b.owner_id=s.owner_id AND b.sku_id=i.sku_id WHERE s.site_id=? AND s.warehouse_id=? ORDER BY i.scope_id,i.style_id,i.sku_id",c.site(),warehouse));
         result.put("references",rows("SELECT r.id,r.scope_id,CAST(r.reference_key AS CHAR CHARACTER SET utf8mb4) AS reference_id,r.shipment_id,r.shipment_revision,r.evidence FROM fba_reference r JOIN fba_scope s ON s.site_id=r.site_id AND s.id=r.scope_id WHERE s.site_id=? AND s.warehouse_id=? ORDER BY r.id",c.site(),warehouse));
         result.put("shipment_totals",rows("SELECT s.id AS scope_id,b.shipment_id,SUM(b.units) AS shipped_units,SUM(COALESCE((SELECT SUM(a.units) FROM fba_event_allocation a WHERE a.site_id=b.site_id AND a.binding_id=b.id),0)) AS received_units FROM fba_scope s JOIN destination_shipment_binding b ON b.site_id=s.site_id AND b.is_active=TRUE WHERE s.site_id=? AND s.warehouse_id=? AND EXISTS(SELECT 1 FROM production_shipment p WHERE p.site_id=s.site_id AND p.id=b.shipment_id AND p.status='CONFIRMED' AND p.destination_id=s.warehouse_id AND p.owner_id=s.owner_id) GROUP BY s.id,b.shipment_id ORDER BY s.id,b.shipment_id",c.site(),warehouse));
-        result.put("batches",rows("SELECT b.id,b.scope_id,b.filename,b.status,b.revision,b.digest,b.source_kind,b.shipment_id,b.created_at FROM fba_receipt_batch b JOIN fba_scope s ON s.site_id=b.site_id AND s.id=b.scope_id WHERE s.site_id=? AND s.warehouse_id=? ORDER BY b.id DESC",c.site(),warehouse));
+        result.put("batches",rows("""
+            SELECT b.id,b.scope_id,b.filename,b.status,b.revision,b.digest,b.source_kind,b.shipment_id,b.created_at,
+             (SELECT COUNT(*) FROM JSON_TABLE(b.decisions,'$[*]' COLUMNS(decision VARCHAR(16) PATH '$.decision')) h WHERE h.decision='HISTORY') AS history_rows,
+             (SELECT COUNT(*) FROM JSON_TABLE(b.source_rows,'$[*]' COLUMNS(source_row INT PATH '$.source_row')) x
+              LEFT JOIN fba_receipt_resolution r ON r.site_id=b.site_id AND r.batch_id=b.id AND r.source_row=x.source_row
+              LEFT JOIN JSON_TABLE(b.decisions,'$[*]' COLUMNS(source_row INT PATH '$.source_row',decision VARCHAR(16) PATH '$.decision')) h ON h.source_row=x.source_row AND h.decision='HISTORY'
+              WHERE r.source_row IS NULL AND h.source_row IS NULL) AS pending_rows
+            FROM fba_receipt_batch b JOIN fba_scope s ON s.site_id=b.site_id AND s.id=b.scope_id
+            WHERE s.site_id=? AND s.warehouse_id=? ORDER BY b.id DESC
+            """,c.site(),warehouse));
         result.put("receipt_links",rows("SELECT v.batch_id,v.source_row,v.event_id,v.units,v.evidence,e.sku_id,e.shipment_id,b.filename FROM fba_report_coverage v JOIN fba_receipt_event e ON e.site_id=v.site_id AND e.id=v.event_id AND e.source_kind='MANUAL' JOIN fba_receipt_batch b ON b.site_id=v.site_id AND b.id=v.batch_id JOIN fba_scope s ON s.site_id=e.site_id AND s.id=e.scope_id WHERE s.site_id=? AND s.warehouse_id=? ORDER BY v.created_at,v.batch_id,v.source_row,e.id",c.site(),warehouse));
         result.put("quality_events",rows("SELECT s.id AS scope_id,e.sku_id,e.quality,e.delta_units AS units,e.created_at AS occurred_at FROM inventory_event e JOIN fba_scope s ON s.site_id=e.site_id AND s.warehouse_id=e.warehouse_id AND s.owner_id=e.owner_id WHERE e.site_id=? AND s.warehouse_id=? AND e.document_kind='fba_quality' ORDER BY e.id",c.site(),warehouse));
         result.put("events",rows("SELECT e.id,e.scope_id,e.batch_id,e.source_row,e.sku_id,CAST(e.event_key AS CHAR CHARACTER SET utf8mb4) AS event_key,e.units,e.occurred_at,e.occurred_local,e.business_date,e.fulfillment_center,e.correction_of,e.evidence,e.source_kind,e.shipment_id,e.time_precision,e.reference_id AS reference_link_id,(SELECT CAST(r.reference_key AS CHAR CHARACTER SET utf8mb4) FROM fba_reference r WHERE r.site_id=e.site_id AND r.id=e.reference_id) AS reference_number,COALESCE((SELECT ev.quality FROM inventory_event ev WHERE ev.site_id=e.site_id AND ev.document_kind='fba_receipt' AND ev.document_id=e.id ORDER BY ev.id LIMIT 1),'QUALIFIED') AS quality FROM fba_receipt_event e JOIN fba_scope s ON s.site_id=e.site_id AND s.id=e.scope_id WHERE s.site_id=? AND s.warehouse_id=? ORDER BY e.id",c.site(),warehouse));
@@ -1104,6 +1265,7 @@ final class FbaInventoryStore {
         result.put("events",historicalEventReferences(c,result.get("events")));
         result.put("stock",inventory.read(c,"availability",Map.of("warehouse_id",Long.toString(warehouse),"projection",stockProjection)));
         result.put("stocktakes",rows("SELECT e.id,s.id AS scope_id,e.document_id,e.sku_id,e.quality,e.delta_units AS units,e.business_date,e.reason FROM inventory_event e JOIN inventory_document d ON d.site_id=e.site_id AND d.id=e.document_id AND d.kind='ADJUST' AND d.status='POSTED' JOIN fba_scope s ON s.site_id=e.site_id AND s.warehouse_id=e.warehouse_id AND s.owner_id=e.owner_id WHERE e.site_id=? AND s.warehouse_id=? AND e.document_kind='stock' ORDER BY e.id",c.site(),warehouse));
+        result.put("ledger_totals",rows("SELECT s.id AS scope_id,e.sku_id,SUM(e.delta_units) AS units FROM inventory_event e JOIN fba_scope s ON s.site_id=e.site_id AND s.warehouse_id=e.warehouse_id AND s.owner_id=e.owner_id WHERE e.site_id=? AND s.warehouse_id=? GROUP BY s.id,e.sku_id",c.site(),warehouse));
         result.put("snapshot_is_stock_event",false);result.put("platform_observation_state",actions.stream().anyMatch(a->"OBSERVATION".equals(a.get("kind"))&&"POSTED".equals(a.get("status")))?"AVAILABLE":"UNKNOWN");return result;
     }
 }
