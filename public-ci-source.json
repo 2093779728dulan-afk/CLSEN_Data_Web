@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "051b53809668cdd78a489558964db1eb8d9fcf31",
-  "source_tree": "44f9022cd919cbb5c84a426de16627ad4aa7db11",
+  "source_sha": "4f745732b453e7d2dc95a59dc2868cf617644919",
+  "source_tree": "6bbbea3330b9c56f45a1f177b9cbd62e5646cc14",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -1569,8 +1569,8 @@
     },
     {
       "path": "backend/app/deployment/production.py",
-      "git_blob": "5e038e58139f2ccf2b8050afa9473fa313de5590",
-      "sha256": "09e08c4a2a8eb2d635d20858f401295e84f0ff0530ea4a630b7dcc88c8fb7b94"
+      "git_blob": "653af2c3dec2b0d1a6c949b6e39f4a3dc659e0d5",
+      "sha256": "81e26a51395601e0f935a337712dbe4a0ab4ba8f252371bd5bcd5dbf47fa09a6"
     },
     {
       "path": "backend/app/imports/__init__.py",
@@ -3094,8 +3094,8 @@
     },
     {
       "path": "backend/tests/unit/deployment/test_production_release.py",
-      "git_blob": "474b6334f51a4d985af3bf38471bc161a94b5fb5",
-      "sha256": "6fcaa525377b93b57d719ffe6716790daa6e21018b89eb7ccf97e441a51ed12d"
+      "git_blob": "3dd935e9654c628252372eea52928a37b3a2768a",
+      "sha256": "803b5945341f9cd52c23d054628f8d674cf739ccf8c16e19fcfb360fa063ace0"
     },
     {
       "path": "backend/tests/unit/imports/__init__.py",
@@ -17819,8 +17819,8 @@
     },
     {
       "path": "ops/docker-compose.analytics-mcp.yml",
-      "git_blob": "0ece6105a18a01582e121129c38ca4d5590a2846",
-      "sha256": "e951f88f0fd6dc51c201637d324276d421c37ca0a1ec07b33df3637eb8c8ec22"
+      "git_blob": "87e3474433b95e7dda0acec81674b2bac1cb1d24",
+      "sha256": "dc7ea8275a0ef6a9e64d47ca8c1189286165e6b534437d9a0bbba68173ace5a2"
     },
     {
       "path": "ops/docker-compose.production.yml",

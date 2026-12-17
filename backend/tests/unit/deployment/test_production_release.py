@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from app.deployment import entrypoint
+from app.deployment import production as production_deployment
 from app.deployment.production import database_pair
 from app.maintenance import production_backup as backup
 from app.maintenance.backup import (
@@ -41,6 +42,37 @@ def test_paired_store_identity(catalog: str, orders: str) -> None:
 def test_rejects_mixed_store_identity(catalog: str, orders: str) -> None:
     with pytest.raises(ValueError, match="paired"):
         database_pair(catalog, orders)
+
+
+def test_production_bootstrap_grants_report_publication_reads_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = MagicMock()
+    monkeypatch.setenv("APP_DEPLOYMENT_DATABASE", "clsen_data_test_grants")
+    monkeypatch.setenv("PRODUCTION_DATABASE_NAME", "clsen_production_test_grants")
+    monkeypatch.setattr(production_deployment, "read_secret", lambda _: "x" * 48)
+    monkeypatch.setattr(production_deployment, "create_engine", lambda *a, **kw: engine)
+    production_deployment.prepare()
+    connection = engine.connect.return_value.__enter__.return_value
+    grants = [
+        str(call.args[0])
+        for call in connection.execute.call_args_list
+        if "TO 'clsen_production_app'" in str(call.args[0])
+        and "`clsen_data_test_grants`" in str(call.args[0])
+    ]
+    for table in (
+        "daily_datasets",
+        "dataset_publications",
+        "report_dataset_scope_assignments",
+    ):
+        assert (
+            f"GRANT SELECT ON `clsen_data_test_grants`.`{table}` "
+            "TO 'clsen_production_app'@'%'"
+        ) in grants
+    assert all(grant.startswith("GRANT SELECT ON ") for grant in grants)
+    assert not any(".* " in grant for grant in grants)
+    connection.commit.assert_called_once()
+    engine.dispose.assert_called_once()
 
 
 @pytest.mark.parametrize("command", ["api", "worker"])

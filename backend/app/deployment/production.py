@@ -17,6 +17,9 @@ CATALOG_TABLES = (
     "product_style_revisions",
     "production_inventory_reviews",
     "production_inventory_review_revisions",
+    "daily_datasets",
+    "dataset_publications",
+    "report_dataset_scope_assignments",
 )
 
 

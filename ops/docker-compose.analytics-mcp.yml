@@ -30,7 +30,7 @@ services:
       analytics-mcp-storage-init: {condition: service_completed_successfully}
     networks: [edge, data]
     read_only: true
-    tmpfs: [/tmp:size=64m,mode=1777]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
