@@ -1251,7 +1251,13 @@ def test_analysis_matches_existing_card_and_source_rows(
         principal_binding="viewer:7",
     )
     result = repository.analysis(**kwargs)
-    assert result.summary.metrics == quantity_metrics(card.summary.metrics)
+    # This fixture contains an unapproved SKU: quantities and coverage retain
+    # legacy parity, while analysis now also reports identity incompleteness.
+    assert any(not variant.seller_sku_aliases for variant in card.variants)
+    expected_metrics = quantity_metrics(card.summary.metrics).model_copy(deep=True)
+    expected_metrics.units.is_partial = True
+    expected_metrics.returns.is_partial = True
+    assert result.summary.metrics == expected_metrics
     assert (
         result.reason_quantity_total
         == quantity_metrics(card.summary.metrics).returns.value
@@ -1280,7 +1286,13 @@ def test_analysis_matches_existing_card_and_source_rows(
     sku_id = int(card.variants[0].sku_id)
     sku = repository.analysis(**(kwargs | {"sku_id": sku_id}))
     assert len(sku.variants) == 1
-    assert sku.summary.metrics == quantity_metrics(card.variants[0].metrics)
+    assert not card.variants[0].seller_sku_aliases
+    expected_sku_metrics = quantity_metrics(card.variants[0].metrics).model_copy(
+        deep=True
+    )
+    expected_sku_metrics.units.is_partial = True
+    expected_sku_metrics.returns.is_partial = True
+    assert sku.summary.metrics == expected_sku_metrics
     with pytest.raises(AnalysisSkuNotFound):
         repository.analysis(**(kwargs | {"sku_id": 999999999}))
     with pytest.raises(StyleAnalyticsError):
@@ -1360,7 +1372,12 @@ def test_analysis_matches_existing_card_and_source_rows(
         return_basis="event_date",
         dimension="total",
     )
-    assert event.summary.metrics == quantity_metrics(event_card.summary.metrics)
+    expected_event_metrics = quantity_metrics(event_card.summary.metrics).model_copy(
+        deep=True
+    )
+    expected_event_metrics.units.is_partial = True
+    expected_event_metrics.returns.is_partial = True
+    assert event.summary.metrics == expected_event_metrics
     assert event.reason_quantity_total == event.summary.metrics.returns.value
     # An event outside the report band may be unmatched to this style.
     # A global source return must never be invented as this style's return.
@@ -1398,9 +1415,13 @@ def test_analysis_http_contract_permissions_and_validation(
     result = client.get(path, params=params)
     assert result.status_code == 200, result.text
     body = result.json()
-    assert body["summary"]["metrics"] == {
+    expected_metrics = {
         k: v for k, v in ledger["rows"][0]["metrics"].items() if k != "sales"
     }
+    assert any(not variant["seller_sku_aliases"] for variant in body["variants"])
+    expected_metrics["units"]["is_partial"] = True
+    expected_metrics["returns"]["is_partial"] = True
+    assert body["summary"]["metrics"] == expected_metrics
     assert body["provenance"]["from"] == REPORT_DATE.isoformat()
     assert client.get(path, params=params | {"sku_id": "99999999"}).status_code == 404
     assert client.get(path, params=params | {"page_size": "101"}).status_code == 422

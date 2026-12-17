@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "efa48c22eeaa56f376ecc9689bd6c823fe5e1edb",
-  "source_tree": "458006ef664134469030eb7913470d2d88a4e7a4",
+  "source_sha": "051b53809668cdd78a489558964db1eb8d9fcf31",
+  "source_tree": "44f9022cd919cbb5c84a426de16627ad4aa7db11",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -2669,8 +2669,8 @@
     },
     {
       "path": "backend/tests/integration/test_sales_analysis.py",
-      "git_blob": "8ac1cb00ba2eb247aea9e10fb1022bbfcc3f2970",
-      "sha256": "77fe0d84d33cc06e4a2a38b2eb9291f74c9acc5ea48b17feda2b64b5a8aee13e"
+      "git_blob": "f920cbe87862a1d62deb583155d84c352843e857",
+      "sha256": "9b9ee00eabf4b2570b2363ef57cea016b8840bc4e216aaffe9800d08279926ee"
     },
     {
       "path": "backend/tests/integration/test_schema_compatibility.py",
