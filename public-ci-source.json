@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "9e1efe64bdb2419599c225c73cbede048faa3a66",
-  "source_tree": "516f998ca1e9457fc3afcf4f1c9ade9cf3d078c8",
+  "source_sha": "00d54291d93957b1ef2e135f06eb14017bb96045",
+  "source_tree": "a8479ca18b6fbe194b2b3a9b0a22db47711462ee",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -8269,8 +8269,8 @@
     },
     {
       "path": "frontend/tests/e2e/live/product-analytics-milestone-b.live.spec.ts",
-      "git_blob": "2f58fcc211dae6d1120a9413b0402a75581840ea",
-      "sha256": "eec41142d30070dae23493ba61d032953b3aed65c95eae4558d3db769f6b53cc"
+      "git_blob": "6cf80aaa955781a3fe8494e6f09ca62e68793840",
+      "sha256": "e707eafb9a7a3f5f973e0bf41374a3db5b46bc1625f7cf1702e7454d080cbd4e"
     },
     {
       "path": "frontend/tests/e2e/live/product-catalog-release.live.spec.ts",

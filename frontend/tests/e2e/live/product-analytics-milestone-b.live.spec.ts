@@ -34,7 +34,11 @@ test("Milestone B verifies real legacy and P0 product analytics without route mo
     return url.pathname === "/api/dashboard/sales-records" && url.searchParams.getAll("style_ids").includes(String(style!.style_id));
   });
   await recordsLink.click();
-  await expect(viewerPage).toHaveURL(recordsUrl.href);
+  recordsUrl.searchParams.sort();
+  await expect(viewerPage).toHaveURL(actualUrl => {
+    actualUrl.searchParams.sort();
+    return actualUrl.href === recordsUrl.href;
+  });
   expect((await recordsResponse).status()).toBe(200);
   await expect(viewerPage.getByRole("region", { name: "日报记录", exact: true })).toBeVisible();
 
