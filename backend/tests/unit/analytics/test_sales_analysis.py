@@ -71,6 +71,116 @@ def test_period_conversion_is_ratio_of_sums_and_missing_days_stay_partial() -> N
     assert result.metrics.returns.value is None
 
 
+@pytest.mark.parametrize("mapped_count", [0, 1, 2])
+def test_selected_identity_quality_survives_summary_trend_and_group_projection(
+    mapped_count: int,
+) -> None:
+    from app.analytics.analysis_projection import compact_analysis
+    from app.analytics.analysis_service import period_groups
+    from tests.unit.analytics.sales_analysis_samples import DAY, synthetic_analysis
+
+    sample = synthetic_analysis()
+    variants = [
+        sample.variants[0].model_copy(
+            update={
+                "sku_id": str(11 + index),
+                "standard_color": "Navy" if index == 0 else "White",
+                "seller_sku_aliases": (
+                    sample.variants[0].seller_sku_aliases
+                    if index < mapped_count
+                    else []
+                ),
+            }
+        )
+        for index in range(2)
+    ]
+    business = (
+        [
+            dict.fromkeys(ADDITIVE_FIELDS, 0)
+            | {
+                "sku_id": 11,
+                "metric_date": DAY,
+                "units": 20,
+                "sessions": 100,
+                "business_fact_rows": 1,
+            }
+        ]
+        if mapped_count
+        else []
+    )
+    returns = (
+        [
+            {
+                "sku_id": 11,
+                "metric_date": DAY,
+                "reason": "APPAREL_TOO_SMALL",
+                "returns": 14,
+                "return_fact_rows": 1,
+            }
+        ]
+        if mapped_count
+        else []
+    )
+    period = aggregate_period(
+        DAY,
+        DAY,
+        business,
+        returns,
+        sample.source_report_coverage.days,
+        "event_date",
+        0,
+        identity_complete=mapped_count == 2,
+    )
+    expected_values = {
+        "units": 20 if mapped_count else 0,
+        "returns": 14 if mapped_count else 0,
+    }
+    sample = sample.model_copy(
+        update={"variants": variants, "summary": period, "periods": [period]}
+    )
+    for view in ("summary", "trend"):
+        result = compact_analysis(
+            sample.model_dump(mode="json"), source_fields=False, result_view=view
+        )
+        facts = result["summary"] if view == "summary" else result["periods"][0]
+        assert facts["values"] == expected_values
+        assert facts["quality"]["units"]["is_partial"] is (mapped_count < 2)
+        assert facts["quality"]["returns"]["is_partial"] is (mapped_count < 2)
+        assert facts["quality"]["units"]["source_completeness"] == "complete"
+        assert facts["quality"]["returns"]["source_completeness"] == "indeterminate"
+        assert result["coverage"]["business_report"]["published_days"] == 1
+        assert len(result["unmapped_sku_ids"]) == 2 - mapped_count
+
+    for dimension in ("color", "size", "sku"):
+        period.groups = period_groups(
+            period,
+            dimension,
+            variants,
+            business,
+            returns,
+            sample.source_report_coverage.days,
+            "event_date",
+            {},
+        )
+        result = compact_analysis(
+            sample.model_dump(mode="json"), source_fields=False, result_view="breakdown"
+        )
+        groups = result["periods"][0]["groups"]
+        for group in groups:
+            group_variants = [v for v in variants if v.sku_id in group["sku_ids"]]
+            partial = any(not v.seller_sku_aliases for v in group_variants)
+            assert group["quality"]["units"]["is_partial"] is partial
+            assert group["quality"]["returns"]["is_partial"] is partial
+        assert (
+            sum(group["values"]["units"] for group in groups)
+            == expected_values["units"]
+        )
+        assert (
+            sum(group["values"]["returns"] for group in groups)
+            == expected_values["returns"]
+        )
+
+
 @pytest.mark.parametrize(
     ("day", "grain", "expected"),
     [

@@ -472,6 +472,10 @@ class MySqlSalesAnalysisRepository(MySqlStyleAnalyticsRepository):
                     context.all_members,
                     return_basis,
                     unresolved_count,
+                    identity_complete=bool(quantity_variants)
+                    and all(
+                        variant.seller_sku_aliases for variant in quantity_variants
+                    ),
                 )
                 period.groups = period_groups(
                     period,

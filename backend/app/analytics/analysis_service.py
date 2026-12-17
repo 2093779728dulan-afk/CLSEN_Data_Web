@@ -217,8 +217,10 @@ def aggregate_period(
     members: Sequence[PublicationDay],
     return_basis: Any,
     unresolved_return_rows: int,
+    *,
+    identity_complete: bool = True,
 ) -> AnalysisPeriod:
-    return aggregate_totals(
+    period = aggregate_totals(
         from_date,
         to_date,
         [r for r in business_rows if from_date <= r["metric_date"] <= to_date],
@@ -227,6 +229,10 @@ def aggregate_period(
         return_basis,
         unresolved_return_rows,
     )
+    if not identity_complete:
+        period.metrics.units.is_partial = True
+        period.metrics.returns.is_partial = True
+    return period
 
 
 def quantity_metrics(values: Any) -> QuantityMetrics:
@@ -270,6 +276,7 @@ def period_groups(
             members,
             return_basis,
             pending,
+            identity_complete=all(item.seller_sku_aliases for item in items),
         )
         label = (
             f"{items[0].standard_color} · {items[0].standard_size}"
