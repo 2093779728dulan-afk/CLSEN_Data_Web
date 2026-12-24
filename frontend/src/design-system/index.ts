@@ -3,6 +3,7 @@ export { LinkButton, type LinkButtonProps } from "./LinkButton";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export { ClickSpark } from "./ClickSpark";
 export { Dialog, type DialogProps } from "./Dialog";
+export { FormDialog, type FormDialogProps } from "./FormDialog";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
 export { FormField, type FormFieldProps } from "./FormField";
@@ -31,3 +32,6 @@ export { ContentReveal } from "./ContentReveal";
 export { Disclosure } from "./Disclosure";
 
 export { SearchSelect } from "./SearchSelect";
+
+export { Popconfirm, type PopconfirmProps } from "./Popconfirm";
+export { ExpandableCard, FlipCard, CardRail, HintStack, SortableCardList, type WorkflowCardItem } from "./WorkflowCards";

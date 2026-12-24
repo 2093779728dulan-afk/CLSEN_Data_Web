@@ -27,7 +27,7 @@ function sheet(date: string, units: string): SheetResponse {
   return {
     version: date, today: options.today, as_of: date, reporting_timezone: options.reporting_timezone, cumulative_from: date,
     rows: [{ sku_id: '1', style_id: '1', style_code: '1202', sku: '1202-Sand-M', standard_color: 'Sand', standard_size: 'M', values, alert: { level: 'normal', configurable: true } }],
-    totals: values, issues: [], resolved_scope: { domestic: { warehouse_id: '1', owner_id: '1' }, fba: { id: '1' } },
+    totals: values, issues: [], resolved_scope: { domestic: { warehouse_id: '1', owner_id: '1', warehouse_name: '模拟广州仓' }, fba: { id: '1' } },
     settings: { revision: '1', style_ids: [], sku_alert_settings: {}, can_manage: true },
     display_styles: [{ id: '1', style_code: '1202', sku_count: 1 }],
   };
@@ -317,7 +317,7 @@ it('keeps only pending production columns and leaves missing quantities blank wi
   expect(within(table).queryByRole('button', { name: '按已生产排序' })).toBeNull();
   expect(within(table).queryByRole('button', { name: '按已入库排序' })).toBeNull();
   expect(table.textContent).not.toMatch(/[∗*—]/);
-  expect(within(table).getByRole('button', { name: /查看1202广州成品仓/ })).toHaveTextContent('');
+  expect(within(table).getByRole('button', { name: /查看1202模拟广州仓/ })).toHaveTextContent('');
   expect(within(table).getByRole('button', { name: '查看1202销量2026-11-09至2026-11-11' })).toHaveAttribute('title', '期间缺报');
   expect(vi.mocked(requestApi).mock.calls.some(([url]) => url.includes('summary=1'))).toBe(true);
 });
@@ -401,7 +401,7 @@ it('shows an expired visited date immediately, validates it before export and re
   fireEvent.change(screen.getByLabelText('统计截止日期'), { target: { value: options.today } });
   await waitFor(() => expect(calls).toBe(3));
   expect(screen.getByRole('button', { name: '库存明细' })).toHaveTextContent('2026/11/11');
-  expect(screen.getByRole('button', { name: '查看1202广州成品仓2026-11-11至2026-11-11' })).toHaveTextContent('21');
+  expect(screen.getByRole('button', { name: '查看1202模拟广州仓2026-11-11至2026-11-11' })).toHaveTextContent('21');
   expect(screen.getByRole('button', { name: '导出 Excel' })).toBeDisabled();
   await act(async () => { reject(new Error('缓存核对失败')); await Promise.resolve(); });
   await screen.findByText('更新失败');
@@ -427,7 +427,7 @@ it.each(['focus', 'visibilitychange'])('replaces expired quantities and clears v
   await waitFor(() => expect(pending).toHaveLength(1));
   const fresh = { ...sheet(options.today, '99'), version: 'updated-after-stock-or-report-change' };
   await act(async () => { pending[0]!(fresh); await Promise.resolve(); });
-  expect(screen.getByRole('button', { name: '查看1202广州成品仓2026-11-11至2026-11-11' })).toHaveTextContent('99');
+  expect(screen.getByRole('button', { name: '查看1202模拟广州仓2026-11-11至2026-11-11' })).toHaveTextContent('99');
   expect(screen.getByRole('button', { name: '导出 Excel' })).toBeEnabled();
   clock.mockReturnValue(64000);
   fireEvent(event === 'focus' ? window : document, new Event(event));
@@ -439,7 +439,7 @@ it.each(['focus', 'visibilitychange'])('replaces expired quantities and clears v
   expect(screen.getByRole('button', { name: '导出 Excel' })).toBeDisabled();
 });
 
-it('prepares the previous period while idle and promotes the same request when clicked', async () => {
+it.each(['hover', 'focus'])('prefetches only on %s intent and promotes the same request when clicked', async intent => {
   const idle: (() => void)[] = [];
   let finish: (value: SheetResponse) => void = () => {};
   vi.stubGlobal('requestIdleCallback', vi.fn((callback: () => void) => { idle.push(callback); return idle.length; }));
@@ -450,7 +450,11 @@ it('prepares the previous period while idle and promotes the same request when c
   });
   await act(async () => { open(); await Promise.resolve(); });
   await screen.findByRole('button', { name: '展开款号1202' });
-  await act(async () => { idle.at(-1)!(); await Promise.resolve(); });
+  await act(async () => { idle.forEach(callback => callback()); await Promise.resolve(); });
+  expect(vi.mocked(requestApi).mock.calls.filter(([url]) => !url.endsWith('/options'))).toHaveLength(1);
+  const previous = screen.getByRole('button', { name: '上一周' });
+  if (intent === 'hover') await userEvent.hover(previous);
+  else fireEvent.focus(previous);
   await waitFor(() => expect(vi.mocked(requestApi).mock.calls.some(([url]) => url.includes('as_of=2026-11-08'))).toBe(true));
   await userEvent.click(screen.getByRole('button', { name: '上一周' }));
   expect(vi.mocked(requestApi).mock.calls.filter(([url]) => url.includes('as_of=2026-11-08'))).toHaveLength(1);
@@ -499,4 +503,21 @@ it('keeps the book deficit visible when sales have already posted and opens the 
  data.stock_status={reports_through:options.today,pending_count:0,missing_after:false,negative_sku_count:1,book_deficit_units:'2',label:'当前展示负账面 1 个SKU，缺口2件'};
  vi.mocked(requestApi).mockImplementation(url=>Promise.resolve(url.endsWith('/options')?options:data));open();
  expect(await screen.findByText(data.stock_status.label)).toBeVisible();expect(screen.getByRole('link',{name:'查看缺口'})).toHaveAttribute('href','/production/warehouses/2?owner=1&tab=stock&fba_view=updates');expect(screen.queryByRole('link',{name:'核对'})).not.toBeInTheDocument();expect(writeApi).not.toHaveBeenCalled();
+});
+
+
+it.each([['合成共用成品仓', '合成共用成品仓'], ['', '国内仓']])('uses the resolved warehouse name in the table and detail for %s', async (name, expected) => {
+  const data = sheet(options.today, '7');
+  data.resolved_scope.domestic.warehouse_name = name;
+  vi.mocked(requestApi).mockImplementation(path => {
+    if (path.endsWith('/options')) return Promise.resolve(options);
+    if (path.includes('/details?')) return Promise.resolve({ grouped: false, columns: [], rows: [], total: data.totals.domestic, total_rows: 0, page_size: 20, report_provenance: {} });
+    return Promise.resolve(data);
+  });
+  open();
+  const stock = await screen.findByRole('button', { name: `查看1202${expected}2026-11-11至2026-11-11` });
+  expect(stock).toHaveTextContent('7');
+  expect(screen.getByRole('button', { name: `按成品仓库存${expected}排序` })).toBeVisible();
+  await userEvent.click(stock);
+  expect(await screen.findByRole('table', { name: `${expected}库存对应记录` })).toBeVisible();
 });

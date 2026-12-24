@@ -69,14 +69,28 @@ class AnalyticsClient:
         expected_site_id: str,
         allowed_selection: str | None = None,
         require_dedicated_viewer: bool = True,
+        store_id: str | None = None,
     ):
         self.http = http
         self.site_id = expected_site_id
         self.require_dedicated_viewer = require_dedicated_viewer
+        self.store_id = store_id
         self.selection = (
             _ReadSelection.model_validate_json(allowed_selection)
             if allowed_selection is not None
             else None
+        )
+
+    def for_store(self, store_id: str) -> AnalyticsClient:
+        """Per-call selection shares only the HTTP pool, never mutable headers."""
+        return AnalyticsClient(
+            self.http,
+            expected_site_id=self.site_id,
+            allowed_selection=self.selection.model_dump_json()
+            if self.selection
+            else None,
+            require_dedicated_viewer=self.require_dedicated_viewer,
+            store_id=store_id,
         )
 
     def _check_selection(self, arguments: dict[str, Any]) -> None:
@@ -101,7 +115,12 @@ class AnalyticsClient:
             filtered = {
                 key: value for key, value in (params or {}).items() if value is not None
             }
-            async with self.http.stream("GET", path, params=filtered) as response:
+            async with self.http.stream(
+                "GET",
+                path,
+                params=filtered,
+                headers={"X-Store-Id": self.store_id} if self.store_id else None,
+            ) as response:
                 if response.status_code != 200:
                     if response.status_code == 401:
                         raise ReadError("unauthenticated")
@@ -149,7 +168,22 @@ class AnalyticsClient:
         # Do not expose an administrator's broader read access through MCP.
         if self.require_dedicated_viewer and user.get("roles") != ["viewer"]:
             raise ReadError("dedicated_viewer_required")
-        identity: dict[str, Any] = {"_principal_id": str(user.get("id"))}
+        principal = str(user.get("id"))
+        if user.get("authorization_binding"):
+            principal += ":" + str(user["authorization_binding"])
+        identity: dict[str, Any] = {"_principal_id": principal}
+        if user.get("store_id") is not None:
+            identity["access_context"] = {
+                "store_id": user["store_id"],
+                "report_source_scope_id": user.get("report_source_scope_id"),
+                "credential_store_ids": user.get(
+                    "credential_store_ids", [user["store_id"]]
+                ),
+            }
+            if "credential_stores" in user:
+                identity["access_context"]["credential_stores"] = user[
+                    "credential_stores"
+                ]
         if self.selection is not None:
             identity["allowed_selection"] = self.selection.model_dump(mode="json")
         return identity
@@ -163,6 +197,7 @@ class AnalyticsClient:
                 self.site_id,
                 user.get("id"),
                 sorted(user.get("roles", [])),
+                user.get("authorization_binding"),
                 self.selection.model_dump(mode="json") if self.selection else None,
             ],
             sort_keys=True,

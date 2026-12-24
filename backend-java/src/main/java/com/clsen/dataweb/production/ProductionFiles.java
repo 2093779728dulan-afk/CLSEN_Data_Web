@@ -48,7 +48,7 @@ public class ProductionFiles {
         Long target=mode.equals("correct")?ProductionService.positive(input.get("target_id"),"目标单据"):null;
         boolean workbench=input.path("workbench_order").asBoolean(false);
         if(workbench&&(!kind.equals("orders")||target!=null))throw new ProductionError(422,"invalid_mode","新版表格下单仅用于新增订单草稿。");
-        Map<String,Object> before=target==null?null:service.get(context,kind,target);
+        Map<String,Object> before=target==null?null:service.get(context,kind,target,kind.equals("orders"));
         if(before!=null && !before.get("status").equals("CONFIRMED"))throw new ProductionError(409,"invalid_state","文件更正只能选择已确认单据。");
         String reason=ProductionService.text(input,"reason",2000);
         List<Map<String,Object>> issues=new ArrayList<>();List<Map<String,Object>> parsed=new ArrayList<>();
@@ -106,7 +106,7 @@ public class ProductionFiles {
             for(JsonNode issue:original.path("issues"))issues.add(json.convertValue(issue,Map.class));
             try{bytes=Base64.getDecoder().decode(ProductionService.text(input,"_original_file_base64",2800000));}catch(IllegalArgumentException e){throw new ProductionError(422,"invalid_file","原始下单表编码无效。");}
             if(bytes.length==0||bytes.length>2_000_000)throw new ProductionError(413,"file_too_large","原始下单表必须为不超过2MB的非空文件。");
-            version="order-table-v4";
+            version=original.path("mixed_stores").asBoolean()?"order-table-v5":"order-table-v4";
         }
         if(parsed.isEmpty())issues.add(Map.of("row",0,"message","没有可导入的数据行。"));
         Map<String,Object> command=new LinkedHashMap<>();command.put("business_number",business==null?"":business);command.put("business_date",date==null?"":date);command.put("notes",String.join("；",notes));
@@ -116,7 +116,14 @@ public class ProductionFiles {
         command.put("overage_reason",ProductionService.text(input,"overage_reason",2000));
         if(kind.equals("orders")) {
             Set<String> seen=new HashSet<>();for(var l:parsed)if(!seen.add(l.get("sku_id").toString()))issues.add(Map.of("row",0,"message","同一订单存在重复SKU，请先合并明确数量。"));
-            command.put("lines",parsed.stream().map(l->Map.of("sku_id",l.get("sku_id"),"expected_units",l.get("expected_units"))).toList());
+            var orderLines=new ArrayList<Map<String,Object>>();
+            for(var line:parsed){var value=new LinkedHashMap<String,Object>();value.put("sku_id",line.get("sku_id"));value.put("expected_units",line.get("expected_units"));
+                if(original.path("mixed_stores").asBoolean()){
+                    var demands=new ArrayList<Map<String,Object>>();
+                    for(var raw:original.path("rows"))if(raw.path("sku_id").asText().equals(line.get("sku_id").toString()))demands.add(Map.of("store_id",raw.path("store_id").asText(),"expected_units",raw.path("expected_units").asText()));
+                    value.put("store_demands",demands);line.put("store_demands",demands);command.put("store_attribution","MIXED");
+                }orderLines.add(value);
+            }command.put("lines",orderLines);
         } else {
             Map<String,Map<String,Object>> sources=new LinkedHashMap<>();Set<String> seen=new HashSet<>();
             for(var l:parsed) {
@@ -137,7 +144,7 @@ public class ProductionFiles {
             command.put("save_mode","draft");command.put("factory_id",Long.toString(factory));command.put("receipt_warehouse_id",Long.toString(warehouse));command.put("receipt_owner_id",Long.toString(owner));
             String destination=ProductionService.text(input,"destination",255),type=ProductionService.text(input,"destination_type",16);
             if(input.hasNonNull("destination_id")&&!input.path("destination_id").asText().isBlank()) {
-                long destinationId=ProductionService.positive(input.get("destination_id"),"计划收货地点");var place=new ProductionDirectory(db,json).detail(context,"warehouses",destinationId,false);
+                long destinationId=ProductionService.positive(input.get("destination_id"),"计划收货地点");var place=new ProductionDirectory(db,json,service.storeAccess()).detail(context,"warehouses",destinationId,false);
                 if(!place.get("status").equals("ACTIVE"))throw new ProductionError(409,"destination_inactive","该收货地点已停用。");
                 String expected=place.get("type").equals("LOCATION")?"LOCATION":"WAREHOUSE";
                 if(!expected.equals(type))throw new ProductionError(422,"destination_type_invalid","收货地点类型与档案不一致。");
@@ -152,7 +159,10 @@ public class ProductionFiles {
         Map<String,Object> sourceCheck=Map.of("candidates",List.of());
         if(issues.isEmpty())try{sourceCheck=service.checkSource(context,kind,json.valueToTree(command));}catch(ProductionError e){issues.add(Map.of("row",0,"message",e.getMessage()));}
         String id=UUID.randomUUID().toString();command.put("_source_digest",digest);
-        db.update("INSERT INTO production_preview(id,site_id,actor_id,document_kind,filename,digest,file_data,command_value,issues,target_id,target_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)",id,context.site(),context.actor(),kind,filename,digest,bytes,json.writeValueAsString(command),json.writeValueAsString(issues),target,before==null?null:before.get("revision"));
+        var attribution=kind.equals("orders")?new OrderStores(db,service.storeAccess(),json).attribution(context,json.valueToTree(command)):service.storeAccess().newDocument(context,json.valueToTree(command),false);
+        Object selectedStore=before==null?attribution.storeId():before.get("store_id");
+        command.put("store_id",selectedStore==null?null:selectedStore.toString());command.put("store_attribution",before==null?attribution.state():before.get("store_attribution"));
+        db.update("INSERT INTO production_preview(id,site_id,actor_id,document_kind,filename,digest,file_data,command_value,issues,target_id,target_revision,store_id,store_attribution,source_store_ids) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,context.site(),context.actor(),kind,filename,digest,bytes,json.writeValueAsString(command),json.writeValueAsString(issues),target,before==null?null:before.get("revision"),attribution.storeId(),attribution.state(),attribution.state().equals("MIXED")?json.writeValueAsString(new OrderStores(db,service.storeAccess(),json).requestedStores(context,json.valueToTree(command))):null);
         var result=new LinkedHashMap<String,Object>();result.put("preview_id",id);result.put("filename",filename);result.put("digest",digest);result.put("rows",parsed);result.put("issues",issues);result.put("command",command);result.put("before",before);result.put("template_version",version);result.put("source_check",sourceCheck);
         if(!original.isMissingNode())result.put("source_table",original);
         result.put("changes",changes(context,kind,before,command,input.path("_catalog")));
@@ -166,7 +176,7 @@ public class ProductionFiles {
             result.put("order_impact",orderImpact(context,before,command));
 
         }
-        var duplicate=db.queryForList("SELECT document_id FROM production_source WHERE site_id=? AND document_kind=? AND digest=? AND document_id IS NOT NULL",context.site(),kind,digest);
+        var duplicate=db.queryForList("SELECT document_id FROM production_source WHERE site_id=? AND document_kind=? AND digest=? AND document_id IS NOT NULL AND "+service.storeAccess().sourcePredicate(context,"production_source")+" ORDER BY store_id DESC",context.site(),kind,digest);
         if(!duplicate.isEmpty()) {
             var existing=service.get(context,kind,Long.parseLong(duplicate.getFirst().get("document_id").toString()));result.put("duplicate_document",existing);result.put("changes",List.of());result.put("order_impact",List.of());
             if(target!=null && !target.toString().equals(existing.get("id").toString()))throw new ProductionError(409,"source_target_conflict","该文件来源已关联另一张单据。");
@@ -214,7 +224,7 @@ public class ProductionFiles {
     public Object confirm(ProductionContext context,String id,String key,JsonNode input) {
         context.requireWrite();
         var matches=db.queryForList("SELECT * FROM production_preview WHERE site_id=? AND actor_id=? AND id=? FOR UPDATE",context.site(),context.actor(),id);
-        if(matches.isEmpty())throw new ProductionError(404,"preview_not_found","预览不存在或不属于当前账号。");var preview=matches.getFirst();
+        if(matches.isEmpty())throw new ProductionError(404,"preview_not_found","预览不存在或不属于当前账号。");var preview=matches.getFirst();service.storeAccess().requireDocument(context,preview,false);
         if(!json.readTree(preview.get("issues").toString()).isEmpty())throw new ProductionError(422,"preview_has_issues","请先处理预览问题并重新上传。");
         ObjectNode body=(ObjectNode)json.readTree(preview.get("command_value").toString());body.put("operation_token",ProductionService.text(input,"operation_token",36));body.set("_catalog",input.path("_catalog"));
         Long target=preview.get("target_id")==null?null:Long.valueOf(preview.get("target_id").toString());

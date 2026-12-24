@@ -71,7 +71,7 @@ export function FbaUnifiedReceipt({ data, scope, catalog, shipmentId, refresh, c
   if(!shipment.value || !sources.value || existingId && !draft.value)
     return <StatusMessage kind={shipment.error || sources.error || draft.error ? "danger" : "info"} title="正在读取本批接收表">{shipment.error || sources.error || draft.error || "正在核对已发货商品与累计实收。"}</StatusMessage>;
   if(shipment.value.destination_id !== scope.warehouse_id || shipment.value.owner_id !== scope.owner_id || shipment.value.status !== "CONFIRMED")
-    return <StatusMessage kind="warning" title="本批出货范围需要核对">请选择当前仓库与货主的已确认出货。</StatusMessage>;
+    return <StatusMessage kind="warning" title="本批出货范围需要核对">请选择当前仓库范围的已确认出货。</StatusMessage>;
   if (draft.value && (draft.value.scope_id !== scope.id || draft.value.shipment_id !== shipmentId || draft.value.source_kind !== "MANUAL")) return <StatusMessage kind="danger" title="接收草稿范围不一致">请重新选择本批草稿。</StatusMessage>;
   return <>{(shipment.error || sources.error || draft.error) && <StatusMessage kind="danger" title="最新接收资料读取未完成">{shipment.error || sources.error || draft.error}。已保留当前输入，请重新载入核对。</StatusMessage>}<fieldset className={styles.frame} disabled={!shipment.current || !sources.current || !!existingId && !draft.current}>
     <ReceiptEditor key={`${scope.id}:${shipmentId}:${existingId || "new"}`} data={data} scope={scope} catalog={catalog} shipment={shipment.value} bindings={sources.value.bindings} referenceDispatch={sources.value.reference_dispatch} referenceId={referenceId} initial={draft.value?.status === "DRAFT" ? draft.value : undefined} canWrite={canWrite} saved={saved} onGuardChange={onGuardChange} onReport={onReport} onDraft={onDraft} onSources={onSources} refreshSources={() => setSourceRevision(previous => previous + 1)} />

@@ -41,6 +41,7 @@ public class OrderProductionService {
         String view=q.getOrDefault("view","pending");if(!Set.of("pending","review","all").contains(view))throw new ProductionError(422,"invalid_view","待入库查询类型无效。");
         var args=new ArrayList<Object>(List.of(c.site(),c.site(),c.site()));
         StringBuilder filter=new StringBuilder(" WHERE o.status='CONFIRMED'");
+        if(production.storeAccess().current(c)!=null)filter.append(" AND ").append(production.storeAccess().documentPredicate(c,"o",false));
         String factory=q.getOrDefault("factory","");if(factory.equals("unknown"))filter.append(" AND o.factory_id IS NULL");else if(!factory.isEmpty()){filter.append(" AND o.factory_id=?");args.add(id(factory,"工厂"));}
         String term=q.getOrDefault("q","").strip();if(term.length()>200)throw new ProductionError(422,"invalid_query","搜索内容过长。");
         if(!term.isEmpty()){filter.append(" AND CONCAT_WS(' ',o.system_number,o.business_number,f.sku_label) LIKE ?");args.add("%"+term+"%");}
@@ -96,6 +97,7 @@ public class OrderProductionService {
         String id=order.path("order_id").asText();var result=new LinkedHashMap<String,Object>();result.put("order_id",id);var changed=new ArrayList<Map<String,Object>>();result.put("lines",changed);
         try{
             var header=facts.headers().get(id);if(header==null)throw new ProductionError(404,"document_not_found","订单不存在或不在当前站点。");
+            new OrderStores(db,production.storeAccess(),json).requireFull(c,Long.parseLong(id));
             result.put("order_number",str(header,"business_number").isBlank()?header.get("system_number"):header.get("business_number"));
             result.put("current_revision",header.get("revision"));
             result.put("current_lines",facts.lines().getOrDefault(id,List.of()));

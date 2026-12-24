@@ -12,7 +12,6 @@ from app.analytics.knowledge_links import (
     confirm_link,
     read_links,
 )
-from app.api.catalog_common import CatalogWriteContext
 from app.api.dependencies import get_database_session, require_csrf_principal
 from app.api.style_analytics import StyleContext, _Principal
 from app.auth.sessions import Principal
@@ -30,16 +29,29 @@ def identity_links(
     response: Response,
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
-    return read_links(session, site.site_id, principal, query)
+    return read_links(
+        session,
+        site.site_id,
+        principal,
+        query,
+        report_source_scope_id=site.report_source_scope_id,
+        authorization_stamp=site.store_authorization_stamp,
+    )
 
 
 @router.post("")
 def confirm_identity_link(
     body: LinkConfirmation,
-    site: CatalogWriteContext,
+    site: StyleContext,
     principal: Annotated[Principal, Depends(require_csrf_principal)],
     session: _Session,
     response: Response,
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
-    return confirm_link(session, site.site_id, principal, body)
+    return confirm_link(
+        session,
+        site.site_id,
+        principal,
+        body,
+        report_source_scope_id=site.report_source_scope_id,
+    )

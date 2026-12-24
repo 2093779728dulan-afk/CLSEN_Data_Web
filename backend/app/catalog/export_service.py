@@ -20,6 +20,7 @@ from app.catalog.ooxml import (
     CatalogWorkbookCapacityError,
     CatalogWorkbookUnsafeError,
 )
+from app.catalog.resource_access import require_actor_export_access
 from app.catalog.workbook import (
     CatalogWorkbookData,
     parse_catalog_workbook,
@@ -226,6 +227,7 @@ class MySqlCatalogExportFinalizer:
                 sa.text(
                     """
                     SELECT exports.id, exports.site_id, exports.operation_token,
+                           exports.created_by_user_id,
                            exports.export_status, exports.workbook_status,
                            exports.capacity_violations, exports.artifact_sha256,
                            exports.artifact_storage_key,
@@ -382,6 +384,12 @@ class MySqlCatalogExportFinalizer:
         with self._engine.begin() as connection:
             row = self._locked(connection, command)
             self._require_active_job(connection, command)
+            require_actor_export_access(
+                connection,
+                site_id=int(row["site_id"]),
+                actor_id=int(row["created_by_user_id"]),
+                export_id=command.export_id,
+            )
             if self._terminal_group_is(row, "ready"):
                 existing_payload = row["capacity_violations"]
                 if isinstance(existing_payload, str):

@@ -13,11 +13,13 @@ from uuid import UUID
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
+from app.api.errors import ApiError
 from app.catalog.export_service import (
     CatalogExportCommand,
     CatalogExportResult,
 )
 from app.catalog.inventory import load_catalog_identity_inventory
+from app.catalog.resource_access import require_actor_export_access
 from app.catalog.workbook import workbook_from_export_payload
 
 
@@ -90,6 +92,41 @@ class MySqlCatalogExportWorkSource:
             )
             if export_id is None:
                 return None
+            owner = (
+                connection.execute(
+                    sa.text(
+                        "SELECT e.id,e.site_id,e.created_by_user_id "
+                        "FROM catalog_jobs j "
+                        "JOIN catalog_exports e ON e.site_id=j.site_id "
+                        "AND e.id=j.resource_id "
+                        "WHERE j.id=:job"
+                    ),
+                    {"job": int(export_id)},
+                )
+                .mappings()
+                .one()
+            )
+            try:
+                require_actor_export_access(
+                    connection,
+                    site_id=int(owner["site_id"]),
+                    actor_id=int(owner["created_by_user_id"]),
+                    export_id=int(owner["id"]),
+                )
+            except ApiError as error:
+                if error.status_code != 403:
+                    raise
+                connection.execute(
+                    sa.text("""
+                    UPDATE catalog_jobs SET status='failed',job_revision=job_revision+1,
+                        execution_phase='failed',retry_allowed=TRUE,
+                        failure_reason_code='catalog_store_access_changed',
+                        lease_token=NULL,lease_expires_at=NULL,next_attempt_at=NULL
+                    WHERE id=:job
+                """),
+                    {"job": int(export_id)},
+                )
+                return None
             claimed = connection.execute(
                 sa.text(
                     """
@@ -133,6 +170,8 @@ class MySqlCatalogExportWorkSource:
                                    '$.summaries'
                                ) AS evidence_summaries_json,
                                payloads.payload_digest,
+                               JSON_EXTRACT(payloads.evidence_payload_json,
+                                            '$.ownership_scope') AS ownership_scope,
                                snapshots.snapshot_digest,
                                sites.code AS site_code,
                                scopes.seller_account_display_name
@@ -210,6 +249,9 @@ class MySqlCatalogExportWorkSource:
                 site_id=int(row["site_id"]),
                 catalog_version_id=base_catalog_version_id,
             )
+        from app.catalog.ownership import scope_export_inventory
+
+        inventory = scope_export_inventory(inventory, row.get("ownership_scope"))
         workbook = workbook_from_export_payload(
             export_id=int(row["id"]),
             site_code=str(row["site_code"]),
@@ -271,7 +313,10 @@ class MySqlCatalogExportWorkSource:
     def fail_retryable(self, command: CatalogExportCommand, *, reason: str) -> None:
         if command.job_id is None or command.lease_token is None:
             raise RuntimeError("catalog export command is not leased")
-        terminal = command.attempt_count >= MAX_EXPORT_ATTEMPTS
+        terminal = (
+            reason == "catalog_store_access_changed"
+            or command.attempt_count >= MAX_EXPORT_ATTEMPTS
+        )
         next_attempt_at = None
         if not terminal:
             next_attempt_at = self._clock() + timedelta(
@@ -335,6 +380,17 @@ class CatalogExportWorker:
         command = self._source.renew(command)
         try:
             return self._materializer.materialize(command)
+        except ApiError as error:
+            if error.status_code != 403:
+                self._source.fail_retryable(
+                    command, reason="catalog_export_worker_error"
+                )
+                raise
+            reason = "catalog_store_access_changed"
+            self._source.fail_retryable(command, reason=reason)
+            return CatalogExportResult(
+                command.export_id, "failed", None, None, (), reason
+            )
         except Exception:
             self._source.fail_retryable(command, reason="catalog_export_worker_error")
             raise

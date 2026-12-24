@@ -4,6 +4,7 @@ from dataclasses import replace
 from uuid import uuid4
 
 import pytest
+from app.api.errors import ApiError
 from app.catalog.export_service import CatalogExportCommand, CatalogExportResult
 from app.catalog.workbook import CatalogWorkbookData
 from app.worker.catalog_exports import CatalogExportWorker, retry_delay_seconds
@@ -84,3 +85,15 @@ def test_worker_records_content_free_retryable_failure_and_reraises() -> None:
 
     assert source.failed is not None
     assert source.failed[1] == "catalog_export_worker_error"
+
+
+def test_revoked_export_actor_is_reported_as_failed_for_manual_recovery() -> None:
+    source = _Source(_command())
+    materializer = _Materializer(failure=ApiError(403, "forbidden", "revoked"))
+
+    result = CatalogExportWorker(source=source, materializer=materializer).run_once()
+
+    assert result is not None and result.export_status == "failed"
+    assert result.failure_reason == "catalog_store_access_changed"
+    assert source.failed is not None
+    assert source.failed[1] == "catalog_store_access_changed"

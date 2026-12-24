@@ -1,4 +1,5 @@
 import { ApiRequestError, requestApi } from "../../api/client";
+import { businessStoreUrl } from "../../api/businessStore";
 import type {
   PublishedExportQuery,
   PublishedRangeResponse,
@@ -29,7 +30,7 @@ export function loadPublishedRows(query: PublishedRowsQuery, signal?: AbortSigna
 
 /** Returns a same-origin download URL; callers navigate to it rather than fetching it. */
 export function publishedCsvUrl(query: PublishedExportQuery): string {
-  return `/api/published-details/export.csv?${exportParams(query)}`;
+  return businessStoreUrl(`/api/published-details/export.csv?${exportParams(query)}`);
 }
 
 export function isPublicationScopeChangedError(error: unknown): error is ApiRequestError {

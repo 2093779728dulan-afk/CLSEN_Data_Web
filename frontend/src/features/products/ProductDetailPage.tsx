@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
+import { workspaceStoreSearch } from "../../api/businessStore";
 import { analyticsError, type AnalyticsFailure } from "./analyticsError";
 import { ProductDetailAnalysisView } from "./ProductDetailAnalysisView";
 import { parseProductDetailSearch } from "./productDetailState";
@@ -27,7 +28,7 @@ export function ProductDetailPage({ today }: { today: string }) {
       sku_id: sku && /^[1-9][0-9]*$/.test(sku) ? sku : undefined };
   }, [raw, today]);
   const groupKey = query.dimension !== "total" ? parameters.get("group_key") ?? undefined : undefined;
-  const canonicalParams = new URLSearchParams(Object.entries(query ?? {}).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
+  const canonicalParams = workspaceStoreSearch(new URLSearchParams(Object.entries(query ?? {}).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])));
   if (groupKey !== undefined) canonicalParams.set("group_key", groupKey);
   const canonical = canonicalParams.toString();
   useEffect(() => { if (raw !== canonical) setParameters(new URLSearchParams(canonical), { replace: true, state: location.state as DetailLocationState | null }); }, [raw, canonical, location.state, setParameters]);
@@ -60,7 +61,7 @@ export function ProductDetailPage({ today }: { today: string }) {
     const current = pendingUpdate.current?.locationKey === location.key ? pendingUpdate.current.query : query;
     const next = { ...current, ...change };
     pendingUpdate.current = { locationKey: location.key, query: next };
-    setParameters(new URLSearchParams(Object.entries(next).filter(([, value]) => value !== undefined).map(([name, value]) => [name, String(value)])), { state: groupReturnUrl ? { ...state, groupReturnUrl } : location.state as DetailLocationState | null });
+    setParameters(workspaceStoreSearch(new URLSearchParams(Object.entries(next).filter(([, value]) => value !== undefined).map(([name, value]) => [name, String(value)]))), { state: groupReturnUrl ? { ...state, groupReturnUrl } : location.state as DetailLocationState | null });
   }
   return <ProductDetailAnalysisView styleId={styleId} today={today} listTarget={groupReturn ?? listTarget} focusId={state.focusId} reportUrl={state.reportUrl}
     query={query} skuOptions={loaded?.styleId === styleId && loaded.generation === generation ? loaded.options : []} response={response} failure={failure?.key === key ? failure.value : undefined}

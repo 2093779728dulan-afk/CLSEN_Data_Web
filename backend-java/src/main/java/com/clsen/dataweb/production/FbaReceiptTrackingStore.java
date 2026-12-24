@@ -37,6 +37,8 @@ final class FbaReceiptTrackingStore {
     }
     private Map<String,Object> scope(ProductionContext c,long scope){
         var result=one("SELECT * FROM fba_scope WHERE site_id=? AND id=?",c.site(),scope);
+        inventory.storeAccess().requireReportScope(c,n(result.get("report_source_scope_id")));
+        inventory.storeAccess().requireWarehouse(c,n(result.get("warehouse_id")));
         FbaInventoryStore.requireScope(db,c.site(),n(result.get("warehouse_id")),n(result.get("owner_id")));return result;
     }
     private Map<String,Object> track(ProductionContext c,long id){return one("SELECT *,CAST(reference_key AS CHAR CHARACTER SET utf8mb4) reference_number FROM fba_receipt_track WHERE site_id=? AND id=?",c.site(),id);}
@@ -48,7 +50,7 @@ final class FbaReceiptTrackingStore {
         if(date.isAfter(LocalDate.now(ZoneId.of("America/Los_Angeles"))))throw fail("tracking_date_invalid","收货日期不能晚于站点当前日期。");return date.toString();
     }
     private Map<String,Object> identity(ProductionContext c,Map<String,Object> scope,JsonNode body,long sku){
-        inventory.identity(c.site(),body,sku);
+        inventory.storeIdentity(c,body,sku);
         return one("SELECT sku_id,style_id,seller_sku_raw seller_sku FROM fba_identity WHERE site_id=? AND scope_id=? AND sku_id=?",c.site(),scope.get("id"),sku);
     }
     private long signed(JsonNode body,String field){
@@ -214,7 +216,7 @@ final class FbaReceiptTrackingStore {
             String identityKey=HexFormat.of().formatHex(Base64.getDecoder().decode(row.path("seller_match").asText())).toUpperCase(Locale.ROOT)+":"+HexFormat.of().formatHex(bytes(raw.path("FNSKU").asText())).toUpperCase(Locale.ROOT)+":"+HexFormat.of().formatHex(bytes(raw.path("ASIN").asText())).toUpperCase(Locale.ROOT);
             Long resolved=identityMap.get(identityKey);
             if(resolved==null)throw fail("tracking_identity_pending","第"+line+"行商品身份尚未唯一确认，请在原报告核对。");
-            long sku=resolved;if(verifiedSkus.add(sku))inventory.identity(c.site(),body,sku);
+            long sku=resolved;if(verifiedSkus.add(sku))inventory.storeIdentity(c,body,sku);
             if(!raw.path("Store").asText().isEmpty()&&!raw.path("Store").asText().equals(scope.get("store_evidence")))throw fail("tracking_report_scope","原报告店铺与当前账号不一致。");
             String quality=switch(raw.path("Disposition").asText()){case "","SELLABLE"->"QUALIFIED";case "PENDING"->"PENDING";case "CUSTOMER_DAMAGED","DEFECTIVE","CARRIER_DAMAGED","WAREHOUSE_DAMAGED","DISTRIBUTOR_DAMAGED","EXPIRED","UNSELLABLE"->"DEFECTIVE";default->"";};
             if(quality.isEmpty())throw fail("tracking_quality_invalid","第"+line+"行库存状态需要核对。");

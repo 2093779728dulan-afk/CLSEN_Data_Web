@@ -33,6 +33,7 @@ from app.catalog.production_sources import (
     rebase_production_import,
     source_preview,
 )
+from app.catalog.resource_access import export_predicate, require_import_access
 from app.catalog.scope_projection import SCOPES_WITH_DISPLAY_NAMES
 
 router = APIRouter(
@@ -40,6 +41,19 @@ router = APIRouter(
     tags=["catalog"],
     dependencies=[Depends(require_catalog_session)],
 )
+
+
+def require_source_selection(
+    source: ProductionSource, context: CatalogReadContext
+) -> None:
+    if (
+        context.store_id is not None
+        and source.report_source_scope_id is not None
+        and source.report_source_scope_id != context.report_source_scope_id
+    ):
+        raise ApiError(
+            403, "report_source_scope_forbidden", "只能选择当前店铺报表来源。"
+        )
 
 
 def require_enabled(request: Request) -> None:
@@ -54,6 +68,7 @@ class CreateProductionSource(StrictCatalogModel):
 
 
 class ParseProductionSource(StrictCatalogModel):
+    product_attribution: Literal["store", "unassigned"] = "store"
     source_name: str = Field(min_length=1, max_length=128)
     format: Literal["csv", "tsv", "xlsx"]
     content: str = Field(min_length=1, max_length=1_400_000)
@@ -76,9 +91,13 @@ def capabilities(
                 sa.text(
                     "SELECT id, seller_account_display_name, marketplace_scope_code"
                     f" FROM {SCOPES_WITH_DISPLAY_NAMES} AS current_scopes"
-                    " WHERE site_id=:site"
+                    " WHERE site_id=:site AND (:store IS NULL OR id=:scope)"
                 ),
-                {"site": context.site_id},
+                {
+                    "site": context.site_id,
+                    "store": context.store_id,
+                    "scope": context.report_source_scope_id,
+                },
             ).mappings()
         ]
     return {
@@ -96,15 +115,18 @@ def recent_sources(context: CatalogReadContext, engine: CatalogEngine) -> JSONRe
     require_catalog_manager(context)
     from app.catalog.task_queries import IMPORT_SELECT, import_metadata
 
+    predicate, params = export_predicate(context, "i.export_id", "i.site_id")
     with engine.connect() as connection:
         items = (
             connection.execute(
                 sa.text(
                     IMPORT_SELECT
-                    + " WHERE i.site_id=:site AND i.source_kind='production'"
+                    + " WHERE i.site_id=:site AND i.source_kind='production' AND "
+                    + predicate
+                    + " "
                     " ORDER BY i.id DESC LIMIT 30"
                 ),
-                {"site": context.site_id},
+                params | {"site": context.site_id},
             )
             .mappings()
             .all()
@@ -147,7 +169,17 @@ def parse_source(
         source, locations = parse_production_table(
             body.source_name, body.format, body.content
         )
-        checked = source_preview(engine, context.site_id, source, locations=locations)
+        source = source.model_copy(
+            update={"product_attribution": body.product_attribution}
+        )
+        require_source_selection(source, context)
+        checked = source_preview(
+            engine,
+            context.site_id,
+            source,
+            locations=locations,
+            store_id=context.store_id,
+        )
         return source.model_dump(mode="json") | {"preview": checked}
     except Exception as error:
         raise_catalog_error(error)
@@ -163,7 +195,10 @@ def preview(
     require_catalog_manager(context)
     require_enabled(request)
     try:
-        return catalog_json(source_preview(engine, context.site_id, body))
+        require_source_selection(body, context)
+        return catalog_json(
+            source_preview(engine, context.site_id, body, store_id=context.store_id)
+        )
     except Exception as error:
         raise_catalog_error(error)
 
@@ -180,6 +215,7 @@ def create(
     require_enabled(request)
     require_matching_token(idempotency_key, body.operation_token)
     try:
+        require_source_selection(body.source, context)
         return catalog_json(
             create_production_import(
                 engine,
@@ -188,6 +224,7 @@ def create(
                 token=body.operation_token,
                 source=body.source,
                 expected_revision=body.expected_catalog_publication_revision,
+                store_id=context.store_id,
             )
         )
     except Exception as error:
@@ -207,6 +244,8 @@ def rebase(
     require_enabled(request)
     require_matching_token(idempotency_key, body.operation_token)
     try:
+        with engine.connect() as connection:
+            require_import_access(connection, context, import_id)
         return catalog_json(
             rebase_production_import(
                 engine,

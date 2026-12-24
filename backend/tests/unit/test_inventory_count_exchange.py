@@ -76,7 +76,19 @@ def test_export_roundtrip_does_not_add_stock_and_keeps_all_qualities(
     assert book["库存盘点"].max_row == 5
     assert book["库存盘点"]["H2"].value == "8"
     assert book["库存盘点"]["H5"].value is None
+    info = book["导出说明"]
+    owner_row = next(row[0].row for row in info if row[0].value == "货主ID")
+    assert info.row_dimensions[owner_row].hidden
+    # Old visible metadata remains readable and must retain its scope checks.
+    info.row_dimensions[owner_row].hidden = False
+    legacy = BytesIO()
+    book.save(legacy)
     book.close()
+    assert preview(legacy.getvalue(), source)["issues"] == []
+    other = deepcopy(source)
+    other[0]["owner_id"] = "999"
+    with pytest.raises(ApiError):
+        preview(legacy.getvalue(), other)
 
 
 @pytest.mark.parametrize(

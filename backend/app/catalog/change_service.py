@@ -19,6 +19,7 @@ from app.catalog.import_repository import (
     CatalogCommandResult,
     MySqlCatalogImportRepository,
 )
+from app.catalog.ownership import require_style_ownership
 
 
 class CatalogStyleChangeError(RuntimeError):
@@ -57,6 +58,8 @@ class MySqlCatalogStyleChangeService:
         standard_name: str,
         category_action: str,
         category_id: int | None,
+        store_id: int | None = None,
+        unassigned: bool = False,
     ) -> dict[str, CanonicalValue]:
         name = _clean_name(standard_name)
         if category_action not in {"keep", "clear", "set"}:
@@ -66,6 +69,8 @@ class MySqlCatalogStyleChangeService:
         body: dict[str, CanonicalValue] = {
             "expected_catalog_publication_revision": expected_catalog_publication_revision,
             "expected_style_revision": expected_style_revision,
+            "store_id": store_id,
+            "unassigned": unassigned,
             "standard_name": name,
             "category_action": category_action,
             "category_id": category_id,
@@ -96,6 +101,9 @@ class MySqlCatalogStyleChangeService:
             ):
                 raise CatalogPublicationConflict()
             version_id = int(pointer["current_catalog_version_id"])
+            require_style_ownership(
+                connection, site_id, style_id, store_id, unassigned=unassigned
+            )
             current = (
                 connection.execute(
                     sa.text("""
@@ -168,10 +176,30 @@ class MySqlCatalogStyleChangeService:
                 resource_id=style_id,
                 effect=effect,
             )
+            require_style_ownership(
+                connection, site_id, style_id, store_id, unassigned=unassigned
+            )
         return _result(command)
 
-    def preview(self, *, site_id: int, draft_id: int) -> dict[str, object]:
+    def preview(
+        self,
+        *,
+        site_id: int,
+        draft_id: int,
+        store_id: int | None = None,
+        unassigned: bool = False,
+    ) -> dict[str, object]:
         with self._engine.connect() as connection:
+            style = connection.scalar(
+                sa.text(
+                    "SELECT style_id FROM catalog_style_change_drafts WHERE site_id=:site AND id=:id"
+                ),
+                {"site": site_id, "id": draft_id},
+            )
+            if style is not None:
+                require_style_ownership(
+                    connection, site_id, int(style), store_id, unassigned=unassigned
+                )
             row = (
                 connection.execute(
                     sa.text("""
@@ -261,6 +289,8 @@ class MySqlCatalogStyleChangeService:
         expected_draft_revision: int,
         expected_catalog_publication_revision: int,
         reason: str,
+        store_id: int | None = None,
+        unassigned: bool = False,
     ) -> dict[str, CanonicalValue]:
         reason = reason.strip()
         if len(reason) < 3 or len(reason) > 500:
@@ -269,6 +299,8 @@ class MySqlCatalogStyleChangeService:
             "expected_draft_revision": expected_draft_revision,
             "expected_catalog_publication_revision": expected_catalog_publication_revision,
             "reason": reason,
+            "store_id": store_id,
+            "unassigned": unassigned,
         }
         digest = semantic_command_digest(
             route="catalog_style_change_approve",
@@ -300,6 +332,13 @@ class MySqlCatalogStyleChangeService:
             )
             if draft is None:
                 raise CatalogStyleChangeError("catalog_style_change_not_found")
+            require_style_ownership(
+                connection,
+                site_id,
+                int(draft["style_id"]),
+                store_id,
+                unassigned=unassigned,
+            )
             if (
                 draft["status"] != "draft"
                 or int(draft["draft_revision"]) != expected_draft_revision
@@ -597,6 +636,21 @@ class MySqlCatalogStyleChangeService:
                 resource_id=draft_id,
                 effect=effect,
             )
+            # A replay still checks the product's current scope.
+            replay_style = connection.scalar(
+                sa.text(
+                    "SELECT style_id FROM catalog_style_change_drafts WHERE site_id=:site AND id=:id"
+                ),
+                {"site": site_id, "id": draft_id},
+            )
+            if replay_style is not None:
+                require_style_ownership(
+                    connection,
+                    site_id,
+                    int(replay_style),
+                    store_id,
+                    unassigned=unassigned,
+                )
         return _result(command)
 
 

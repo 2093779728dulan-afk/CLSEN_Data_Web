@@ -1,11 +1,13 @@
+export type StoreDemand = { id?: string; store_id: string; expected_units: string; destination_id?: string | null; actual_units?: string; tracking_state?: "OPEN" | "CLOSED"; closed_units?: string };
 export type Kind = "orders" | "shipments";
-export type Sku = { sku_id: string; style_id?: string; style_code?: string; standard_color?: string; standard_size?: string; code: string | null; label: string; status: string; catalog_version: string };
-export type OrderLine = { production_unreceived_units?: string | null; planned_production_units?: string | null; production_plan_reason?: string; production_status?: string; production_direct_units?: string; produced_units?: string | null; received_units?: string; tracking_state?: "OPEN" | "CLOSED"; closed_units?: string; pending_units?: string; overage_units?: string; id: string; sku_id: string; sku_label: string; expected_units: string; actual_units: string; difference_units: string };
-export type ProductionReceiptSource = { line_number: string; order_id?: string; order_line_id: string; order_number?: string; order_business_number?: string; units: string };
-export type Allocation = { id?: string; order_line_id: string; units: string; order_id?: string; order_number?: string; order_business_number?: string };
+export type Sku = { store_id?: string | null; store_name?: string | null; store_attribution?: string; ownership_revision?: string; sku_id: string; style_id?: string; style_code?: string; standard_color?: string; standard_size?: string; code: string | null; label: string; status: string; catalog_version: string };
+export type OrderLine = { store_demands?: StoreDemand[]; store_demand_id?: string; destination_id?: string | null; production_unreceived_units?: string | null; planned_production_units?: string | null; production_plan_reason?: string; production_status?: string; production_direct_units?: string; produced_units?: string | null; received_units?: string; tracking_state?: "OPEN" | "CLOSED"; closed_units?: string; pending_units?: string; overage_units?: string; id: string; sku_id: string; sku_label: string; expected_units: string; actual_units: string; difference_units: string };
+export type ProductionReceiptSource = { store_id?: string | null; store_attribution?: "BOUND" | "UNASSIGNED" | "LEGACY_UNKNOWN" | "MIXED"; line_number: string; order_id?: string; order_line_id: string; order_number?: string; order_business_number?: string; units: string };
+export type Allocation = { store_demand_id?: string; id?: string; order_line_id: string; units: string; order_id?: string; order_number?: string; order_business_number?: string };
 export type FulfillmentMode = "WAREHOUSE_STOCK" | "PRODUCTION_DIRECT";
 export type Source = { order_attribution?: "automatic" | "manual"; import_row?: number; import_code?: string; replaces_source_id?: string; id?: string; sku_id: string; sku_label?: string; catalog_version?: string; plan_id?: string | null; fulfillment_mode?: FulfillmentMode; actual_units: string; allocations: Allocation[] };
-export type Document = {
+export type Document = { order_view?: "store" | "factory"; can_manage_order?: boolean; factory_view_available?: boolean; shared_production?: boolean; store_ids?: string[];
+  store_id?: string | null; store_attribution?: "BOUND" | "UNASSIGNED" | "LEGACY_UNKNOWN" | "MIXED";
   fulfillment_lines?: {id:string;sku_id:string;expected_units:string;shipped_units:string;received_units:string|null}[];
   production_completion_state?: "OPEN" | "COMPLETED"; production_completion_ready?: boolean;
   destination_id?: string | null; destination_type?: string | null;
@@ -28,6 +30,6 @@ export type Summary = { closed_units?: string; pending_units?: string; overage_u
   skus: { sku_id: string; sku_label: string; expected_units: string; actual_units: string; difference_units: string }[] };
 export const statusName = { DRAFT: "草稿", CONFIRMED: "已确认", VOID: "已作废" };
 export const kindName = { orders: "预计订单", shipments: "实际出货" };
-export function units(value?: string) { return value === undefined ? "—" : BigInt(value).toLocaleString("zh-CN"); }
+export function units(value?: string | null) { return value == null ? "—" : BigInt(value).toLocaleString("zh-CN"); }
 
 export const trackingName = { OPEN: "跟进中", CLOSED: "已关闭", PARTIAL_CLOSED: "部分关闭" };

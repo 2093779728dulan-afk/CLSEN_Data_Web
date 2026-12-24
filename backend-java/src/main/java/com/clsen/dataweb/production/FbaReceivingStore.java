@@ -24,6 +24,8 @@ final class FbaReceivingStore {
     private final Set<String> analysisSegments=new HashSet<>();
     private final Map<Long,JsonNode> analysisDecisions=new HashMap<>();
     private final Set<Long> checkedIdentities=new HashSet<>();
+    private final Map<Long,ProductionError> identityFailures=new HashMap<>();
+    private final Map<Long,String> analysisDependencies=new HashMap<>();
     private final Map<Long,Map<String,List<String>>> sourceGroups=new HashMap<>();
     FbaReceivingStore(JdbcTemplate db,ObjectMapper json,InventoryService inventory){this.db=db;this.json=json;this.inventory=inventory;facts=new FbaInventoryStore(db,json,inventory);}
     private static long n(Object value){return InventoryService.n(value);}
@@ -42,7 +44,7 @@ final class FbaReceivingStore {
     private byte[] bytes(String value){return value.getBytes(StandardCharsets.UTF_8);}
     private String fileDigest(byte[] value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     private String hash(Object value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes(json.writeValueAsString(value))));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
-    private Map<String,Object> batch(ProductionContext c,long batch){return one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),batch);}
+    private Map<String,Object> batch(ProductionContext c,long batch){var value=one("SELECT * FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),batch);facts.scope(c,n(value.get("scope_id")));return value;}
     private void revision(Map<String,Object> batch,JsonNode b){if(!batch.get("revision").toString().equals(b.path("expected_revision").asText()))throw new ProductionError(409,"fba_revision_conflict","草稿已变化，输入保留；请重新读取并分析。");}
     void requireLegacy(ProductionContext c,long batch){if(db.queryForObject("SELECT COUNT(*) FROM fba_receipt_segment WHERE site_id=? AND batch_id=?",Long.class,c.site(),batch)>0||!node(batch(c,batch).get("receipt_analysis")).isNull())throw conflict("本批次已采用数量分段核对，请从统一收货继续处理。");}
     void requireLegacySource(ProductionContext c,long scope,JsonNode row){
@@ -65,7 +67,7 @@ final class FbaReceivingStore {
         FbaInventoryStore.requireScope(db,c.site(),n(scope.get("warehouse_id")),n(scope.get("owner_id")));
         var parsed=b.path("_parsed");
         if(!parsed.path("rows").isArray()||parsed.path("rows").isEmpty()||parsed.path("rows").size()>1000)throw conflict("请填写1至1000行真实收货资料。");
-        for(var row:parsed.path("rows"))facts.currentIdentity(c,scope,b,id(row,"sku_id"));
+        for(var row:parsed.path("rows")){long sku=id(row,"sku_id");if(checkedIdentities.add(sku))facts.currentIdentity(c,scope,b,sku);}
         var payload=(ObjectNode)b.path("draft_payload").deepCopy();payload.put("contract_version",CONTRACT);
         String raw=json.writeValueAsString(payload);byte[] original=b.hasNonNull("_original_base64")?Base64.getDecoder().decode(b.path("_original_base64").asText()):bytes(raw);
         String digest=b.hasNonNull("_original_base64")?fileDigest(original):hash(List.of(token,raw));
@@ -96,7 +98,7 @@ final class FbaReceivingStore {
         for(var d:b.path("decisions"))all.add(d);
         db.update("UPDATE fba_receipt_batch SET decisions=?,receipt_analysis=NULL,revision=revision+1 WHERE site_id=? AND id=?",json.writeValueAsString(all),c.site(),batchId);
         inventory.audit(c,"fba_batch",batchId,n(batch.get("revision"))+1,token,"SAVE","保存数量段核对，库存不变",null,all);
-        return facts.batch(c,batchId);
+        return "receiving-summary".equals(b.path("response_projection").asText())?summary(c,batchId):facts.batch(c,batchId);
     }
     private JsonNode oldDecision(Map<String,Object> batch,long row){if(analyzing)return analysisDecisions.getOrDefault(row,json.createObjectNode());for(var d:node(batch.get("decisions")))if(d.path("source_row").asLong()==row)return d;return json.createObjectNode();}
     private JsonNode identity(ProductionContext c,Map<String,Object> scope,JsonNode row){
@@ -144,6 +146,7 @@ final class FbaReceivingStore {
         return legacy+db.queryForObject("SELECT COALESCE(SUM(ABS(units)),0) FROM fba_receipt_segment WHERE site_id=? AND batch_id=? AND source_row=?",Long.class,c.site(),batch,row);
     }
     private String dependency(ProductionContext c,Map<String,Object> scope,long sku){
+        if(analyzing&&analysisDependencies.containsKey(sku))return analysisDependencies.get(sku);
         // Complete scope-local reads: a failed query aborts analysis, never becomes 'independent'.
         var values=new ArrayList<Object>();
         values.add(rows("SELECT * FROM fba_scope WHERE site_id=? AND id=?",c.site(),scope.get("id")));
@@ -157,7 +160,7 @@ final class FbaReceivingStore {
         values.add(rows("SELECT * FROM inventory_balance WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?",c.site(),scope.get("warehouse_id"),scope.get("owner_id"),sku));
         values.add(rows("SELECT e.* FROM fba_receipt_track_entry e JOIN fba_receipt_track t ON t.site_id=e.site_id AND t.id=e.track_id WHERE e.site_id=? AND t.scope_id=? AND e.sku_id=? ORDER BY e.id",c.site(),scope.get("id"),sku));
         values.add(rows("SELECT * FROM fba_transit_coverage WHERE site_id=? AND scope_id=? AND sku_id=? ORDER BY id",c.site(),scope.get("id"),sku));
-        return hash(values);
+        String digest=hash(values);if(analyzing)analysisDependencies.put(sku,digest);return digest;
     }
     Map<String,Object> exportRecord(ProductionContext c,long batchId){
         var record=one("SELECT id,scope_id,filename,digest,revision,status,source_kind,shipment_id,draft_payload,source_rows,decisions,receipt_analysis IS NOT NULL AS has_analysis FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),batchId);
@@ -172,7 +175,7 @@ final class FbaReceivingStore {
         result.put("internal_number","RCV-"+batchId);result.put("analysis",analysis);return result;
     }
     private JsonNode analysisSummary(JsonNode source){
-        if(source.isNull())return source;var result=(ObjectNode)source.deepCopy();var groups=result.putArray("groups");
+        if(source.isNull())return source;var result=(ObjectNode)source.deepCopy();result.remove("_same_file_groups");var groups=result.putArray("groups");
         var counts=new TreeMap<String,Integer>();
         for(var group:source.path("groups")){var copy=(ObjectNode)group.deepCopy();copy.remove("rows");copy.remove("dependency");copy.put("row_count",group.path("rows").size());groups.add(copy);for(var row:group.path("rows"))counts.merge(row.path("category").asText(),1,Integer::sum);}
         result.set("counts",json.valueToTree(counts));return result;
@@ -186,11 +189,13 @@ final class FbaReceivingStore {
         for(var resolution:rows("SELECT source_row,confirmed_units FROM fba_receipt_resolution WHERE site_id=? AND batch_id=?",c.site(),batchId)){long row=n(resolution.get("source_row"));analysisLegacy.add(row);analysisProcessed.put(row,resolution.get("confirmed_units")==null?0:Math.abs(n(resolution.get("confirmed_units"))));}
         for(var segment:rows("SELECT source_row,segment_key,units FROM fba_receipt_segment WHERE site_id=? AND batch_id=?",c.site(),batchId)){long row=n(segment.get("source_row"));analysisProcessed.merge(row,Math.abs(n(segment.get("units"))),Long::sum);analysisSegments.add(row+":"+segment.get("segment_key"));}
         analyzing=true;
-        var groups=new TreeMap<String,ObjectNode>();var output=json.createArrayNode();
+        var groups=new TreeMap<String,ObjectNode>();var compactGroups=json.createObjectNode();
         for(var row:node(batch.get("source_rows"))){
             long rowId=row.path("source_row").asLong();var identity=identity(c,scope,row);long sku=identity.path("sku_id").asLong();
             var view=json.createObjectNode();view.put("source_row",Long.toString(rowId));view.put("sku_id",Long.toString(sku));view.put("reference",reference(row));view.put("business_date",row.path("business_date").asText());view.put("quantity",row.path("quantity").asText());view.put("quality",quality(row));view.put("group_id",sku>0?"sku-"+sku:"row-"+rowId);
-            view.set("same_file_sources",json.valueToTree(sameFileSources(batch,row)));
+            var sameSources=sameFileGroup(batch,row);boolean compact=sameSources.size()>50;
+            if(compact){String fingerprint=row.path("fingerprint").asText();view.put("_same_file_fingerprint",fingerprint);if(!compactGroups.has(fingerprint))compactGroups.set(fingerprint,json.valueToTree(sameSources));}
+            else view.set("same_file_sources",json.valueToTree(sameFileSources(batch,row)));
             view.put("source_document",originalDocuments.getOrDefault(rowId,""));
             long processed=processed(c,batchId,rowId);long original=row.path("quantity").asLong();
             boolean legacy=analysisLegacy.contains(rowId);
@@ -198,7 +203,7 @@ final class FbaReceivingStore {
             view.put("processed_units",Long.toString(legacy||history?Math.abs(original):processed));view.put("remaining_units",Long.toString(legacy||history?0:Math.abs(original)-processed));
             var refs=references(c,scope,row);var sources=sku==0?List.<Map<String,Object>>of():dispatch(c,scope,sku,reference(row));
             var existing=sku==0?List.<Map<String,Object>>of():candidates(c,scope,sku,row);
-            var duplicateSources=new TreeSet<String>(sameFileSources(batch,row));for(var prior:existing)if(row.path("fingerprint").asText().equals(prior.get("fingerprint"))||row.path("fingerprint").asText().equals(prior.get("source_fingerprint")))duplicateSources.add(prior.get("batch_id")+":"+prior.get("source_row"));duplicateSources.remove(batchId+":"+rowId);view.set("same_source_candidates",json.valueToTree(duplicateSources));
+            var duplicateSources=compact?new TreeSet<String>():new TreeSet<String>(sameFileSources(batch,row));for(var prior:existing)if(row.path("fingerprint").asText().equals(prior.get("fingerprint"))||row.path("fingerprint").asText().equals(prior.get("source_fingerprint")))duplicateSources.add(prior.get("batch_id")+":"+prior.get("source_row"));duplicateSources.remove(batchId+":"+rowId);view.set("same_source_candidates",json.valueToTree(duplicateSources));
             var coverageCandidates=new ArrayList<Map<String,Object>>(rows("SELECT id,revision,business_date,reason,'STOCKTAKE' AS kind FROM inventory_document d WHERE d.site_id=? AND d.warehouse_id=? AND d.owner_id=? AND d.kind='ADJUST' AND d.status='POSTED' AND EXISTS(SELECT 1 FROM JSON_TABLE(d.line_items,'$[*]' COLUMNS(sku BIGINT PATH '$.sku_id',quality VARCHAR(16) PATH '$.quality')) x WHERE x.sku=? AND x.quality=?) ORDER BY d.id",c.site(),scope.get("warehouse_id"),scope.get("owner_id"),sku,quality(row)));
             if(quality(row).equals("QUALIFIED"))coverageCandidates.addAll(rows("SELECT t.id,'1' AS revision,t.business_date,t.evidence AS reason,'TRANSIT' AS kind,t.source_id,t.source_row,t.units FROM fba_transit_coverage t WHERE t.site_id=? AND t.scope_id=? AND t.sku_id=? AND t.units>0 AND NOT EXISTS(SELECT 1 FROM fba_transit_coverage reversal WHERE reversal.site_id=t.site_id AND reversal.reversal_of=t.id) ORDER BY t.id",c.site(),scope.get("id"),sku));
             view.set("coverage_candidates",json.valueToTree(coverageCandidates));
@@ -208,7 +213,7 @@ final class FbaReceivingStore {
             if(!category.equals("PROCESSED")){
                 if(sku==0)issue="商品身份未匹配，请核对当前范围的商品映射";
                 else{
-                    try{if(!checkedIdentities.contains(sku)){facts.currentIdentity(c,scope,b,sku);checkedIdentities.add(sku);}}catch(ProductionError failure){issue=failure.getMessage();}
+                    try{requireCurrentIdentity(c,scope,b,sku);}catch(ProductionError failure){issue=failure.getMessage();}
                     if(!Set.of("true","1").contains(identity.path("tracked").asText()))issue="商品未纳入跟踪";
                 }
                 for(var problem:node(batch.get("source_issues")))if(problem.path("row").asLong()==rowId)issue=problem.path("message").asText();
@@ -232,10 +237,10 @@ final class FbaReceivingStore {
             String key=view.path("group_id").asText();
             var group=groups.computeIfAbsent(key,k->{var value=json.createObjectNode();value.put("group_id",k);value.put("sku_id",Long.toString(sku));value.putArray("rows");value.put("dependency",dependency(c,scope,sku));value.put("ready",true);return value;});
             group.withArray("rows").add(view);if(chosen.isArray()&&!chosen.isEmpty()&&!validation.isBlank()&&!category.equals("PROCESSED"))group.put("ready",false);
-            output.add(view);
         }
         var analysis=json.createObjectNode();analysis.put("contract_version",CONTRACT);analysis.put("batch_id",Long.toString(batchId));analysis.put("scope_id",scope.get("id").toString());analysis.put("batch_revision",batch.get("revision").toString());analysis.put("analysis_id",UUID.randomUUID().toString());analysis.put("catalog_version",scope.get("catalog_version").toString());
         var all=analysis.putArray("groups");for(var group:groups.values()){long selected=0,delta=0,positive=0,negative=0;for(var row:group.path("rows")){selected+=row.path("selected_units").asLong();delta+=row.path("inventory_delta").asLong();for(var segment:row.path("segments"))if(Set.of("NEW","CORRECTION").contains(segment.path("mode").asText())&&!segmentDone(c,batchId,row.path("source_row").asLong(),segment.path("segment_key").asText())){long amount=segment.path("units").asLong();if(amount>0)positive+=amount;else negative-=amount;}}group.put("selected_units",Long.toString(selected));group.put("inventory_delta",Long.toString(delta));group.put("added_units",Long.toString(positive));group.put("removed_units",Long.toString(negative));if(selected==0||!Set.of("DRAFT","PARTIAL").contains(batch.get("status")))group.put("ready",false);all.add(group);}
+        if(!compactGroups.isEmpty())analysis.set("_same_file_groups",compactGroups);
         analysis.set("summary",analysisSummary(analysis));
         db.update("UPDATE fba_receipt_batch SET receipt_analysis=? WHERE site_id=? AND id=?",json.writeValueAsString(analysis),c.site(),batchId);
         analyzing=false;
@@ -243,7 +248,7 @@ final class FbaReceivingStore {
     }
     Object page(ProductionContext c,Map<String,String> q){
         long batchId=Long.parseLong(q.get("batch_id"));
-        var metadata=one("SELECT revision,JSON_UNQUOTE(JSON_EXTRACT(receipt_analysis,'$.analysis_id')) AS analysis_id,JSON_UNQUOTE(JSON_EXTRACT(receipt_analysis,'$.batch_revision')) AS analysis_revision FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),batchId);
+        var metadata=one("SELECT revision,JSON_UNQUOTE(JSON_EXTRACT(receipt_analysis,'$.analysis_id')) AS analysis_id,JSON_UNQUOTE(JSON_EXTRACT(receipt_analysis,'$.batch_revision')) AS analysis_revision,JSON_EXTRACT(receipt_analysis,'$._same_file_groups') AS duplicate_groups FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),batchId);
         if(!Objects.equals(metadata.get("analysis_id"),q.get("analysis_id"))||!Objects.equals(metadata.get("revision"),metadata.get("analysis_revision")))throw conflict("分析版本已变化，请重新分析。");
         int page=Integer.parseInt(q.getOrDefault("page","1"));if(page<1||page>1_000_000)throw conflict("页码无效。");
         boolean groups=q.getOrDefault("kind","rows").equals("groups");String category=q.getOrDefault("category","all"),search=q.getOrDefault("q","");
@@ -253,11 +258,21 @@ final class FbaReceivingStore {
         if(!groups){from+=" AND (?='all' OR x.category=?) AND (?='' OR LOCATE(?,x.reference_number)>0 OR LOCATE(?,CONCAT('RCV-',b.id))>0)";args.addAll(List.of(category,category,search,search,search));}
         long total=db.queryForObject("SELECT COUNT(*)"+from,Long.class,args.toArray());
         args.add((page-1)*50);var items=new ArrayList<JsonNode>();
-        for(var record:rows("SELECT x.item"+from+" ORDER BY "+(groups?"x.ordinal":"x.source_row")+" LIMIT 50 OFFSET ?",args.toArray())){var item=(ObjectNode)node(record.get("item"));if(groups){item.remove("rows");item.remove("dependency");}items.add(item);}
+        JsonNode duplicateGroups=node(metadata.get("duplicate_groups"));
+        for(var record:rows("SELECT x.item"+from+" ORDER BY "+(groups?"x.ordinal":"x.source_row")+" LIMIT 50 OFFSET ?",args.toArray())){var item=(ObjectNode)node(record.get("item"));if(groups){item.remove("rows");item.remove("dependency");}else if(item.has("_same_file_fingerprint")){
+            String self=batchId+":"+item.path("source_row").asText();var same=json.createArrayNode();var all=new TreeSet<String>();for(var candidate:item.path("same_source_candidates"))all.add(candidate.asText());
+            for(var candidate:duplicateGroups.path(item.path("_same_file_fingerprint").asText()))if(!self.equals(candidate.asText())){same.add(candidate);all.add(candidate.asText());}
+            item.set("same_file_sources",same);item.set("same_source_candidates",json.valueToTree(all));item.remove("_same_file_fingerprint");
+        }items.add(item);}
         return Map.of("analysis_id",q.get("analysis_id"),"total",Long.toString(total),"page",page,"items",items);
     }
     private boolean segmentDone(ProductionContext c,long batch,long row,String key){if(analyzing)return analysisSegments.contains(row+":"+key);return db.queryForObject("SELECT COUNT(*) FROM fba_receipt_segment WHERE site_id=? AND batch_id=? AND source_row=? AND segment_key=?",Long.class,c.site(),batch,row,key)>0;}
-    private List<String> sameFileSources(Map<String,Object> batch,JsonNode row){var groups=sourceGroups.computeIfAbsent(n(batch.get("id")),ignored->{var values=new HashMap<String,List<String>>();for(var other:node(batch.get("source_rows")))values.computeIfAbsent(other.path("fingerprint").asText(),key->new ArrayList<>()).add(batch.get("id")+":"+other.path("source_row").asText());return values;});String self=batch.get("id")+":"+row.path("source_row").asText();return groups.getOrDefault(row.path("fingerprint").asText(),List.of()).stream().filter(source->!source.equals(self)).toList();}
+    private List<String> sameFileGroup(Map<String,Object> batch,JsonNode row){var groups=sourceGroups.computeIfAbsent(n(batch.get("id")),ignored->{var values=new HashMap<String,List<String>>();for(var other:node(batch.get("source_rows")))values.computeIfAbsent(other.path("fingerprint").asText(),key->new ArrayList<>()).add(batch.get("id")+":"+other.path("source_row").asText());return values;});return groups.getOrDefault(row.path("fingerprint").asText(),List.of());}
+    private List<String> sameFileSources(Map<String,Object> batch,JsonNode row){String self=batch.get("id")+":"+row.path("source_row").asText();return sameFileGroup(batch,row).stream().filter(source->!source.equals(self)).toList();}
+    private void requireCurrentIdentity(ProductionContext c,Map<String,Object> scope,JsonNode body,long sku){
+        if(analyzing&&identityFailures.containsKey(sku))throw identityFailures.get(sku);
+        if(!analyzing||!checkedIdentities.contains(sku))try{facts.currentIdentity(c,scope,body,sku);if(analyzing)checkedIdentities.add(sku);}catch(ProductionError failure){if(analyzing)identityFailures.put(sku,failure);throw failure;}
+    }
     private List<Map<String,Object>> factParts(ProductionContext c,Map<String,Object> scope,long sku){
         return rows("SELECT e.id,s.batch_id,s.source_row,s.units,d.fact_reference,COALESCE(d.fact_start,1) AS fact_start,COALESCE(d.fact_total,ABS(r.quantity)) AS fact_total,(SELECT i.quality FROM inventory_event i WHERE i.site_id=e.site_id AND i.document_kind='fba_receipt' AND i.document_id=e.id ORDER BY i.id LIMIT 1) AS quality FROM fba_receipt_segment s JOIN fba_receipt_event e ON e.site_id=s.site_id AND e.id=s.event_id JOIN fba_receipt_batch b ON b.site_id=s.site_id AND b.id=s.batch_id JOIN JSON_TABLE(b.source_rows,'$[*]' COLUMNS(source_row BIGINT PATH '$.source_row',quantity BIGINT PATH '$.quantity')) r ON r.source_row=s.source_row JOIN JSON_TABLE(b.decisions,'$[*]' COLUMNS(source_row BIGINT PATH '$.source_row',NESTED PATH '$.segments[*]' COLUMNS(segment_key VARCHAR(64) PATH '$.segment_key',fact_reference VARCHAR(255) PATH '$.fact_reference',fact_start BIGINT PATH '$.fact_start',fact_total BIGINT PATH '$.fact_total'))) d ON d.source_row=s.source_row AND d.segment_key=s.segment_key WHERE e.site_id=? AND e.scope_id=? AND e.sku_id=? AND s.mode IN ('NEW','CORRECTION') ORDER BY e.id",c.site(),scope.get("id"),sku);
     }
@@ -280,7 +295,7 @@ final class FbaReceivingStore {
     }
     private void validateSegments(ProductionContext c,Map<String,Object> scope,Map<String,Object> batch,JsonNode row,JsonNode body,JsonNode segments,boolean post,String token){
         long batchId=n(batch.get("id")),rowId=row.path("source_row").asLong();long sku=identity(c,scope,row).path("sku_id").asLong();
-        if(sku<=0)throw conflict("商品身份未匹配。");if(!analyzing||!checkedIdentities.contains(sku)){facts.currentIdentity(c,scope,body,sku);if(analyzing)checkedIdentities.add(sku);}
+        if(sku<=0)throw conflict("商品身份未匹配。");requireCurrentIdentity(c,scope,body,sku);
         if(db.queryForObject("SELECT COUNT(*) FROM fba_identity WHERE site_id=? AND scope_id=? AND sku_id=? AND tracked=TRUE",Long.class,c.site(),scope.get("id"),sku)!=1)throw conflict("商品尚未纳入跟踪。");
         long original=row.path("quantity").asLong();if(original==0)throw conflict("原接收数量无效。");
         if((analyzing?analysisLegacy.contains(rowId):db.queryForObject("SELECT COUNT(*) FROM fba_receipt_resolution WHERE site_id=? AND batch_id=? AND source_row=?",Long.class,c.site(),batchId,rowId)>0)||"HISTORY".equals(oldDecision(batch,rowId).path("decision").asText()))throw conflict("原行已处理，不能再次确认。");

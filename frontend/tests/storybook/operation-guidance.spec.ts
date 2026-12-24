@@ -1,0 +1,47 @@
+import { expect, test } from "@playwright/test";
+import { openStory } from "./storybookGateSupport";
+
+const cases=[{story:"order",field:"订货件数"},{story:"receipt",field:"本次实收件数"},{story:"packing",field:"本次装箱件数"},{story:"fba-receiving",field:"本次验收件数"}];
+for(const width of [1280,768,390]) {
+  for(const item of cases) test(`${item.story} guidance validates, reviews and preserves context at ${width}`,async({page})=>{
+    const errors:string[]=[];const business:string[]=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(new URL(r.url()).pathname.startsWith("/api/"))business.push(r.url());});
+    await page.setViewportSize({width,height:900});await openStory(page,`patterns-operation-guidance--${item.story}`);
+    await expect(page.getByRole("heading",{level:1})).toBeVisible();await page.getByRole("button",{name:"预览本次影响",exact:true}).click();const quantity=page.getByRole("textbox",{name:item.field,exact:false});await expect(quantity).toBeFocused();await expect(page.getByRole("alert")).toContainText("大于0的整数");await quantity.fill("1001");await expect(page.getByRole("alert")).toContainText("本次最多");await quantity.fill("5");await page.getByRole("textbox",{name:"来源依据",exact:true}).fill("SIM原单依据");
+    await page.getByRole("button",{name:"预览本次影响",exact:true}).click();const dialog=page.getByRole("dialog",{name:"核对本次影响",exact:true});await expect(dialog).toContainText("广州店");await expect(dialog).toContainText("5件");await dialog.getByRole("button",{name:"返回修改",exact:true}).click();await expect(quantity).toHaveValue("5");
+    await page.locator("summary").filter({hasText:"查看核对依据"}).click();await page.getByRole("button",{name:"侧栏查看来源",exact:true}).click();await expect(page.getByRole("dialog",{name:"来源资料",exact:true})).toBeVisible();await page.getByRole("button",{name:"返回填写",exact:true}).click();await expect(page.getByRole("button",{name:"侧栏查看来源",exact:true})).toBeFocused();await expect(quantity).toHaveValue("5");
+    await page.getByRole("button",{name:"预览本次影响",exact:true}).click();await dialog.getByRole("button",{name:"确认演示",exact:true}).click();await expect(page.getByRole("button",{name:"预览本次影响",exact:true})).toBeDisabled();await expect(page.getByText(/演示完成：/).first()).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);expect(business).toEqual([]);
+  });
+}
+test("reversible popconfirm cancels safely, restores focus and offers toast undo",async({page})=>{
+ await page.setViewportSize({width:390,height:900});await openStory(page,"patterns-operation-guidance--receipt");const trigger=page.getByRole("button",{name:"清空选择",exact:true});await trigger.click();const pop=page.getByRole("dialog",{name:"清空当前选择？",exact:true});await expect(pop.getByRole("button",{name:"取消",exact:true})).toBeFocused();await page.keyboard.press("Escape");await expect(trigger).toBeFocused();await expect(page.getByText("已选 2 项",{exact:true})).toBeVisible();await trigger.click();await pop.getByRole("button",{name:"清空选择",exact:true}).click();await expect(page.getByText("已选 0 项",{exact:true})).toBeVisible();await page.getByRole("button",{name:"恢复选择",exact:true}).click();await expect(page.getByText("已选 2 项",{exact:true})).toBeVisible();
+});
+test("version conflict preserves input and requires a new review",async({page})=>{
+ await openStory(page,"patterns-operation-guidance--receipt");const field=page.getByRole("textbox",{name:"本次实收件数",exact:false});await field.fill("5");await page.getByRole("textbox",{name:"来源依据",exact:true}).fill("SIM保留依据");await page.getByRole("button",{name:"模拟版本冲突",exact:true}).click();await expect(page.getByRole("button",{name:"预览本次影响",exact:true})).toBeDisabled();await page.getByRole("button",{name:"重新核对当前版本",exact:true}).click();await expect(field).toHaveValue("5");await expect(page.getByRole("textbox",{name:"来源依据",exact:true})).toHaveValue("SIM保留依据");await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+test("unknown result blocks resubmission and readonly never opens a confirmation",async({page})=>{
+ await openStory(page,"patterns-operation-guidance--unknown-result");await expect(page.getByRole("button",{name:"预览本次影响",exact:true})).toBeDisabled();await page.getByRole("button",{name:"查询原操作结果",exact:true}).click();await expect(page.getByText("原操作已完成一次，已回读演示结果",{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"预览本次影响",exact:true})).toBeDisabled();await openStory(page,"patterns-operation-guidance--read-only");await expect(page.getByRole("textbox",{name:"订货件数",exact:false})).toBeDisabled();await expect(page.getByRole("button",{name:"清空选择",exact:true})).toBeDisabled();
+});
+for(const width of [1280,390]) test(`cards support explicit controls and pointer gestures at ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:900});await openStory(page,"patterns-operation-guidance--card-patterns");await page.locator("summary").filter({hasText:"可展开卡片"}).click();await expect(page.getByText("适合来源、差异说明和次要明细。阻塞提示保留在卡片外。",{exact:true})).toBeVisible();const flip=page.getByRole("region",{name:"可翻面说明卡",exact:true});await flip.getByRole("button",{name:"查看操作说明",exact:true}).click();await expect(flip.getByText(/需要了解原因时主动翻面/)).toBeVisible();await flip.getByRole("button",{name:"返回概览",exact:true}).click();
+ const rail=page.getByRole("group",{name:"横向浏览操作提示卡片",exact:true});if(width===390){await page.getByRole("button",{name:"下一组横向浏览操作提示",exact:true}).click();await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);}
+ const tips=page.getByRole("region",{name:"可稍后阅读的提示",exact:true});await tips.getByRole("button",{name:"稍后再看",exact:true}).click();await expect(tips).toContainText("剩余 2 条");await page.getByRole("button",{name:"恢复全部提示",exact:true}).click();await expect(tips).toContainText("剩余 3 条");
+ const sort=page.getByRole("region",{name:"卡片展示顺序",exact:true});await sort.getByRole("button",{name:"下移先核对店铺",exact:true}).click();await expect(sort.getByRole("listitem").first()).toContainText("填写本次数量");await sort.getByRole("button",{name:"上移先核对店铺",exact:true}).click();await expect(sort.getByRole("listitem").first()).toContainText("先核对店铺");
+ await page.emulateMedia({reducedMotion:"no-preference"});await page.reload();await expect(sort.getByRole("listitem")).toHaveCount(3);await sort.scrollIntoViewIfNeeded();const handle=sort.getByRole("button",{name:"拖动先核对店铺",exact:true});const box=await handle.boundingBox();const target=await sort.getByRole("listitem").nth(1).boundingBox();expect(box&&target).toBeTruthy();await page.mouse.move(box!.x+box!.width/2,box!.y+box!.height/2);await page.mouse.down();await page.mouse.move(box!.x+box!.width/2,target!.y+target!.height-4,{steps:15});await page.mouse.up();await expect(sort.getByRole("listitem").first()).toContainText("填写本次数量");
+ await tips.scrollIntoViewIfNeeded();const card=tips.locator("article");const rect=(await card.boundingBox())!;await page.mouse.move(rect.x+40,rect.y+40);await page.mouse.down();await page.mouse.move(rect.x+160,rect.y+40,{steps:12});await page.mouse.up();await expect(tips).toContainText("剩余 2 条");await page.emulateMedia({reducedMotion:"reduce"});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test.describe("touch controls",()=>{
+ test.use({hasTouch:true});
+ test("native horizontal browse keeps touch button alternatives",async({page})=>{
+  await page.setViewportSize({width:390,height:844});await openStory(page,"patterns-operation-guidance--card-patterns");const rail=page.getByRole("group",{name:"横向浏览操作提示卡片",exact:true});
+  await page.getByRole("button",{name:"下一组横向浏览操作提示",exact:true}).tap();await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);await page.getByRole("button",{name:"上一组横向浏览操作提示",exact:true}).tap();await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBe(0);
+  await rail.scrollIntoViewIfNeeded();const box=(await rail.boundingBox())!;const session=await page.context().newCDPSession(page);const x=box.x+box.width-40,y=box.y+40;
+  await session.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y,id:1}]});for(let i=1;i<=12;i++){await session.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x-200*i/12,y,id:1}]});await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));}await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);await session.detach();
+ });
+ test("native tip gesture can be restored with one touch",async({page})=>{
+  await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:"no-preference"});await page.goto("/iframe.html?id=patterns-operation-guidance--card-patterns&viewMode=story");await expect(page.getByRole("heading",{level:1})).toBeVisible();
+  const tips=page.getByRole("region",{name:"可稍后阅读的提示",exact:true});await tips.locator("article").scrollIntoViewIfNeeded();const card=(await tips.locator("article").boundingBox())!;const session=await page.context().newCDPSession(page);
+  // Complete browser gestures preserve compatibility clicks; low-level injected touch streams do not.
+  await session.send("Input.synthesizeScrollGesture",{x:card.x+40,y:card.y+40,xDistance:-150,yDistance:0,gestureSourceType:"touch",preventFling:true,speed:500});await expect(tips).toContainText("剩余 2 条");await page.getByRole("button",{name:"恢复全部提示",exact:true}).tap();await expect(tips).toContainText("剩余 3 条");await session.detach();
+ });
+});

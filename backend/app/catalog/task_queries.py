@@ -10,6 +10,9 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.engine import Connection, Engine
 
+from app.catalog.resource_access import export_predicate
+from app.site_context import CurrentSiteContext
+
 ACTIVE = {
     "uploaded",
     "parsing",
@@ -396,7 +399,13 @@ def list_tasks(
     page_size: int,
     updated_from: date | None = None,
     updated_to: date | None = None,
+    context: CurrentSiteContext | None = None,
 ) -> dict[str, Any]:
+    predicate, access_params = (
+        export_predicate(context, "i.export_id", "i.site_id")
+        if context
+        else ("1=1", {})
+    )
     with (
         engine.connect().execution_options(
             isolation_level="REPEATABLE READ"
@@ -408,9 +417,11 @@ def list_tasks(
             for r in connection.execute(
                 sa.text(
                     IMPORT_SELECT
-                    + " WHERE i.site_id=:site_id AND i.status IN ('uploaded','parsing','parse_failed','needs_attention','validated','ready_for_approval','rejected') ORDER BY i.updated_at DESC,i.id DESC"
+                    + " WHERE i.site_id=:site_id AND i.status IN ('uploaded','parsing','parse_failed','needs_attention','validated','ready_for_approval','rejected') AND "
+                    + predicate
+                    + " ORDER BY i.updated_at DESC,i.id DESC"
                 ),
-                {"site_id": site_id},
+                access_params | {"site_id": site_id},
             ).mappings()
         ]
         row_search: dict[int, list[str]] = {}
@@ -448,17 +459,23 @@ def list_tasks(
                 record["source_remaining"] = unprocessed_groups(
                     source.get("listing_rows", []), states
                 )
+        job_predicate, job_params = (
+            export_predicate(context, "e.id", "e.site_id") if context else ("1=1", {})
+        )
         jobs = connection.execute(
-            sa.text("""
+            sa.text(
+                """
           SELECT j.id,j.resource_id,j.status,j.job_revision,j.updated_at,u.username_normalized AS actor,
                  t.report_source_scope_id AS scope_id
           FROM catalog_jobs j JOIN catalog_exports e ON e.id=j.resource_id AND e.site_id=j.site_id
           LEFT JOIN fact_snapshot_tuples t ON t.id=e.fact_snapshot_tuple_id AND t.site_id=e.site_id
           LEFT JOIN users u ON u.id=e.created_by_user_id
           WHERE j.site_id=:site AND j.job_kind='catalog_export' AND j.resource_kind='catalog_export'
-            AND j.status IN ('queued','running','failed')
-        """),
-            {"site": site_id},
+            AND j.status IN ('queued','running','failed') AND
+        """
+                + job_predicate
+            ),
+            job_params | {"site": site_id},
         ).mappings()
         for job in jobs:
             records.append(

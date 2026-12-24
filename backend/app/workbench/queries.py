@@ -17,6 +17,12 @@ from sqlalchemy.orm import Session
 
 from app.auth.sessions import Principal
 from app.imports.types import ReportType
+from app.report_access import (
+    batch_scope_predicate,
+    dataset_scope_predicate,
+    report_scope_parameters,
+)
+from app.site_context import CurrentSiteContext
 from app.validation.fields import FieldContractError, get_report_field_contract
 from app.workbench.repository import LATEST_UNDOABLE_CELL_SQL
 
@@ -221,8 +227,11 @@ def _safe_identifier(value: str) -> str:
 class DateWorkbenchQueryService:
     """Read a complete workbench page from one request-scoped SQL session."""
 
-    def __init__(self, database_session: Session) -> None:
+    def __init__(
+        self, database_session: Session, *, context: CurrentSiteContext | None = None
+    ) -> None:
         self._session = database_session
+        self._context = context
 
     def published_version_rows(
         self,
@@ -371,7 +380,7 @@ class DateWorkbenchQueryService:
         return list(
             self._session.execute(
                 sa.text(
-                    """
+                    f"""
                     SELECT datasets.id AS dataset_id, datasets.report_type,
                            drafts.version_id AS draft_version_id,
                            draft_versions.version_no AS draft_version_no,
@@ -401,10 +410,11 @@ class DateWorkbenchQueryService:
                         ON published_versions.dataset_id = publications.dataset_id
                        AND published_versions.id = publications.version_id
                     WHERE datasets.report_date = :report_date
+                      AND {dataset_scope_predicate("datasets", self._context)}
                     ORDER BY datasets.report_type
                     """
                 ),
-                {"report_date": report_date},
+                {"report_date": report_date, **report_scope_parameters(self._context)},
             )
             .mappings()
             .all()
@@ -436,12 +446,14 @@ class DateWorkbenchQueryService:
     def _pending_upload_count(self) -> int:
         value = self._session.scalar(
             sa.text(
-                """
+                f"""
                 SELECT COUNT(*)
-                FROM import_batches
+                FROM import_batches AS batches
                 WHERE confirmed_at IS NULL
+                  AND {batch_scope_predicate("batches", self._context)}
                 """
-            )
+            ),
+            report_scope_parameters(self._context),
         )
         return int(value or 0)
 

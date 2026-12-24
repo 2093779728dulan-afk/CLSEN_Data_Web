@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.datasets import MergeDecisionRequest
 from app.api.dependencies import (
-    get_current_site_context,
+    get_current_report_context,
     get_database_engine,
     get_database_session,
     require_roles,
@@ -91,7 +91,7 @@ _DatabaseSession = Annotated[
     Depends(get_database_session, scope="function"),
 ]
 _IdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
-_SiteContext = Annotated[CurrentSiteContext, Depends(get_current_site_context)]
+_SiteContext = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
 
 
 class _StrictRequest(BaseModel):
@@ -544,8 +544,14 @@ class UndoablePublishedMoveResponse(BaseModel):
         )
 
 
-def _service(engine: Engine) -> PublicationService:
-    return PublicationService(repository=MySqlPublicationRepository(engine))
+def _service(engine: Engine, context: CurrentSiteContext) -> PublicationService:
+    return PublicationService(
+        repository=MySqlPublicationRepository(
+            engine,
+            site_id=context.site_id,
+            report_source_scope_id=context.report_source_scope_id,
+        )
+    )
 
 
 def _publication_error(error: PublicationError | PublicationIneligible) -> ApiError:
@@ -892,7 +898,7 @@ def publish_dataset(
     context: _SiteContext,
 ) -> PublicationCommandResponse:
     result = _run_publication_command(
-        lambda: _service(engine).publish(
+        lambda: _service(engine, context).publish(
             PublishCommand(
                 dataset_id=dataset_id,
                 expected_draft=payload.expected_draft.to_domain(),
@@ -917,6 +923,7 @@ def publish_dataset(
     status_code=201,
 )
 def create_revision(
+    context: _SiteContext,
     dataset_id: int,
     payload: CreateRevisionRequest,
     principal: _Manager,
@@ -924,7 +931,7 @@ def create_revision(
     operation_token: _IdempotencyKey,
 ) -> DraftCommandResponse:
     return _run_draft_command(
-        lambda: _service(engine).create_revision(
+        lambda: _service(engine, context).create_revision(
             CreateRevisionCommand(
                 dataset_id=dataset_id,
                 expected_publication=payload.expected_publication.to_domain(),
@@ -950,7 +957,7 @@ def rollback_dataset(
     context: _SiteContext,
 ) -> PublicationCommandResponse:
     result = _run_publication_command(
-        lambda: _service(engine).rollback(
+        lambda: _service(engine, context).rollback(
             RollbackCommand(
                 dataset_id=dataset_id,
                 expected_publication=payload.expected_publication.to_domain(),
@@ -974,6 +981,7 @@ def rollback_dataset(
     status_code=201,
 )
 def create_published_move_revision(
+    context: _SiteContext,
     version_id: int,
     payload: CreatePublishedMoveRequest,
     principal: _Administrator,
@@ -987,7 +995,7 @@ def create_published_move_revision(
             "The path and expected publication identify different versions.",
         )
     return _run_draft_command(
-        lambda: _service(engine).create_published_move_revision(
+        lambda: _service(engine, context).create_published_move_revision(
             CreatePublishedMoveRevisionCommand(
                 source_dataset_id=payload.source_dataset_id,
                 expected_source_publication=(
@@ -1011,12 +1019,16 @@ def create_published_move_revision(
     response_model=list[UndoablePublishedMoveResponse],
 )
 def list_undoable_published_moves(
+    context: _SiteContext,
     _principal: _AdministratorRead,
     database_session: _DatabaseSession,
 ) -> list[UndoablePublishedMoveResponse]:
     """Return complete recovery snapshots only while reversal remains safe."""
 
-    moves = UndoablePublishedMoveQueryService(database_session).list_moves()
+    moves = UndoablePublishedMoveQueryService(database_session).list_moves(
+        site_id=context.site_id,
+        report_source_scope_id=context.report_source_scope_id,
+    )
     return [UndoablePublishedMoveResponse.from_domain(move) for move in moves]
 
 
@@ -1034,7 +1046,7 @@ def finalize_published_move(
     context: _SiteContext,
 ) -> PublicationCommandResponse:
     result = _run_publication_command(
-        lambda: _service(engine).finalize_published_move(
+        lambda: _service(engine, context).finalize_published_move(
             FinalizePublishedMoveCommand(
                 move_revision_operation_token=move_revision_operation_token,
                 source_dataset_id=payload.source_dataset_id,
@@ -1075,7 +1087,7 @@ def undo_published_move(
     context: _SiteContext,
 ) -> PublicationCommandResponse:
     result = _run_publication_command(
-        lambda: _service(engine).undo_published_move(
+        lambda: _service(engine, context).undo_published_move(
             UndoPublishedMoveCommand(
                 move_command_id=move_command_id,
                 source_dataset_id=payload.source_dataset_id,

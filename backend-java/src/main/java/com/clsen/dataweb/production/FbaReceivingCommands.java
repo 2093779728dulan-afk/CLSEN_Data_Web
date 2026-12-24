@@ -18,7 +18,12 @@ public class FbaReceivingCommands {
     private final ObjectMapper json;
     private final TransactionTemplate tx;
     public FbaReceivingCommands(InventoryService inventory,JdbcTemplate db,ObjectMapper json,PlatformTransactionManager manager){this.inventory=inventory;this.db=db;this.json=json;tx=new TransactionTemplate(manager);}
-    private ObjectNode result(ProductionContext c,String token){return (ObjectNode)json.readTree(db.queryForObject("SELECT result FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=?",String.class,c.site(),c.actor(),token));}
+    private ObjectNode result(ProductionContext c,String token){
+        var row=db.queryForMap("SELECT store_id,result FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=?",c.site(),c.actor(),token);
+        inventory.storeAccess().requireCommandStore(c,row.get("store_id"));
+        var value=(ObjectNode)json.readTree(row.get("result").toString());
+        inventory.storeAccess().requireFbaBatch(c,value.path("batch_id").asLong());return value;
+    }
     private void save(ProductionContext c,String token,JsonNode result){db.update("UPDATE production_command SET result=? WHERE site_id=? AND actor_id=? AND operation_token=?",json.writeValueAsString(result),c.site(),c.actor(),token);}
     private static ProductionError conflict(String message){return new ProductionError(409,"fba_receiving_conflict",message);}
     private ObjectNode lock(ProductionContext c,String token){c.requireWrite();inventory.requireReceiving();inventory.lockSite(c.site());return result(c,token);}
@@ -29,9 +34,9 @@ public class FbaReceivingCommands {
         String fingerprint=inventory.commandFingerprint("fba-receipt-confirm-groups",body);
         tx.executeWithoutResult(status->{
             inventory.lockSite(c.site());
-            var prior=db.queryForList("SELECT fingerprint FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=?",c.site(),c.actor(),token);
-            if(!prior.isEmpty()){if(!fingerprint.equals(prior.getFirst().get("fingerprint")))throw conflict("同一操作ID不能提交不同内容。");return;}
-            long batch=InventoryService.positive(body,"batch_id");
+            var prior=db.queryForList("SELECT fingerprint,store_id FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=?",c.site(),c.actor(),token);
+            if(!prior.isEmpty()){inventory.storeAccess().requireCommandStore(c,prior.getFirst().get("store_id"));if(!fingerprint.equals(prior.getFirst().get("fingerprint")))throw conflict("同一操作ID不能提交不同内容。");return;}
+            long batch=InventoryService.positive(body,"batch_id");inventory.storeAccess().requireFbaBatch(c,batch);
             var source=db.queryForList("SELECT revision,receipt_analysis FROM fba_receipt_batch WHERE site_id=? AND id=?",c.site(),batch);
             if(source.size()!=1)throw conflict("批次不属于当前范围。");
             var current=source.getFirst();var analysis=current.get("receipt_analysis")==null?json.nullNode():json.readTree(current.get("receipt_analysis").toString());
@@ -43,7 +48,7 @@ public class FbaReceivingCommands {
             var known=new HashSet<String>();for(var g:analysis.path("groups"))if(g.path("ready").asBoolean())known.add(g.path("group_id").asText());
             if(!known.containsAll(selected))throw conflict("所选组无效或仍需核对。");
             var result=json.createObjectNode();result.put("operation_id",token);result.put("status","PROCESSING");result.put("batch_id",Long.toString(batch));result.put("batch_revision",current.get("revision").toString());result.set("group_ids",json.valueToTree(selected));result.putArray("groups");
-            db.update("INSERT INTO production_command(site_id,actor_id,operation_token,fingerprint,result) VALUES(?,?,?,?,?)",c.site(),c.actor(),token,fingerprint,json.writeValueAsString(result));
+            db.update("INSERT INTO production_command(site_id,actor_id,operation_token,fingerprint,result,store_id) VALUES(?,?,?,?,?,?)",c.site(),c.actor(),token,fingerprint,json.writeValueAsString(result),inventory.storeAccess().selectedStoreId(c));
         });
         var initial=tx.execute(status->lock(c,token));
         for(var group:initial.path("group_ids")){

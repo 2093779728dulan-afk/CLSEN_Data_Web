@@ -67,8 +67,30 @@ class ManualTables:
             )
         return LocalContentStore(Path(self.settings.manual_tables_root), 2_000_000)
 
+    def store_predicate(self, table: Any) -> Any:
+        if self.context.store_id is None:
+            return sa.true()
+        legacy = sa.exists(
+            sa.select(sa.literal(1))
+            .select_from(
+                sa.table(
+                    "store_legacy_defaults", sa.column("site_id"), sa.column("store_id")
+                )
+            )
+            .where(
+                sa.column("site_id") == self.context.site_id,
+                sa.column("store_id") == self.context.store_id,
+            )
+        )
+        return sa.or_(
+            table.c.store_id == self.context.store_id,
+            sa.and_(table.c.store_id.is_(None), legacy),
+        )
+
     def query(self) -> Any:
-        q = sa.select(batches).where(batches.c.site_id == self.context.site_id)
+        q = sa.select(batches).where(
+            batches.c.site_id == self.context.site_id, self.store_predicate(batches)
+        )
         if "admin" not in self.context.principal_roles:
             q = q.where(batches.c.owner_id == self.context.principal_user_id)
         return q
@@ -159,9 +181,9 @@ class ManualTables:
         )
 
     def catalog(self, connection: Connection | None = None) -> list[dict[str, Any]]:
-        current = MySqlCatalogQueries(self.engine).current_catalog(
-            site_id=self.context.site_id, connection=connection
-        )
+        current = MySqlCatalogQueries(
+            self.engine, context=self.context
+        ).current_catalog(site_id=self.context.site_id, connection=connection)
         if current is None:
             return []
         styles = {s.style_id: s for s in current.styles}
@@ -371,6 +393,8 @@ class ManualTables:
                     "manual_token_conflict",
                     "同一操作编号已用于不同内容，请先核对原操作结果。",
                 )
+            if previous["batch_id"] is not None:
+                self.load(con, previous["batch_id"])
             return cast(dict[str, Any] | None, previous["result_json"])
         return None
 
@@ -491,9 +515,8 @@ class ManualTables:
                     return prior
                 old = (
                     con.execute(
-                        sa.select(batches)
+                        self.query()
                         .where(
-                            batches.c.site_id == self.context.site_id,
                             batches.c.owner_id == self.context.principal_user_id,
                             batches.c.kind == kind,
                             batches.c.source_digest == content_hash,
@@ -509,6 +532,7 @@ class ManualTables:
                     row = {
                         "id": str(uuid4()),
                         "site_id": self.context.site_id,
+                        "store_id": self.context.store_id,
                         "owner_id": self.context.principal_user_id,
                         "kind": kind,
                         "filename": filename,
@@ -753,7 +777,9 @@ class ManualTables:
         self, con: Connection, profile_id: str, version: int | None
     ) -> dict[str, Any]:
         q = sa.select(profiles).where(
-            profiles.c.id == profile_id, profiles.c.site_id == self.context.site_id
+            profiles.c.id == profile_id,
+            profiles.c.site_id == self.context.site_id,
+            self.store_predicate(profiles),
         )
         if "admin" not in self.context.principal_roles:
             q = q.where(
@@ -772,7 +798,10 @@ class ManualTables:
     def list_profiles(self) -> dict[str, Any]:
         self.require()
         with self.engine.connect() as con:
-            q = sa.select(profiles).where(profiles.c.site_id == self.context.site_id)
+            q = sa.select(profiles).where(
+                profiles.c.site_id == self.context.site_id,
+                self.store_predicate(profiles),
+            )
             if "admin" not in self.context.principal_roles:
                 q = q.where(
                     sa.or_(
@@ -845,6 +874,7 @@ class ManualTables:
                 "id": profile_id or str(uuid4()),
                 "version": version,
                 "site_id": self.context.site_id,
+                "store_id": self.context.store_id,
                 "owner_id": self.context.principal_user_id,
                 "name": name.strip(),
                 "kind": row["kind"],

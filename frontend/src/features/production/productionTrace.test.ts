@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { orderTrace,shipmentTrace,relatedTrace,progress,chainTrace,orderStage,orderStageProgress } from "./productionTrace";
+import { chainNotices,chainNextStage,orderTrace,shipmentTrace,relatedTrace,progress,chainTrace,orderStage,orderStageProgress } from "./productionTrace";
 import type { Document, Sku } from "./types";
 import type { TransitItem } from "./WarehouseTransit";
 const order={id:"1",status:"CONFIRMED",expected_units:"100",lines:[{id:"11",expected_units:"100",produced_units:"80",received_units:"60"}]} as Document;
@@ -82,4 +82,29 @@ it("does not turn quantity attainment or unknown production into an automatic de
  const active:Document={...order,production_completion_state:"OPEN",lines:order.lines!.map(l=>({...l,produced_units:"100",received_units:"100",production_direct_units:"0"}))};
  expect(orderTrace(active,"SIM").nodes.find(n=>n.stage==="production")).toMatchObject({status:"数量已达计划 · 待人工确认",tone:"partial"});
  const unknown:Document={...active,production_completion_state:"COMPLETED",lines:active.lines!.map(l=>({...l,produced_units:null}))};expect(orderStage(unknown)).toBe("生产已完成 · 数量待核");expect(orderTrace(unknown,"SIM").nodes.find(n=>n.stage==="receipt")?.percent).toBeUndefined();
+});
+
+
+describe("overview quantities without fraction copy",()=>{
+ const one=(shipped:string,received:string|null)=>({...order,lines:[{...order.lines![0]!,id:"11",sku_id:"5",expected_units:"3",planned_production_units:"3",produced_units:"3",received_units:"3"}],fulfillment_lines:[{id:"11",sku_id:"5",expected_units:"3",shipped_units:shipped,received_units:received}]});
+ it("distinguishes an unshipped remainder from a fully received shipment",()=>{
+  const group={id:"g",orders:[one("2","2")],shipments:[{...batch,shipped_units:"2",received_units:"2",unreceived_units:"0"}],completed:false};
+  const notices=chainNotices(group);
+  expect(notices.map(n=>n.text)).toEqual(["尚未发货 1 件","已发货物已收齐"]);
+  expect(chainNextStage(chainTrace(group,"s"),notices)).toEqual({stage:"dispatch",label:"跟进发货"});
+ });
+ it("labels dispatched but unreceived units separately and prioritizes receiving",()=>{
+  const group={id:"g",orders:[one("2","1")],shipments:[{...batch,shipped_units:"2",received_units:"1",unreceived_units:"1"}],completed:false};
+  const notices=chainNotices(group);expect(notices.map(n=>n.text)).toEqual(["尚未发货 1 件","已发未收 1 件"]);
+  expect(chainNextStage(chainTrace(group,"s"),notices).stage).toBe("destination");
+ });
+ it("does not invent attribution or subtract settlements from an order by proportion",()=>{
+  expect(chainNotices({id:"g",orders:[one("2","1")],shipments:[{...batch,settled_units:"1"}],completed:false}).some(n=>n.text==="已发未收 1 件")).toBe(false);
+  const unlinked={id:"g",orders:[one("0","0")],shipments:[],related_shipments:[batch],completed:false};
+  expect(chainNotices(unlinked)).toEqual([{text:"出货归属待核",tone:"unknown",stage:"dispatch"}]);
+  const unknown={id:"g",orders:[one("2",null)],shipments:[batch],completed:false};expect(chainNotices(unknown).map(n=>n.text)).toContain("接收归属待核");
+ });
+ it("keeps non-confirmed plans out of actual quantity notices",()=>{
+  expect(chainNotices({id:"g",orders:[{...one("0","0"),status:"DRAFT"}],shipments:[],completed:false})).toEqual([{text:"下单草稿，不计实际",tone:"unknown",stage:"order"}]);
+ });
 });

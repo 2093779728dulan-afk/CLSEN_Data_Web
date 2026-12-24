@@ -19,6 +19,7 @@ from app.api.dependencies import (
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.site_context import CurrentSiteContext
+from app.stores import accessible_stores
 
 router = APIRouter(prefix="/api/analytics-access", tags=["analytics-access"])
 _Session = Annotated[Session, Depends(get_database_session, scope="function")]
@@ -30,6 +31,9 @@ _Site = Annotated[CurrentSiteContext, Depends(get_current_site_context)]
 class GrantResponse(BaseModel):
     grant_id: str
     site_id: int
+    store_id: int | None = None
+    report_source_scope_id: int | None = None
+    allowed_store_ids: list[int] = Field(default_factory=list)
     user_id: int
     username: str
     display_name: str
@@ -63,6 +67,12 @@ class AccessActivity(BaseModel):
     items: list[ActivityEntry]
 
 
+class AccessStore(BaseModel):
+    store_id: int
+    display_name: str
+    report_source_scope_id: int | None
+
+
 class AccessResponse(BaseModel):
     public_url: str | None
     service_name: Literal["clsen-sales-analytics"] = "clsen-sales-analytics"
@@ -71,6 +81,7 @@ class AccessResponse(BaseModel):
     read_only: Literal[True] = True
     can_manage_members: bool
     grants: list[GrantResponse]
+    available_stores: list[AccessStore] = Field(default_factory=list)
     activity: AccessActivity = Field(
         default_factory=lambda: AccessActivity(state="not_configured", items=[])
     )
@@ -79,6 +90,10 @@ class AccessResponse(BaseModel):
 class CreateGrantRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user_id: int | None = Field(default=None, ge=1)
+    store_id: int | None = Field(default=None, ge=1)
+    store_ids: list[Annotated[int, Field(ge=1, strict=True)]] | None = Field(
+        default=None, min_length=1, max_length=50
+    )
     days: int = Field(default=7, ge=1, le=365)
 
 
@@ -134,6 +149,12 @@ def access_status(
         site_id=site.site_id,
         site_code=site.site_code,
         can_manage_members="admin" in principal.roles,
+        available_stores=[
+            AccessStore.model_validate(row)
+            for row in accessible_stores(
+                session, site_id=site.site_id, principal=principal
+            )
+        ],
         grants=[
             GrantResponse.model_validate(g)
             for g in McpAccess(session, principal, site.site_id).list(
@@ -161,6 +182,8 @@ def create_grant(
         )
     result = McpAccess(session, principal, site.site_id).create(
         user_id=body.user_id,
+        store_id=body.store_id,
+        store_ids=body.store_ids,
         days=body.days,
         request_id=request.state.request_id,
     )

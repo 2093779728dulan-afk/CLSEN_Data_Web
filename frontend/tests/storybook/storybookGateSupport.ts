@@ -20,6 +20,17 @@ export async function openStory(page: Page, storyId: string): Promise<void> {
 }
 
 export async function prepareInteractiveStory(page: Page, storyId: string): Promise<void> {
+  if(storyId === "design-system-structure-and-navigation--form-dialog-template" || storyId === "design-system-structure-and-navigation--long-form-dialog-template") {
+    await expect(page.getByRole("dialog")).toBeVisible();
+  }
+
+  if(storyId.startsWith("patterns-operation-guidance--")) {
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect(page.getByRole("heading", {level:1})).toBeVisible();
+    if(storyId.endsWith("--card-patterns")) await expect(page.getByRole("region",{name:"卡片展示顺序"})).toBeVisible();
+    else await expect(page.getByRole("button",{name:"预览本次影响",exact:true})).toBeVisible();
+  }
+
   if (storyId.startsWith("production-fba-historical-receipt-tracking--")) {
     await page.getByRole("button", { name: /^SIM-HISTORY-ONLY/ }).click();
     await expect(page.getByRole("table", { name: "历史货件逐SKU汇总", exact: true })).toBeVisible();

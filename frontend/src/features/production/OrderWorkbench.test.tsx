@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
 import { ApiRequestError } from "../../api/client";
 import { ProductionWorkspace } from "./ProductionWorkspace";
-import type { Document } from "./types";
+import { setBusinessStore } from "../../api/businessStore";
+import type { Document, Source } from "./types";
 import { orderProductName, progressChanges, progressNumber } from "./orderProgress";
 import { orderPending } from "./orderPending";
 import { isBusinessWrite, productionDataChanged } from "../../api/productionReadCache";
@@ -34,6 +35,60 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("multi-store order mode", () => {
+  beforeEach(() => {
+    setBusinessStore(1);
+    const original = api.read.getMockImplementation()!;
+    const sku = { sku_id: "1001", label: "QA-Blue-M", store_id: "1", status: "active", code: "QA-Blue-M", catalog_version: "DEMO_LOCAL_ONLY-v1" };
+    api.read.mockImplementation(path => {
+      if (path === "/api/stores") return Promise.resolve({ items: [{ store_id: 1, display_name: "虚构广州店" }, { store_id: 2, display_name: "虚构武汉店" }] });
+      if (path.includes("/skus?")) return Promise.resolve({ items: path.includes("all_stores=true") ? [sku, { ...sku, sku_id: "1002", label: "QA-Black-L", store_id: "2" }] : [sku] });
+      if (path.includes("/warehouses?type=FBA")) return Promise.resolve({ items: [{ id: "901", name: "虚构FBA目的仓", type: "FBA", status: "ACTIVE" }], total: 1, page: 1, page_size: 50 });
+      return original(path);
+    });
+    api.write.mockResolvedValue({ ...order, status: "DRAFT" });
+  });
+  afterEach(() => setBusinessStore(undefined));
+
+  it("keeps each SKU's store, quantity and FBA destination when reopening multi-store mode", async () => {
+    mount("/production/orders?new=1");
+    const toggle = await screen.findByRole("checkbox", { name: "同单多店需求" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await userEvent.click(toggle);
+    await selectChoice(screen.getByRole("combobox", { name: "产品1" }), "1001");
+    fireEvent.change(screen.getByLabelText("产品1下单数量"), { target: { value: "12" } });
+    await userEvent.click(screen.getByRole("button", { name: "增加产品" }));
+    await selectChoice(screen.getByRole("combobox", { name: "产品2" }), "1002");
+    fireEvent.change(screen.getByLabelText("产品2下单数量"), { target: { value: "5" } });
+    const second = within(screen.getByRole("group", { name: "QA-Black-L" }));
+    await waitFor(() => expect(second.getByRole("option", { name: "虚构FBA目的仓" })).toBeInTheDocument());
+    await userEvent.selectOptions(second.getByRole("combobox", { name: "该店计划FBA（可后续确定）" }), "901");
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "产品2需求店铺1" })).toHaveTextContent("虚构武汉店"));
+    expect(screen.getByLabelText("产品2店铺1需求数量")).toHaveValue("5");
+    expect(within(screen.getByRole("group", { name: "QA-Black-L" })).getByRole("combobox", { name: "该店计划FBA（可后续确定）" })).toHaveValue("901");
+    expect(api.write).not.toHaveBeenCalled();
+  });
+
+  it("omits retained multi-store demands from a single-store draft command", async () => {
+    mount("/production/orders?new=1");
+    await selectChoice(await screen.findByLabelText(/生产工厂（一单一家）/), "3");
+    await selectChoice(screen.getByLabelText(/生产完成后入库仓库/), "900:1");
+    const toggle = await screen.findByRole("checkbox", { name: "同单多店需求" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await userEvent.click(toggle);
+    await selectChoice(screen.getByRole("combobox", { name: "产品1" }), "1001");
+    fireEvent.change(screen.getByLabelText("产品1下单数量"), { target: { value: "12" } });
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+    await waitFor(() => expect(api.write).toHaveBeenCalled());
+    const body = api.write.mock.calls.find(([path]) => path === "/api/production/orders")![1].body;
+    expect(body).not.toHaveProperty("store_attribution");
+    expect(body.lines).toEqual([{ sku_id: "1001", expected_units: "12", planned_production_units: null }]);
+  });
+});
 function mount(entry = "/production/orders/10", canWrite = true) {
   const router = createMemoryRouter([{ path: "/production/*", element: <AuthzGenerationProvider boundary={{ principalId: 1, roles: canWrite ? ["admin"] : ["viewer"], siteId: 1, siteConfigVersionId: 1 }} onRevoked={() => undefined}><ProductionWorkspace canWrite={canWrite} /></AuthzGenerationProvider> }], { initialEntries: [entry] });
   render(<RouterProvider router={router} />); return router;
@@ -61,6 +116,23 @@ it.each(["receive", "ship"])("opens %s without waiting for full inventory",async
   expect(api.read.mock.calls.some(([path])=>path==="/api/production/inventory/availability?projection=scopes")).toBe(true);
   expect(api.read.mock.calls.some(([path])=>path==="/api/production/inventory/availability")).toBe(false);
   expect(api.write).not.toHaveBeenCalled();
+});
+it("keeps the current seller demand when opening the legacy shipment form from factory view", async () => {
+  const original = api.read.getMockImplementation()!;
+  const whole: Document = { ...order, store_attribution: "MIXED", order_view: "factory" };
+  const own: Document = { ...order, store_attribution: "MIXED", order_view: "store", expected_units: "60", can_manage_order: false, lines: [{ ...order.lines![0]!, expected_units: "60", store_demand_id: "501" }] };
+  api.read.mockImplementation(path => path === "/api/production/orders/10?order_view=factory" ? Promise.resolve(whole) : path === "/api/production/orders/10" ? Promise.resolve(own) : path === "/api/stores" ? Promise.resolve({ items: [] }) : original(path));
+  api.write.mockResolvedValue({ id: "20", status: "DRAFT", revision: "1" });
+  mount("/production/orders/10?order_view=factory&tab=ship&operation=guided");
+  const dialog = await screen.findByRole("dialog", { name: "新建出货单" });
+  expect(await within(dialog).findByText("60件")).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+  await userEvent.type(await within(dialog).findByLabelText("QA-Blue-M本次出货"), "3");
+  await userEvent.click(within(dialog).getByRole("button", { name: "保存装箱草稿" }));
+  await waitFor(() => expect(api.write).toHaveBeenCalled());
+  const [path, options] = api.write.mock.calls[0]!;
+  expect(path).toBe("/api/production/shipments");
+  expect((options.body.sources as Source[])[0]!.allocations).toEqual([{ order_line_id: "101", store_demand_id: "501", units: "3" }]);
 });
 it("saves a user-created production status without submitting quantity changes", async () => {
   api.write.mockResolvedValue({ ...order, revision: "3", lines: order.lines!.map(line => ({ ...line, production_status: "面料待到厂" })) });
@@ -483,7 +555,7 @@ describe("unified production workbench", () => {
     const original = api.read.getMockImplementation()!;
     api.read.mockImplementation(path => path === "/api/production/inventory/documents/22" ? Promise.resolve({ id: "22", revision: "4", status: "DRAFT", kind: "IN", warehouse_id: "900", owner_id: mismatch === "owner" ? "9" : "1", business_date: "2026-10-25", reason: "original", lines: [{ sku_id: "1001", quality: "QUALIFIED", purpose: "PRODUCTION_RECEIPT", units: "6", production_allocations: [{ order_line_id: mismatch === "source" ? "999" : "101", units: "6" }] }] }) : original(path));
     mount("/production/orders/10?tab=receive&receipt_draft=22&operation=guided");
-    expect(await screen.findByText(mismatch === "owner" ? "入库草稿不属于当前仓库及货主" : "此记录保留完整来源关系")).toBeInTheDocument();
+    expect(await screen.findByText(mismatch === "owner" ? "入库草稿不属于当前仓库范围" : "此记录保留完整来源关系")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "下一步" })).not.toBeInTheDocument();
     expect(api.write).not.toHaveBeenCalled();
   });

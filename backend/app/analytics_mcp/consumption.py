@@ -3,12 +3,28 @@
 
 from typing import Any
 
-CONSUMPTION_VERSION = "clsen-sales-consumption-v2"
+CONSUMPTION_VERSION = "clsen-sales-consumption-v3"
 CONSUMPTION_CONTRACT: dict[str, Any] = {
     "schema_version": CONSUMPTION_VERSION,
     "facts_included": False,
     "scope": {
-        "fields": ["site_id", "report_source_scope_id", "query", "selection"],
+        "fields": [
+            "site_id",
+            "report_source_scope_id",
+            "query",
+            "selection",
+            "access_context.store_id",
+            "access_context.report_source_scope_id",
+            "access_context.credential_store_ids",
+            "access_context.credential_stores",
+        ],
+        "stores": (
+            "store_id只选择凭证固定授权的店铺；省略时使用明示默认店铺。"
+            "旧凭证不因账号新增权限扩权。逐次核权，不跨店混用预算、快照或分页，"
+            "不自动跨店汇总。credential_store_ids不是SKU或日期白名单。"
+            "credential_stores只列固定集合中当前仍有权店铺的名称、ID与来源，"
+            "不把店铺名称当稳定ID或把固定集合当当前可用清单。"
+        ),
         "rule": (
             "以本次返回的站点/来源范围、稳定ID和确切期间为准；"
             "不要扩成全公司或全部渠道。"

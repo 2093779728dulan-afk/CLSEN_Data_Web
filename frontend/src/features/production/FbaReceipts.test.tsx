@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -195,3 +195,17 @@ it("opens a posted manual record without restoring it as a fresh receipt",async(
  render(<AuthzGenerationProvider boundary={{principalId:1,roles:["data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=19"]}><FbaReceipts data={{identities:[],references:[],batches:[posted],events:[]} as unknown as FbaState} scope={scope} catalog={[{sku_id:"11",code:"SIM-M"}] as Sku[]} canWrite refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);
  expect(await screen.findByRole("region",{name:"原手工接收记录"})).toBeVisible();expect(screen.getAllByRole("dialog")).toHaveLength(1);expect(screen.getByRole("table",{name:"原手工单明细"})).toHaveTextContent("SIM-M3手工资料");expect(screen.queryByRole("button",{name:/确认新增|核对收货/})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
 });
+
+
+it.each([false,true])("pages legacy rows while retaining full report choices and edits (viewer=%s)",async viewer=>{
+ const scope={id:"1",warehouse_id:"3",owner_id:"1"} as FbaScope;
+ const rows=Array.from({length:101},(_,i)=>({source_row:i+2,quantity:"1",fingerprint:`SIM-${i}`,business_date:"2026-12-22",occurred_at:"2026-12-22T12:00:00-08:00",identity:{sku_id:"11",tracked:true},raw:{MSKU:`SIM-${i+2}`,"Event Type":"Receipts"},ledger_kind:"RECEIPT",bindings:[],existing_candidates:[],same_file_candidates:[]}));
+ const batch={id:"7",scope_id:"1",filename:"SIM-large.csv",digest:"a".repeat(64),revision:"1",status:"DRAFT",rows,resolved:[],issues:[],history:[],decisions:[]} as FbaBatch;
+ api.read.mockImplementation((path:string)=>Promise.resolve(path.includes("/batches/7")?batch:{items:[],total:0}));api.write.mockReset();api.write.mockResolvedValue({...batch,revision:"2"});
+ render(<AuthzGenerationProvider boundary={{principalId:1,roles:[viewer?"viewer":"data_manager"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><ReceiptRouter initialEntries={["/?fba_batch=7"]}><FbaReceipts data={{references:[],identities:[],batches:[batch],events:[]} as unknown as FbaState} scope={scope} catalog={[]} canWrite={!viewer} refresh={0} reload={()=>undefined}/></ReceiptRouter></AuthzGenerationProvider>);await act(async()=>{await Promise.resolve();});const table=document.querySelector<HTMLElement>('[aria-label="分类账核对"]')!;expect(table.querySelectorAll("tr")).toHaveLength(51);
+ const pager=document.querySelector<HTMLElement>('[aria-label="分类账分页"]')!;
+ const check=(row:number)=>document.querySelector<HTMLInputElement>(`[aria-label="选择原表第${row}行"]`)!;
+ if(viewer){fireEvent.click(within(pager).getByRole("button",{hidden:true,name:"下一页"}));expect(within(table).getByText("SIM-52",{exact:true})).toBeVisible();expect(api.write).not.toHaveBeenCalled();return;}fireEvent.click(screen.getByText("逐行核对与更正"));
+ fireEvent.click(check(2));
+ const first=check(2).closest("div")!.parentElement!;fireEvent.click(within(first).getByText("查看原文与处理决定 · 待核"));fireEvent.change(within(first).getByLabelText("第2行依据"),{target:{value:"SIM row evidence"}});const controls=document.querySelector<HTMLElement>('[aria-label="逐行核对分页"]')!;fireEvent.click(within(controls).getByRole("button",{hidden:true,name:"下一页"}));expect(check(2)).not.toBeInTheDocument();fireEvent.click(check(52));fireEvent.click(within(controls).getByRole("button",{hidden:true,name:"下一页"}));expect(check(102)).toBeChecked();expect(screen.getByText("确认所选99行接收").closest("button")).toBeDisabled();fireEvent.click(within(controls).getByRole("button",{hidden:true,name:"上一页"}));fireEvent.click(within(controls).getByRole("button",{hidden:true,name:"上一页"}));expect(check(2)).not.toBeChecked();const restored=check(2).closest("div")!.parentElement!;fireEvent.click(within(restored).getByText("查看原文与处理决定 · 待核"));expect(within(restored).getByLabelText("第2行依据")).toHaveValue("SIM row evidence");fireEvent.change(screen.getByText("本批核对依据").closest("div")!.querySelector("input")!,{target:{value:"SIM complete draft review"}});fireEvent.click(screen.getByText("保存核对草稿").closest("button")!);await waitFor(()=>expect(api.write).toHaveBeenCalledTimes(1));const submitted=api.write.mock.calls[0]![1] as {body:{decisions:{source_row:string;reason?:string}[]}};const decisions=submitted.body.decisions;expect(decisions).toHaveLength(101);expect(decisions.find((d:{source_row:string})=>d.source_row==="2")).toMatchObject({reason:"SIM row evidence"});
+},15000);

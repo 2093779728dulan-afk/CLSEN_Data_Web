@@ -671,6 +671,12 @@ class MySqlCatalogApprovalRepository:
             reason=reason,
         )
 
+        from app.catalog.ownership import import_product_scope, require_style_ownership
+
+        product_store, product_unassigned = import_product_scope(
+            connection, site_id, import_id
+        )
+
         _reconcile_draft_reservations(
             connection,
             import_id=import_id,
@@ -759,6 +765,16 @@ class MySqlCatalogApprovalRepository:
             revision_number = (
                 1 if prior is None else current_revision + (1 if changed else 0)
             )
+            if prior is not None and (
+                changed or payload.get("category_action", "keep") != "keep"
+            ):
+                require_style_ownership(
+                    connection,
+                    site_id,
+                    style_id,
+                    product_store,
+                    unassigned=product_unassigned,
+                )
             if changed:
                 revised = connection.execute(
                     sa.text(
@@ -1017,6 +1033,25 @@ class MySqlCatalogApprovalRepository:
                 1 if prior is None else current_revision + (1 if changed else 0)
             )
             if changed:
+                if prior is not None:
+                    require_style_ownership(
+                        connection,
+                        site_id,
+                        int(prior["style_id"]),
+                        product_store,
+                        unassigned=product_unassigned,
+                    )
+                target_style_row = next(
+                    item for item in style_rows if item.row_key == style_key
+                )
+                if target_style_row.payload.get("system_style_id") is not None:
+                    require_style_ownership(
+                        connection,
+                        site_id,
+                        style_id,
+                        product_store,
+                        unassigned=product_unassigned,
+                    )
                 revised = connection.execute(
                     sa.text(
                         """
@@ -1247,6 +1282,16 @@ class MySqlCatalogApprovalRepository:
                 },
             )
 
+        from app.catalog.ownership import retain_other_product_members
+
+        retain_other_product_members(
+            connection,
+            site_id=site_id,
+            import_id=import_id,
+            version_id=version_id,
+            base_id=base_id,
+        )
+
         if base_id is not None:
             replacement_keys = [
                 _source_decision_key(
@@ -1320,6 +1365,22 @@ class MySqlCatalogApprovalRepository:
                 target_key = _text(row.payload.get("target_sku_row_key")) or ""
                 if target_key not in sku_members:
                     raise CatalogApprovalValidationFailed()
+                target_style = sku_members[target_key][2]
+                if connection.scalar(
+                    sa.text(
+                        "SELECT COUNT(*) FROM product_catalog_style_members "
+                        "WHERE site_id=:site AND catalog_version_id=:base "
+                        "AND style_id=:style"
+                    ),
+                    {"site": site_id, "base": base_id, "style": target_style},
+                ):
+                    require_style_ownership(
+                        connection,
+                        site_id,
+                        target_style,
+                        product_store,
+                        unassigned=product_unassigned,
+                    )
                 connection.execute(
                     sa.text(
                         """
@@ -1393,6 +1454,17 @@ class MySqlCatalogApprovalRepository:
             version_id=version_id,
             import_id=import_id,
             sku_members=sku_members,
+        )
+
+        from app.catalog.ownership import record_import_ownership
+
+        record_import_ownership(
+            connection,
+            site_id=site_id,
+            actor_id=actor_user_id,
+            import_id=import_id,
+            version_id=version_id,
+            base_id=base_id,
         )
 
         next_catalog_revision = expected_catalog_publication_revision + 1

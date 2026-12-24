@@ -85,3 +85,18 @@ def test_opening_original_is_immutable_and_actor_site_scoped(tmp_path: Path) -> 
     (tmp_path / "opening-uploads/1/7" / f"{digest}.xlsx").write_bytes(b"changed")
     with pytest.raises(ApiError):
         read_source(str(tmp_path), 1, 7, digest)
+
+
+def test_opening_sources_are_store_scoped_with_explicit_legacy_access(
+    tmp_path: Path,
+) -> None:
+    raw = workbook([["SIM-BLUE-M", 7, 0, 0]])
+    old = retain_source(str(tmp_path), 1, 7, raw)
+    with pytest.raises(ApiError):
+        read_source(str(tmp_path), 1, 7, old, store_id=12)
+    assert read_source(str(tmp_path), 1, 7, old, store_id=11, legacy_store=True) == raw
+    new = retain_source(str(tmp_path), 1, 7, raw, store_id=12)
+    assert new == old
+    assert read_source(str(tmp_path), 1, 7, new, store_id=12) == raw
+    with pytest.raises(ApiError):
+        read_source(str(tmp_path), 1, 7, new, store_id=13)

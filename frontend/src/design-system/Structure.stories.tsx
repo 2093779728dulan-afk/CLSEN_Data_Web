@@ -3,6 +3,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { FormDialog } from "./FormDialog";
+import { FormField } from "./FormField";
+import { Input } from "./Input";
+import { Select } from "./Select";
 import { PageHeader } from "./PageHeader";
 import { Pagination } from "./Pagination";
 
@@ -34,6 +38,24 @@ function DialogExample() {
 export const DialogInteraction: Story = {
   render: () => <DialogExample />,
 };
+
+function FormDialogExample({ long = false }: { long?: boolean }) {
+  const [open, setOpen] = useState(true);
+  return <>
+    <Button onClick={() => setOpen(true)}>打开表单弹窗</Button>
+    <FormDialog open={open} onOpenChange={setOpen} title="绑定示例仓库" description="仅演示表单布局，所有资料均为虚构，不发送请求。"
+      onSubmit={event => { event.preventDefault(); setOpen(false); }}
+      actions={<><Button onClick={() => setOpen(false)}>取消</Button><Button type="submit" variant="primary">确认绑定</Button></>}>
+      <FormField label="仓库" required><Select autoFocus required defaultValue=""><option value="">请选择仓库</option><option value="sample">示例仓库</option></Select></FormField>
+      <FormField label="绑定原因" required><Input required placeholder="填写本次绑定依据" /></FormField>
+      {long && Array.from({ length: 12 }, (_, index) => <FormField key={index} label={`补充资料 ${index + 1}`}><Input placeholder="虚构的长表单字段" /></FormField>)}
+    </FormDialog>
+  </>;
+}
+
+/** Copy this composition for new business forms; keep command state in the caller. */
+export const FormDialogTemplate: Story = { render: () => <FormDialogExample /> };
+export const LongFormDialogTemplate: Story = { render: () => <FormDialogExample long /> };
 
 function PaginationExample() {
   const [page, setPage] = useState(2);

@@ -31,7 +31,7 @@ final class FbaSalesAccounting {
             String day=sale.path("business_date").asText();InventoryService.day(day);
             if(!seen.add(day+":"+sku)||sale.path("report_version_ids").isEmpty())throw InventoryService.error(409,"fba_report_reference_invalid","日报日期、SKU或发布版本不完整。");
             if(!InventoryService.day(day).isAfter(InventoryService.day(s.get("cutoff_on").toString())))throw InventoryService.error(409,"before_opening_cutoff","日报早于有效期初。");
-            inventory.identity(c.site(),input,sku);
+            inventory.storeIdentity(c,input,sku);
             if(db.queryForObject("SELECT COUNT(*) FROM fba_identity WHERE site_id=? AND scope_id=? AND sku_id=? AND tracked=TRUE",Long.class,c.site(),scope,sku)!=1)throw InventoryService.error(409,"fba_not_tracked","日报SKU尚未启用。");
             sourceSkus.add(sku);sourceDates.computeIfAbsent(sku,k->new TreeSet<>()).add(day);
             if(day.compareTo(snapshots.getOrDefault(sku+":QUALIFIED",""))<=0)continue;
@@ -43,7 +43,7 @@ final class FbaSalesAccounting {
         if(input.path("_report_sales_complete").asBoolean())for(var prior:db.queryForList("SELECT payload,business_date FROM fba_action WHERE site_id=? AND scope_id=? AND status='POSTED' AND JSON_EXTRACT(payload,'$.report_sales_key') IS NOT NULL",c.site(),scope)){
             var payload=json.readTree(prior.get("payload").toString());long sku=payload.path("report_sales").path("sku_id").asLong();String day=prior.get("business_date").toString();
             if(seen.contains(day+":"+sku)||day.compareTo(snapshots.getOrDefault(sku+":QUALIFIED",""))<=0)continue;
-            inventory.identity(c.site(),input,sku);sourceSkus.add(sku);sourceDates.computeIfAbsent(sku,k->new TreeSet<>()).add(day);
+            inventory.storeIdentity(c,input,sku);sourceSkus.add(sku);sourceDates.computeIfAbsent(sku,k->new TreeSet<>()).add(day);
             changes.merge(sku,payload.path("lines").get(0).path("units").asLong(),InventoryService::total);
         }
         var lines=new ArrayList<Map<String,Object>>();var balances=new ArrayList<Object>();

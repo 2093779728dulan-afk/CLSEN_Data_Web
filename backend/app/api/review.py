@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import (
     get_database_engine,
     get_database_session,
+    require_report_path_scope,
     require_roles,
     require_write_roles,
 )
@@ -59,7 +60,9 @@ from app.review.types import (
 )
 from app.validation.fields import FieldValue
 
-router = APIRouter(prefix="/api", tags=["review"])
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)], prefix="/api", tags=["review"]
+)
 _Manager = Annotated[Principal, Depends(require_write_roles("admin", "data_manager"))]
 _ManagerRead = Annotated[Principal, Depends(require_roles("admin", "data_manager"))]
 _Engine = Annotated[Engine, Depends(get_database_engine)]

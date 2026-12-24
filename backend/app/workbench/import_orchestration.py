@@ -38,6 +38,13 @@ from app.parsers.workflow import (
     ParseWorkflow,
     SuccessfulParse,
 )
+from app.report_access import (
+    batch_scope_predicate,
+    report_scope_parameters,
+    require_report_resource,
+)
+from app.report_scope import validated_report_scope
+from app.site_context import CurrentSiteContext
 
 type WorkbenchImportStatus = Literal[
     "workspace_ready",
@@ -222,8 +229,11 @@ def _result_from_payload(payload: object) -> WorkbenchImportResult:
 class MySqlWorkbenchImportRepository:
     """Short transactions and state projections used by the orchestrator."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self, engine: Engine, *, context: CurrentSiteContext | None = None
+    ) -> None:
         self._engine = engine
+        self._context = context
 
     def register_or_recover(
         self,
@@ -231,6 +241,10 @@ class MySqlWorkbenchImportRepository:
     ) -> WorkbenchImportResult | None:
         now = _mysql_timestamp(_utc_now())
         with self._engine.begin() as connection:
+            if self._context is not None:
+                require_report_resource(
+                    connection, self._context, "batch", command.batch_id
+                )
             connection.execute(
                 sa.text(
                     """
@@ -301,6 +315,10 @@ class MySqlWorkbenchImportRepository:
         """Recover a retried upload without claiming an unrelated duplicate."""
 
         with self._engine.connect() as connection:
+            if self._context is not None:
+                require_report_resource(
+                    connection, self._context, "batch", command.batch_id
+                )
             token = (
                 connection.execute(
                     sa.text(
@@ -349,6 +367,10 @@ class MySqlWorkbenchImportRepository:
         result: WorkbenchImportResult,
     ) -> WorkbenchImportResult:
         with self._engine.begin() as connection:
+            if self._context is not None:
+                require_report_resource(
+                    connection, self._context, "batch", command.batch_id
+                )
             existing = connection.scalar(
                 sa.text(
                     """
@@ -393,11 +415,14 @@ class MySqlWorkbenchImportRepository:
 
     def batch_state(self, batch_id: int) -> RowMapping:
         with self._engine.connect() as connection:
+            if self._context is not None:
+                require_report_resource(connection, self._context, "batch", batch_id)
             row = (
                 connection.execute(
                     sa.text(
                         """
                         SELECT batches.id AS batch_id, batches.site_id,
+                               batches.report_source_scope_id,
                                batches.site_config_version_id,
                                batches.status AS batch_status,
                                batches.report_date, batches.candidate_report_date,
@@ -441,10 +466,14 @@ class MySqlWorkbenchImportRepository:
         self,
         *,
         site_id: int,
+        report_source_scope_id: int | None = None,
         report_date: date,
         report_type: ReportType,
     ) -> bool:
         with self._engine.connect() as connection:
+            scope_id = validated_report_scope(
+                connection, site_id, report_source_scope_id
+            )
             value = connection.scalar(
                 sa.text(
                     """
@@ -456,6 +485,12 @@ class MySqlWorkbenchImportRepository:
                         LEFT JOIN dataset_publications AS publications
                             ON publications.dataset_id = datasets.id
                         WHERE datasets.site_id = :site_id
+                          AND COALESCE(datasets.report_source_scope_id, (
+                            SELECT a.report_source_scope_id
+                            FROM report_dataset_scope_assignments a
+                            WHERE a.dataset_id=datasets.id
+                              AND a.site_id=datasets.site_id
+                          )) <=> :scope_id
                           AND datasets.report_date = :report_date
                           AND datasets.report_type = :report_type
                           AND (drafts.version_id IS NOT NULL
@@ -465,6 +500,7 @@ class MySqlWorkbenchImportRepository:
                 ),
                 {
                     "site_id": site_id,
+                    "scope_id": scope_id,
                     "report_date": report_date,
                     "report_type": report_type,
                 },
@@ -473,6 +509,8 @@ class MySqlWorkbenchImportRepository:
 
     def sha256_hex(self, batch_id: int) -> str:
         with self._engine.connect() as connection:
+            if self._context is not None:
+                require_report_resource(connection, self._context, "batch", batch_id)
             value = connection.scalar(
                 sa.text(
                     """
@@ -492,15 +530,16 @@ class MySqlWorkbenchImportRepository:
         with self._engine.connect() as connection:
             values = connection.scalars(
                 sa.text(
-                    """
+                    f"""
                     SELECT id
-                    FROM import_batches
+                    FROM import_batches AS batches
                     WHERE confirmed_at IS NULL
+                      AND {batch_scope_predicate("batches", self._context)}
                     ORDER BY created_at DESC, id DESC
                     LIMIT :limit
                     """
                 ),
-                {"limit": limit},
+                {"limit": limit, **report_scope_parameters(self._context)},
             ).all()
         return tuple(int(value) for value in values)
 
@@ -603,6 +642,7 @@ class WorkbenchImportOrchestrator:
     ) -> WorkbenchImportResult:
         if self._repository.target_has_workspace(
             site_id=int(state["site_id"]),
+            report_source_scope_id=state.get("report_source_scope_id"),
             report_date=report_date,
             report_type=report_type,
         ):

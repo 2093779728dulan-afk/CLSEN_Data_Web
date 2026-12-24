@@ -1,3 +1,5 @@
+import { businessStoreBoundary } from "../../api/businessStore";
+import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
 import { receiptSuggestion } from "./orderProgress";
 import { Disclosure } from "../../design-system";
 import { ProductionConfirmDialog } from "./ProductionConfirmDialog";
@@ -58,7 +60,7 @@ function WarehouseDirectory({ canWrite }: { canWrite: boolean }) {
   const [refresh, setRefresh] = useState(0); const [editing, setEditing] = useState<DirectoryRecord | "new">(); const [notice, setNotice] = useState(""); const trigger = useRef<HTMLButtonElement>(null); const navigate = useNavigate();
   return <section className={styles.workspace}>{notice && <StatusMessage kind="success" title={notice} />}
     <WarehouseCenter canWrite={canWrite} refresh={refresh} reload={() => setRefresh(r => r + 1)} edit={setEditing} createRef={trigger} />
-    {editing && <DirectoryEditor key={typeof editing === "string" ? "new" : `warehouse:${editing.id}:${editing.revision}`} kind="warehouses" initial={editing === "new" ? undefined : editing} returnFocusTarget={trigger} onClose={() => setEditing(undefined)} onSaved={(value, withOpening) => { setEditing(undefined); if(withOpening)setOpening(value); setNotice("资料已保存，库存与历史单据未被改写。"); setRefresh(r => r + 1); void navigate(`/production/warehouses/${value.id}?tab=profile`); }} />}
+    {editing && <DirectoryEditor key={typeof editing === "string" ? "new" : `warehouse:${editing.id}:${editing.revision}`} kind="warehouses" initial={editing === "new" ? undefined : editing} returnFocusTarget={trigger} onClose={() => setEditing(undefined)} onSaved={(value, withOpening) => { setEditing(undefined); if(withOpening)setOpening(value); setNotice("资料已保存，库存与历史单据未被改写。"); setRefresh(r => r + 1); void navigate(value.access_changed ? "/production/warehouses" : `/production/warehouses/${value.id}?tab=profile`); }} />}
     {opening&&<WarehouseOpeningDialog warehouseId={opening.id} name={opening.name} close={()=>setOpening(undefined)} saved={()=>{setOpening(undefined);setRefresh(r=>r+1);void navigate(`/production/warehouses/${opening.id}?tab=stock`);}}/>}
   </section>;
 }
@@ -85,6 +87,12 @@ function LinkedRecord({ kind, id }: { kind: DirectoryKind; id: string }) {
 
 function DirectoryEditor({ kind, initial, onSaved, onClose, returnFocusTarget }: { kind: DirectoryKind; initial?: DirectoryRecord; onSaved: (r: DirectoryRecord, withOpening?: boolean) => void; onClose: () => void; returnFocusTarget: React.RefObject<HTMLButtonElement | null> }) {
   const [withOpening,setWithOpening]=useState(false);
+  const { roles } = useAuthzGeneration();
+  const storeConfigured = businessStoreBoundary().storeId !== undefined;
+  const canSetStores = roles.includes("admin");
+  const [storeMode, setStoreMode] = useState<"ALL" | "SELECTED">(initial?.store_use_mode ?? "ALL");
+  const [storeIds, setStoreIds] = useState<string[]>(initial?.store_ids ?? []);
+  const storeChoices = useLoad<{ items: { id: number; display_name: string; status: string }[] }>("/api/admin/stores", 0, kind === "warehouses" && storeConfigured && canSetStores);
   const sourceScopes=useLoad<{scopes:{id:number;seller_account_display_name:string;marketplace_scope_code:string}[]}>('/api/catalog/production-sources/capabilities');
   const factories = kind === "factories"; const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(["name", "region", "address", "operator", "contact", "phone", "timezone", "seller_account", "marketplace", "country", "notes", "external_code"].map(k => [k, typeof initial?.[k as keyof DirectoryRecord] === "string" ? initial[k as keyof DirectoryRecord] as string : ""])));
   const [status, setStatus] = useState(initial?.status || "ACTIVE"); const [type, setType] = useState(initial?.type || "OWN"); const [reason, setReason] = useState(""); const [dirty, setDirty] = useState(false); const [closing, setClosing] = useState(false);
@@ -96,9 +104,9 @@ function DirectoryEditor({ kind, initial, onSaved, onClose, returnFocusTarget }:
   const field = (key: string, label: string, max = 255) => <FormField key={key} label={label}><Input maxLength={max} value={values[key]} onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></FormField>;
   const statusField = <FormField label="状态"><select value={status} onChange={e => setStatus(e.target.value)}><option value="ACTIVE">启用</option><option value="INACTIVE">停用（历史保留）</option></select></FormField>;
   const relations = <div className={styles.relations}>
-    {factories && <p className={styles.relationHelp}>登记这家工厂经常送货的仓库，方便查阅。不代表仓库归工厂所有；下单时仍需单独选择入库仓，不会自动入库或改变库存、货权。</p>}
+    {factories && <p className={styles.relationHelp}>登记这家工厂经常送货的仓库，方便查阅。不代表仓库归工厂所有；下单时仍需单独选择入库仓，不会自动入库或改变库存。</p>}
     <Input aria-label="查找关联资料" type="search" value={query} placeholder="搜索名称或编号" onChange={e => { setQuery(e.target.value); setPage(1); }} />
-    <p>{factories ? `已选 ${links.length} 个常用仓库，可多选，也可暂不选择。` : `已选编号：${links.join("、") || "暂无"}。关联不转移货权，也不重复计算库存。`}</p>
+    <p>{factories ? `已选 ${links.length} 个常用仓库，可多选，也可暂不选择。` : `已选编号：${links.join("、") || "暂无"}。关联不改变库存，也不重复计算数量。`}</p>
     {links.filter(id => !related.value?.items.some(r => r.id === id)).map(id => <label key={id}><input type="checkbox" checked onChange={() => setLinks(v => v.filter(x => x !== id))} />已选编号 {id}（本页外）</label>)}
     {related.value?.items.map(r => <label key={r.id}><input type="checkbox" checked={links.includes(r.id)} onChange={e => setLinks(v => e.target.checked ? [...v, r.id] : v.filter(x => x !== r.id))} /><span>{r.name}{r.status === "INACTIVE" ? "（停用）" : ""}{factories && <small>{warehouseTypes[r.type || ""] || "仓库"} · W-{r.id}</small>}</span></label>)}
     {!related.value && !related.error && <p>正在读取可选资料…</p>}
@@ -107,7 +115,7 @@ function DirectoryEditor({ kind, initial, onSaved, onClose, returnFocusTarget }:
     {related.value && related.value.total > 50 && <Pagination page={page} totalItems={related.value.total} totalPages={Math.ceil(related.value.total / 50)} onPageChange={setPage} />}
   </div>;
   return <Dialog open dismissDisabled={command.busy || command.unknown} contentClassName={styles.factoryDialog} onOpenChange={open => { if (!open) close(); }} returnFocusTarget={returnFocusTarget} size="large" title={`${initial ? "编辑" : "新建"}${factories ? "工厂" : "仓库 / 地点"}`} >
-    <form className={`${styles.editor} ${styles.factoryEditor}`} onChangeCapture={() => setDirty(true)} onSubmit={e => { e.preventDefault(); command.submit(`${base}${kind}${initial ? `/${initial.id}` : ""}`, { ...values, status, ...(factories ? {} : { type }), [relationKey]: links, ...(initial ? { expected_revision: initial.revision, reason } : {}) }, initial ? "PUT" : "POST"); }}>
+    <form className={`${styles.editor} ${styles.factoryEditor}`} onChangeCapture={() => setDirty(true)} onSubmit={e => { e.preventDefault(); command.submit(`${base}${kind}${initial ? `/${initial.id}` : ""}`, { ...values, status, ...(factories ? {} : { type }), ...(!factories && type !== "FBA" && storeConfigured ? { store_use_mode: storeMode, store_ids: storeIds } : {}), [relationKey]: links, ...(initial ? { expected_revision: initial.revision, reason } : {}) }, initial ? "PUT" : "POST"); }}>
       <fieldset disabled={command.busy || command.unknown}>
         {factories ? <>
           <section className={styles.factorySection}>
@@ -117,7 +125,7 @@ function DirectoryEditor({ kind, initial, onSaved, onClose, returnFocusTarget }:
             {field("address", "详细地址", 500)}
           </section>
           <Disclosure className={styles.factoryDisclosure}><summary>更多资料（选填）<span>{status === "ACTIVE" ? "启用中" : "已停用"}</span></summary>
-            <div className={styles.disclosureBody}><div className={styles.formGrid}>{statusField}{field("operator", "运营方（不是货主）")}{field("timezone", "时区（例如 Asia/Shanghai）")}{field("external_code", "外部编号（可选）")}</div>{field("notes", "备注", 2000)}</div>
+            <div className={styles.disclosureBody}><div className={styles.formGrid}>{statusField}{field("operator", "运营方")}{field("timezone", "时区（例如 Asia/Shanghai）")}{field("external_code", "外部编号（可选）")}</div>{field("notes", "备注", 2000)}</div>
           </Disclosure>
           <Disclosure className={styles.factoryDisclosure}><summary>常用仓库（选填）<span>{links.length ? `已选 ${links.length} 个` : "暂不选择也能建厂"}</span></summary>{relations}</Disclosure>
         </> : <>
@@ -127,12 +135,13 @@ function DirectoryEditor({ kind, initial, onSaved, onClose, returnFocusTarget }:
               <FormField label="类型" required><select disabled={!!initial && initial.type !== "UNCLASSIFIED"} value={type} onChange={e => setType(e.target.value)}>{Object.entries(warehouseTypes).filter(([k]) => k !== (initial?.type === "FACTORY" ? "OWN" : "FACTORY") && (k !== "UNCLASSIFIED" || !!initial)).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></FormField>
               <FormField label="国家 / 地区" required><select required disabled={!!initial?.country} value={values.country} onChange={e=>{setValues(v=>({...v,country:e.target.value,region:''}));setDirty(true);}}><option value="">请选择国家 / 地区</option>{values.country&&!countries.includes(values.country)&&<option>{values.country}</option>}{warehouseCountries.map(country=><option key={country}>{country}</option>)}</select></FormField>
             </div>
+            {type !== "FBA" && storeConfigured && <section><h3>可用店铺</h3><FormField label="仓库使用范围" hint="共享仓余额只记一份。指定店铺为空时，任何店铺都不能使用；不删除已有单据或流水。"><select aria-label="仓库使用范围" disabled={!canSetStores} value={storeMode} onChange={event => { const mode = event.target.value as "ALL" | "SELECTED"; setStoreMode(mode); if (mode === "ALL") setStoreIds([]); }}><option value="ALL">全部店铺可用</option><option value="SELECTED">指定店铺可用</option></select></FormField>{storeMode === "SELECTED" && <div>{storeChoices.value?.items.map(store => <label key={store.id}><input type="checkbox" disabled={!canSetStores} checked={storeIds.includes(String(store.id))} onChange={event => setStoreIds(values => event.target.checked ? [...values, String(store.id)] : values.filter(id => id !== String(store.id)))} />{store.display_name}{store.status === "disabled" ? "（已停用）" : ""}</label>)}{storeIds.filter(id => !storeChoices.value?.items.some(store => String(store.id) === id)).map(id => <span key={id}>已选店铺 #{id} </span>)}{storeChoices.error && <StatusMessage kind="danger" title="可用店铺读取失败">{storeChoices.error}</StatusMessage>}</div>}{!canSetStores && <p>仓库可用店铺由管理员设置。</p>}</section>}
             {type === "FBA" && <div className={styles.formGrid}><FormField label="卖家店铺" required><select required disabled={!!initial} value={values.seller_account} onChange={e=>setValues(v=>({...v,seller_account:e.target.value,marketplace:'US'}))}><option value="">请选择已确认店铺</option>{initial?.seller_account&&<option value={initial.seller_account}>{sourceScopes.value?.scopes.find(s=>`scope:${s.id}`===initial.seller_account)?.seller_account_display_name||initial.seller_account}</option>}{sourceScopes.value?.scopes.filter(s=>s.marketplace_scope_code==="amazon_us"&&(!initial||`scope:${s.id}`!==initial.seller_account)).map(s=><option key={s.id} value={`scope:${s.id}`}>{s.seller_account_display_name}</option>)}</select></FormField><FormField label="站点" required><select required disabled={!!initial} value={values.marketplace} onChange={e=>setValues(v=>({...v,marketplace:e.target.value}))}><option value="">请选择站点</option><option value="US">美国站</option>{initial?.marketplace&&initial.marketplace!=='US'&&<option value={initial.marketplace}>{initial.marketplace}</option>}</select></FormField>{sourceScopes.error&&<StatusMessage kind="danger" title="店铺读取失败">{sourceScopes.error}</StatusMessage>}{sourceScopes.value&&!sourceScopes.value.scopes.some(s=>s.marketplace_scope_code==="amazon_us")&&<StatusMessage kind="warning" title="请先在商品准备流程中确认店铺"/>}</div>}
             <div className={styles.warehouseAddress}>{values.country==='中国'?<FactoryRegionPicker fixedCountry="中国" value={`中国${values.region?' / '+values.region:''}`} onChange={region=>setValues(v=>({...v,region:region.split(' / ').slice(1).join(' / ')}))}/>:field('region','所在地区')}{field("address", "地址", 500)}</div>
             <div className={styles.formGrid}>{field("contact", "联系人")}{field("phone", "联系方式")}</div>
           </section>
-          <Disclosure className={styles.factoryDisclosure}><summary>更多资料（选填）<span>{status === "ACTIVE" ? "启用中" : "已停用"}</span></summary><div className={styles.disclosureBody}><div className={styles.formGrid}>{statusField}{field("operator", "运营方（不是货主）")}{field("timezone", "时区（例如 Asia/Shanghai）")}{field("external_code", "外部仓码（可选）")}</div>{field("notes", "备注", 2000)}</div></Disclosure>
-          <Disclosure className={styles.factoryDisclosure}><summary>往来工厂（选填）<span>{links.length ? `已选 ${links.length} 家` : "可稍后补充"}</span></summary><p className={styles.directoryHint}>记录与本仓有往来的工厂，仅供查阅；不会自动指定订单、入库或转移货权。</p>{relations}</Disclosure>
+          <Disclosure className={styles.factoryDisclosure}><summary>更多资料（选填）<span>{status === "ACTIVE" ? "启用中" : "已停用"}</span></summary><div className={styles.disclosureBody}><div className={styles.formGrid}>{statusField}{field("operator", "运营方")}{field("timezone", "时区（例如 Asia/Shanghai）")}{field("external_code", "外部仓码（可选）")}</div>{field("notes", "备注", 2000)}</div></Disclosure>
+          <Disclosure className={styles.factoryDisclosure}><summary>往来工厂（选填）<span>{links.length ? `已选 ${links.length} 家` : "可稍后补充"}</span></summary><p className={styles.directoryHint}>记录与本仓有往来的工厂，仅供查阅；不会自动指定订单或入库。</p>{relations}</Disclosure>
         </>}
         {!factories&&!initial&&['中国','CN','China'].includes(values.country||'')&&['FACTORY','OWN','THIRD_PARTY'].includes(type)&&<label><input type="checkbox" checked={withOpening} onChange={e=>setWithOpening(e.target.checked)}/>创建后导入期初库存</label>}
         {initial && <div className={styles.factorySection}><FormField label="修改 / 停用原因" required><Input required maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} /></FormField>{status === "INACTIVE" && <StatusMessage kind="warning" title="停用不删除历史">{factories ? `当前有 ${initial.open_order_count || "0"} 张含开放明细的已确认订单。旧单仍可跟进，新单不能选择此工厂。` : "停用后将阻止此仓新库存操作；已有草稿仍保留，不能确认过账。"}</StatusMessage>}</div>}

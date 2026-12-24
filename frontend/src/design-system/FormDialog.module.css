@@ -1,0 +1,60 @@
+.dialog > header h2 {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.dialog > [data-dialog-body] {
+  display: flex;
+  overflow: hidden;
+}
+
+.form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.fields {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--space-5);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-6);
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.6;
+}
+
+.fields > fieldset {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fields p { margin: 0; }
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+@media (max-width: 600px) {
+  .fields { padding: var(--space-4); }
+  .actions { padding: var(--space-3) var(--space-4); }
+  .actions > button { flex: 1 1 auto; }
+}

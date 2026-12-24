@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { Disclosure } from "../../design-system";
 import { useEffect, useRef, useState } from "react";
 import { UploadCloud } from "lucide-react";
@@ -86,7 +87,7 @@ export function CatalogProductIntakePanel(props: Props) {
       {unknown && <StatusMessage kind="warning" title="请先核实原操作结果">当前输入已锁定，避免重复上传或保存。<Button disabled={busy} onClick={props.retryUnknown}>查询或重发原操作</Button></StatusMessage>}
       {data ? <>
         {legacy && <StatusMessage kind="info" title="这是历史清单，原记录继续保留">要使用本页的严格SKU检查，请重新上传原表。<LinkButton to={`/catalog/production-sources?entry=amazon-listing&listing=${data.import_id}`}>继续原核对流程</LinkButton></StatusMessage>}
-        <div className={styles.source}><strong>{data.source.source_name}</strong><span>{all.length}条记录</span><LinkButton reloadDocument download to={`/api/catalog/imports/${data.import_id}/file`}>下载原始表格</LinkButton></div>
+        <div className={styles.source}><strong>{data.source.source_name}</strong><span>{all.length}条记录</span><LinkButton reloadDocument download to={businessStoreUrl(`/api/catalog/imports/${data.import_id}/file`)}>下载原始表格</LinkButton></div>
         {scopeConflict&&<StatusMessage kind="warning" title="原资料的店铺归属与当前设置不一致，请核对后再继续。"/>}
         <Table title="本次导入店铺"><thead><tr><th>来源工作表</th><th>规格数</th><th>父级数</th><th>导入店铺</th></tr></thead><tbody>{data.source.sheets.map(sheet => <tr key={sheet.name}><th scope="row">{sheet.name}</th><td>{all.filter(row => row.sheet === sheet.name && row.suggested_type === "variant").length}</td><td>{all.filter(row => row.sheet === sheet.name && row.suggested_type === "parent").length}</td><td><FormField label={`${sheet.name} 对应店铺`} ><Select disabled={locked} value={bindings[sheet.name] || ""} onChange={event => props.bind(sheet.name, event.target.value)}><option value="">本次不导入</option>{scopes.map(scope => <option key={scope.id} value={scope.id}>{scope.seller_account_display_name} · {scope.marketplace_scope_code}</option>)}</Select></FormField></td></tr>)}</tbody></Table>
         {bound && !props.compared && <StatusMessage kind="warning" title="范围已改变，请重新核对"><Button disabled={locked} onClick={props.retryCompare}>重新核对当前目录</Button></StatusMessage>}

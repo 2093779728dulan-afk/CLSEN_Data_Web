@@ -43,3 +43,17 @@ it('protects unsaved selections when closing', async () => {
   await userEvent.click(screen.getByRole('button', { name: '放弃修改' }));
   expect(close).toHaveBeenCalledOnce();
 });
+
+
+it('selects and clears only current visible members, retaining hidden choices', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  render(<StyleDisplayPicker scope="current_store" styles={styles} selected={['1','other-store']} busy={false} unknown={false} save={save} close={vi.fn()} onDirtyChange={vi.fn()} />);
+  expect(screen.getByRole('dialog', { name: '设置当前店铺展示款号' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '全选' }));
+  await userEvent.click(screen.getByRole('button', { name: '保存展示款号' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(['other-store','1','2']));
+  await userEvent.click(screen.getByRole('button', { name: '清空选择' }));
+  expect(screen.getByRole('button', { name: '保存展示款号' })).toBeDisabled();
+  expect(screen.getByText('请选择至少一个款号。')).toBeVisible();
+  expect(screen.getByText('已选 0 款，可选 2 款')).toBeVisible();
+});

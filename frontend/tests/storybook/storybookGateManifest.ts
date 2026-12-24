@@ -1,3 +1,19 @@
+export const FORM_DIALOG_TEMPLATE_STORY_IDS = [
+  "design-system-structure-and-navigation--form-dialog-template",
+  "design-system-structure-and-navigation--long-form-dialog-template",
+] as const;
+
+export const OPERATION_GUIDANCE_STORY_IDS = [
+  "patterns-operation-guidance--order",
+  "patterns-operation-guidance--receipt",
+  "patterns-operation-guidance--packing",
+  "patterns-operation-guidance--fba-receiving",
+  "patterns-operation-guidance--unknown-result",
+  "patterns-operation-guidance--read-only",
+  "patterns-operation-guidance--long-content",
+  "patterns-operation-guidance--card-patterns",
+] as const;
+
 export const FBA_RECEIPT_TRACKING_STORY_IDS = [
   "production-fba-historical-receipt-tracking--pending-evidence",
   "production-fba-historical-receipt-tracking--partially-covered",
@@ -396,6 +412,7 @@ export const CATALOG_REVIEW_STORY_IDS = [
 ] as const;
 
 export const STORY_IDS = [
+  ...FORM_DIALOG_TEMPLATE_STORY_IDS,
   ...SEARCH_SELECT_STORY_IDS,
   "design-system-interaction-feedback--click-spark-states",
   "design-system-actions-and-status--button-states",
@@ -416,6 +433,7 @@ export const STORY_IDS = [
 ] as const;
 
 export const RESPONSIVE_STORY_IDS = [
+  ...FORM_DIALOG_TEMPLATE_STORY_IDS,
   ...SEARCH_SELECT_STORY_IDS,
   "design-system-interaction-feedback--click-spark-states",
   "design-system-actions-and-status--save-feedback",
@@ -585,6 +603,8 @@ export const TABLE_HEADER_STORY_IDS = [
 ] as const;
 
 export const VISUAL_STORY_IDS = [
+  ...FORM_DIALOG_TEMPLATE_STORY_IDS,
+  ...OPERATION_GUIDANCE_STORY_IDS,
   ...SEARCH_SELECT_STORY_IDS,
   ...FBA_REPORT_HISTORY_STORY_IDS,
   ...OPERATIONS_EXPERIENCE_STORY_IDS,

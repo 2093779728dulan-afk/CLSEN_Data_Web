@@ -20,6 +20,15 @@ const recovery = {
 afterEach(() => sessionStorage.clear());
 
 describe("reviewRecovery", () => {
+  it("keeps each store's saved queue separate and does not adopt old unknown scope", () => {
+    saveReviewRecovery(identity, recovery);
+    saveReviewRecovery({ ...identity, storeId: 11 }, recovery);
+    expect(loadReviewRecovery({ ...identity, storeId: 12 })).toBeUndefined();
+    expect(loadReviewRecovery({ ...identity, storeId: 11 })).toEqual(recovery);
+    expect(loadReviewRecovery(identity)).toEqual(recovery);
+    clearReviewRecoveryForIdentity(identity.siteId, identity.userId);
+    expect(sessionStorage.length).toBe(0);
+  });
   it("includes schema, site, user, and report date in the storage key", () => {
     expect(reviewRecoveryKey(identity)).toBe(
       `clsen:review-flow:v${REVIEW_RECOVERY_SCHEMA_VERSION}:site:7:user:9:date:2026-08-10`,

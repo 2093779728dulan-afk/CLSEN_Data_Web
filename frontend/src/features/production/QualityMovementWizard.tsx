@@ -11,7 +11,7 @@ type Balance = QualityBalance & { sku_id: string; warehouse_id: string; owner_id
 const qualityNames: Record<string, string> = { QUALIFIED: "合格", PENDING: "待检", DEFECTIVE: "次品" };
 const steps = ["选择商品", "填写状态与数量", "日期与依据", "核对并确认"];
 
-export function QualityMovementWizard({ step, lines, skus, balances, warehouse, warehouseName, owner, ownerName, date, reason, dirty, draftId, preview, busy, unknown, feedback, formRef, lineError, quantityError, change, changeDate, changeReason, add, remove, go, advance, previewAgain, confirm, close, inventoryState, refreshInventory }: {
+export function QualityMovementWizard({ step, lines, skus, balances, warehouse, warehouseName, owner, date, reason, dirty, draftId, preview, busy, unknown, feedback, formRef, lineError, quantityError, change, changeDate, changeReason, add, remove, go, advance, previewAgain, confirm, close, inventoryState, refreshInventory }: {
   step: number; lines: QualityLine[]; skus: Sku[]; balances: Balance[]; warehouse: string; warehouseName: string; owner: string; ownerName: string;
   date: string; reason: string; dirty: boolean; draftId?: string; preview?: QualityPreview; busy: boolean; unknown: boolean; feedback: ReactNode;
   inventoryState: "ready" | "loading" | "error"; refreshInventory: () => void;
@@ -24,7 +24,7 @@ export function QualityMovementWizard({ step, lines, skus, balances, warehouse, 
   const total = lines.reduce((sum, line) => sum + (/^[0-9]+$/.test(line.units) ? BigInt(line.units) : 0n), 0n);
   const summaries = [lines.map(label).join("、"), lines.map(line => `${qualityNames[line.quality] || "待选择"} → ${qualityNames[line.target_quality || ""] || "待选择"}${line.units ? ` · ${count(line.units)}件` : ""}`).join("；"), date, "确认此次实际变化"];
   const confirmation = lines.length === 1 ? lines[0]!.purpose === "LOCATION" ? `确认移动${count(lines[0]!.units)}件货物库位` : `确认将${count(lines[0]!.units)}件${qualityNames[lines[0]!.quality]}转为${qualityNames[lines[0]!.target_quality || ""]}` : `确认${lines.length}项货品变化`;
-  return <Dialog open onOpenChange={open => { if (!open) close(); }} title="登记质量变化" description={`${warehouseName} · ${ownerName}`} closeLabel="关闭质量登记" size="large" closeOnOutsideClick={false} dismissDisabled={busy || unknown} contentClassName={styles.dialog}>
+  return <Dialog open onOpenChange={open => { if (!open) close(); }} title="登记质量变化" description={warehouseName} closeLabel="关闭质量登记" size="large" closeOnOutsideClick={false} dismissDisabled={busy || unknown} contentClassName={styles.dialog}>
     <form ref={formRef} className={styles.form} onSubmit={event => { event.preventDefault(); if (step < 3) advance(); }}>
       <div className={styles.layout}>
         <aside className={styles.rail}>

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import { useLocation, useSearchParams } from "react-router-dom";
 
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
+import { workspaceStoreSearch } from "../../api/businessStore";
 import { loadStyleLedger } from "./productAnalyticsApi";
 import type { StyleLedgerResponse } from "./productAnalyticsTypes";
 import {
@@ -32,7 +33,7 @@ export function ProductLedgerPage({ today }: { today: string }) {
   const [parameters, setParameters] = useSearchParams();
   const raw = parameters.toString();
   const view = useMemo(() => parseProductLedgerSearch(new URLSearchParams(raw), today), [raw, today]);
-  const canonical = useMemo(() => serializeProductLedgerSearch(view).toString(), [view]);
+  const canonical = workspaceStoreSearch(serializeProductLedgerSearch(view)).toString();
   const key = requestKey(view);
   const scope = requestKey({ ...view, sort: "units", direction: "desc" });
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
@@ -82,7 +83,7 @@ export function ProductLedgerPage({ today }: { today: string }) {
       : change.fact_basis === "current" ? { catalog_version: null } : {};
     const next = updateProductLedgerView(current, { ...factChange, ...change });
     pendingUpdate.current = { locationKey: location.key, view: next };
-    setParameters(serializeProductLedgerSearch(next), { replace, state: location.state as { reportUrl?: string; dailyUrl?: string; restoreFocus?: string } | null });
+    setParameters(workspaceStoreSearch(serializeProductLedgerSearch(next)), { replace, state: location.state as { reportUrl?: string; dailyUrl?: string; restoreFocus?: string } | null });
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();

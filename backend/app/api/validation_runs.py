@@ -9,7 +9,11 @@ from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 
-from app.api.dependencies import get_database_engine, require_write_roles
+from app.api.dependencies import (
+    get_database_engine,
+    require_report_path_scope,
+    require_write_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.validation.repository import MySqlValidationRepository
@@ -22,7 +26,11 @@ from app.validation.types import (
     ValidationTransactionBusy,
 )
 
-router = APIRouter(prefix="/api/validation-runs", tags=["validation-runs"])
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/validation-runs",
+    tags=["validation-runs"],
+)
 _Manager = Annotated[Principal, Depends(require_write_roles("admin", "data_manager"))]
 _Engine = Annotated[Engine, Depends(get_database_engine)]
 _IdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]

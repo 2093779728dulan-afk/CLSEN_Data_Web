@@ -1,5 +1,17 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { workspaceStoreSearch } from "../../api/businessStore";
+
+/** Carry the current catalog boundary through list, drawer, detail and return links. */
+export function catalogContextSearch(scopeId: number | undefined, current: URLSearchParams): string {
+  const search = new URLSearchParams();
+  if (scopeId) search.set("scope", String(scopeId));
+  if (current.get("ownership") === "unassigned") search.set("ownership", "unassigned");
+  const store = current.get("store_id");
+  if (store) search.set("store_id", store);
+  const value = workspaceStoreSearch(search).toString();
+  return value ? `?${value}` : "";
+}
 
 export type CatalogListState = { query: string; status: "all" | "enabled" | "disabled"; sort: string; page: number; view: "cards" | "table" };
 const initialList: CatalogListState = { query: "", status: "all", sort: "code", page: 1, view: "cards" };

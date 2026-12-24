@@ -319,6 +319,7 @@ def _build_app(
     from app.api.review_workspace import router as review_workspace_router
     from app.api.sales_identity_links import router as sales_identity_links_router
     from app.api.sales_reports import router as sales_reports_router
+    from app.api.stores import router as stores_router
     from app.api.style_analysis import router as style_analysis_router
     from app.api.style_analytics import router as style_analytics_router
     from app.api.validation_runs import router as validation_runs_router
@@ -326,6 +327,7 @@ def _build_app(
     from app.api.workbench import router as workbench_router
 
     application.include_router(auth_router)
+    application.include_router(stores_router)
     application.include_router(production_router)
     application.include_router(manual_tables_router)
     application.include_router(batch_reviews_router)

@@ -7,11 +7,15 @@ import hashlib
 from datetime import date, datetime
 from io import BytesIO
 from typing import Any
-from zipfile import ZipFile
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile, ZipFile
 
 import openpyxl  # type: ignore[import-untyped]
 from openpyxl.styles import Font, PatternFill  # type: ignore[import-untyped]
 from openpyxl.utils import get_column_letter  # type: ignore[import-untyped]
+from openpyxl.utils.exceptions import (  # type: ignore[import-untyped]
+    InvalidFileException,
+)
 
 from app.api.errors import ApiError
 from app.production.source_registry import validate_upload
@@ -19,6 +23,8 @@ from app.production.source_registry import validate_upload
 HEADERS = ("下单日期", "款号", "SKU", "订单数量")
 FIELDS = ("order_date", "style_code", "sku_code", "expected_units")
 VERSION = "order-table-v4"
+MIXED_VERSION = "order-table-v5"
+STORE_HEADER = "店铺ID"
 
 
 def value(raw: Any) -> str:
@@ -71,7 +77,19 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
             )
     # keep_links=False discards stale links in auxiliary sheets without opening them.
     # Only the four explicit business cells below can supply values; formulas fail.
-    book = openpyxl.load_workbook(BytesIO(raw), data_only=False, keep_links=False)
+    try:
+        book = openpyxl.load_workbook(BytesIO(raw), data_only=False, keep_links=False)
+    except (
+        BadZipFile,
+        InvalidFileException,
+        ParseError,
+        ValueError,
+        OSError,
+        KeyError,
+    ) as error:
+        raise ApiError(
+            422, "invalid_workbook", "下单表内容无法读取，请另存为XLSX后重新导入。"
+        ) from error
     try:
         candidates = []
         if len(book.worksheets) > 10:
@@ -115,31 +133,58 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
         excluded: list[int] = []
         total = 0
         seen = set()
-        last_field_row = max(
+        last_detail_value_row = max(
             (
                 n
                 for n in range(2, sheet.max_row + 1)
-                if any(value(sheet.cell(n, c).value) for c in columns)
+                if any(value(sheet.cell(n, c).value) for c in columns[1:])
             ),
             default=1,
         )
+        store_heads = [value(c.value) for c in sheet[1]]
+        mixed = STORE_HEADER in store_heads
+        if mixed and store_heads.count(STORE_HEADER) != 1:
+            raise ApiError(422, "order_duplicate_header", "店铺ID表头只能保留一列。")
+        store_column = store_heads.index(STORE_HEADER) + 1 if mixed else None
         qty_column = get_column_letter(columns[3])
+        footer_seen = False
         for n in range(2, sheet.max_row + 1):
             cells = [sheet.cell(n, c) for c in columns]
             vals = [value(c.value) for c in cells]
             dt, style, code, amount = vals
             if not any(vals):
                 continue
+            # A dated, otherwise empty tail is layout only after a proven footer.
+            # Extra text, store IDs, quantities and date formulas still need review.
+            if footer_seen and n > last_detail_value_row and dt and not any(vals[1:]):
+                date_only = True
+                for cell in sheet[n]:
+                    if cell.value is None:
+                        continue
+                    if (
+                        store_heads[cell.column - 1] not in {"下单日期", "出货日期"}
+                        or cell.data_type == "f"
+                    ):
+                        date_only = False
+                        break
+                    try:
+                        date.fromisoformat(value(cell.value))
+                    except ValueError:
+                        date_only = False
+                        break
+                if date_only:
+                    excluded.append(n)
+                    continue
             footer = (
                 not style
                 and not code
-                and not dt
-                and n == last_field_row
+                and cells[0].data_type != "f"
+                and n == last_detail_value_row
                 and bool(rows)
                 and (
                     amount.upper().replace(" ", "")
                     == f"=SUM({qty_column}2:{qty_column}{n - 1})"
-                    or amount == str(total)
+                    or (not dt and amount == str(total))
                 )
             )
             if (
@@ -148,6 +193,7 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
                 or code in {"合计", "总计"}
                 or tuple(vals) == HEADERS
             ):
+                footer_seen = footer_seen or footer
                 excluded.append(n)
                 continue
             problems = []
@@ -170,11 +216,20 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
                     "订单数量须为明确的正整数，不能使用空白、0、负数或公式。"
                     "超出Excel安全精度的大整数请使用文字单元格。"
                 )
-            if code in seen:
+            store_id = value(sheet.cell(n, store_column).value) if store_column else ""
+            if store_column and (
+                not store_id.isascii()
+                or not store_id.isdecimal()
+                or store_id.startswith("0")
+                or sheet.cell(n, store_column).data_type == "f"
+            ):
+                problems.append("多店下单须填写有效的店铺ID；空白不自动归当前店铺。")
+            identity_key = (code, store_id) if mixed else code
+            if identity_key in seen:
                 problems.append(
                     "同一张下单表存在重复SKU，请核对明确数量；不会自动合并。"
                 )
-            seen.add(code)
+            seen.add(identity_key)
             if sheet.row_dimensions[n].hidden:
                 problems.append("该明细行被隐藏，请核对后取消隐藏再导入。")
             if any(
@@ -191,6 +246,9 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
                 "cells": dict(zip(FIELDS, [c.coordinate for c in cells], strict=True)),
             }
             row: dict[str, Any] = dict(zip(FIELDS, vals, strict=True))
+            if mixed:
+                row["store_id"] = store_id
+                ref["cells"]["store_id"] = sheet.cell(n, store_column).coordinate
             row.update(
                 source_row=n,
                 source_ref=ref,
@@ -219,18 +277,20 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
         if "说明" in book.sheetnames:
             metadata = {
                 value(r[0].value): value(r[1].value)
-                for r in book["说明"].iter_rows(max_row=8, max_col=2)
+                for r in book["说明"].iter_rows(max_row=9, max_col=2)
             }
-            if metadata.get("格式版本") == VERSION:
+            if metadata.get("格式版本") in {VERSION, MIXED_VERSION}:
                 export_source = {
                     "site_id": metadata.get("来源站点", ""),
                     "order_id": metadata.get("来源订单ID", ""),
                     "revision": metadata.get("来源修订", ""),
+                    "order_view": metadata.get("读取范围", ""),
                 }
         return {
             "sample_id": "",
             "filename": filename,
-            "format_version": VERSION,
+            "format_version": MIXED_VERSION if mixed else VERSION,
+            "mixed_stores": mixed,
             "source_digest": hashlib.sha256(raw).hexdigest(),
             "sheet": sheet.title,
             "excluded_sheets": [s for s in book.sheetnames if s != sheet.title],
@@ -253,7 +313,20 @@ def standard_order_workbook(source: dict[str, Any]) -> bytes:
     sheet = book.active
     sheet.title = "预计订单_v1"
     sheet.append(["业务订单号（可选）", "下单日期", "SKU", "预计数量", "备注"])
+    values: dict[str, dict[str, Any]] = {}
     for row in source["rows"]:
+        key = row["sku_code"]
+        if source.get("mixed_stores") and key in values:
+            if (
+                str(values[key]["expected_units"]).isdecimal()
+                and str(row["expected_units"]).isdecimal()
+            ):
+                values[key]["expected_units"] = str(
+                    int(values[key]["expected_units"]) + int(row["expected_units"])
+                )
+        else:
+            values[key if source.get("mixed_stores") else str(len(values))] = dict(row)
+    for row in values.values():
         sheet.append(
             ["", row["order_date"], row["sku_code"], row["expected_units"], ""]
         )
@@ -266,13 +339,28 @@ def standard_order_workbook(source: dict[str, Any]) -> bytes:
 
 
 def render_order_table(
-    document: dict[str, Any] | None, catalog: dict[str, Any], *, site_id: int
+    document: dict[str, Any] | None,
+    catalog: dict[str, Any],
+    *,
+    site_id: int,
+    mixed_stores: bool = False,
+    stores: list[dict[str, Any]] | None = None,
 ) -> bytes:
     book = openpyxl.Workbook()
     sheet = book.active
-    sheet.title = "下单明细_v4"
-    sheet.append(HEADERS)
+    mixed = mixed_stores or (document or {}).get("store_attribution") == "MIXED"
+    sheet.title = "下单明细_v5" if mixed else "下单明细_v4"
+    sheet.append((*HEADERS, STORE_HEADER) if mixed else HEADERS)
     missing = []
+    if mixed and stores:
+        guide = book.create_sheet("店铺说明")
+        guide.append(["店铺ID", "店铺名称"])
+        for store in stores:
+            guide.append([str(store["store_id"]), store["display_name"]])
+        for row in guide:
+            for cell in row:
+                cell.data_type = "s"
+        style_business_sheet(guide, (22, 40))
     for line in (document or {}).get("lines", []):
         identity = catalog.get(str(line["sku_id"]), {})
         dt = (document or {}).get("business_date")
@@ -283,7 +371,14 @@ def render_order_table(
             identity.get("code", ""),
             int(qty) if len(qty) <= 15 else qty,
         ]
-        sheet.append(values)
+        demands = line.get("store_demands", []) if mixed else []
+        if demands:
+            for demand in demands:
+                demand_values = list(values)
+                demand_values[3] = str(demand["expected_units"])
+                sheet.append([*demand_values, str(demand["store_id"])])
+        else:
+            sheet.append(values)
         for c in (2, 3):
             sheet.cell(sheet.max_row, c).data_type = "s"
             sheet.cell(sheet.max_row, c).number_format = "@"
@@ -294,6 +389,11 @@ def render_order_table(
                 f"第{sheet.max_row}行（商品规格ID {line['sku_id']}）"
                 "身份编码或日期待核，保留原数量"
             )
+    for row in sheet.iter_rows(min_row=2):
+        for column in (2, 3, *((5,) if mixed else ())):
+            row[column - 1].data_type = "s"
+            row[column - 1].number_format = "@"
+        row[0].number_format = "yyyy-mm-dd"
     if document:
         plan = book.create_sheet("生产计划")
         plan.append(["商品规格ID", "下单数量", "计划生产数量", "调整原因"])
@@ -313,7 +413,7 @@ def render_order_table(
         style_business_sheet(plan, (20, 18, 20, 60))
         note = book.create_sheet("说明")
         for row in [
-            ("格式版本", VERSION),
+            ("格式版本", MIXED_VERSION if mixed else VERSION),
             ("来源站点", str(site_id)),
             ("来源订单ID", str(document["id"])),
             ("来源修订", str(document["revision"])),
@@ -321,9 +421,16 @@ def render_order_table(
             ("订单状态", document.get("status", "")),
             (
                 "资料用途",
-                "本单全部规格的计划下单数量；不是库存、实际出货或待办差额。回导先核对原单，不新增第二笔订单；更改请回原订单更正。",
+                (
+                    "当前店铺需求明细，属于整单局部；"
+                    if document.get("order_view") == "store"
+                    else "本单全部规格的计划下单数量；"
+                )
+                + "不是库存、实际出货或待办差额。回导先核对原单，不新增第二笔订单；"
+                "更改请回原订单更正。",
             ),
             ("待核事项", "；".join(missing) or "无"),
+            ("读取范围", (document or {}).get("order_view", "")),
         ]:
             note.append(row)
         note.column_dimensions["A"].width = 20

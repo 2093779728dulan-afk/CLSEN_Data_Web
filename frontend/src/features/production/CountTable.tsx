@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { writeApi } from "../../api/client";
@@ -35,7 +36,7 @@ export function CountTableImport({ warehouse, owner, locked, onBusy, onApply }: 
     } catch(e) {if(same())setError(e instanceof Error?e.message:"盘点表读取失败。");}
     finally {if(active.current){setBusy(false);onBusy(false);}}
   }
-  return <section className={countStyles.importSection} aria-label="盘点表格导入"><div className={countStyles.importToolbar}><Input className={countStyles.fileInput} type="file" aria-label="盘点XLSX文件（不超过2MB）" accept=".xlsx" disabled={locked || busy || !warehouse} onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);event.target.value="";}}/><div className={countStyles.importActions}><LinkButton variant="quiet" reloadDocument download to={`/api/production/inventory/count-table/template?${query}`}>下载盘点模板</LinkButton><LinkButton variant="quiet" to="/production/stock/intake?method=table&layout=raw">整理其他格式表格</LinkButton></div></div>{busy && <p role="status">正在读取盘点表…</p>}{error && <StatusMessage kind="danger" title="导入未完成，原填写内容已保留">{error}</StatusMessage>}</section>;
+  return <section className={countStyles.importSection} aria-label="盘点表格导入"><div className={countStyles.importToolbar}><Input className={countStyles.fileInput} type="file" aria-label="盘点XLSX文件（不超过2MB）" accept=".xlsx" disabled={locked || busy || !warehouse} onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);event.target.value="";}}/><div className={countStyles.importActions}><LinkButton variant="quiet" reloadDocument download to={businessStoreUrl(`/api/production/inventory/count-table/template?${query}`)}>下载盘点模板</LinkButton><LinkButton variant="quiet" to="/production/stock/intake?method=table&layout=raw">整理其他格式表格</LinkButton></div></div>{busy && <p role="status">正在读取盘点表…</p>}{error && <StatusMessage kind="danger" title="导入未完成，原填写内容已保留">{error}</StatusMessage>}</section>;
 }
 
 export function CountTable({ lines, skus, balanceFor, change, add, remove, errorFor }: {

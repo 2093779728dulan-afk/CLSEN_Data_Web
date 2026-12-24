@@ -3,6 +3,7 @@ import {
   revokeSessionBoundary,
 } from "./sessionRevocation";
 import { isBusinessWrite, productionDataChanged } from "./productionReadCache";
+import { businessStoreBoundary, businessStoreHeaders } from "./businessStore";
 
 type ApiErrorPayload = {
   error?: {
@@ -215,10 +216,13 @@ export async function requestApi<T>(
   safeErrorFields: readonly SafeErrorField[] = LEGACY_ERROR_FIELDS,
   responseType: "json" | "blob" = "json",
 ): Promise<T> {
+  const boundary = businessStoreBoundary();
   const response = await fetch(path, {
     credentials: "same-origin",
     ...init,
+    headers: businessStoreHeaders(init?.headers),
   });
+  if (boundary.revision !== businessStoreBoundary().revision) throw new DOMException("店铺已切换，旧请求结果已丢弃。", "AbortError");
   if (!response.ok) {
     if (
       response.status === 401 &&
@@ -244,6 +248,7 @@ export async function requestApi<T>(
   }
   if (isBusinessWrite(path, init?.method ?? "GET")) productionDataChanged(path);
   const result: unknown = response.status === 204 ? undefined : await (responseType === "blob" ? response.blob() : response.json());
+  if (boundary.revision !== businessStoreBoundary().revision) throw new DOMException("店铺已切换，旧请求结果已丢弃。", "AbortError");
   return result as T;
 }
 

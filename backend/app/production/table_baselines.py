@@ -11,6 +11,8 @@ from app.api.errors import ApiError
 from app.production.source_registry import (
     _UPLOAD_LOCK,
     _area,
+    _legacy_area,
+    legacy_sources_allowed,
     register_upload,
     uploaded_bytes,
 )
@@ -48,7 +50,15 @@ def remember_baseline(
                 {
                     "key": str(row["sku_id"]),
                     "label": row["sku_label"],
-                    "values": {"下单数量": str(row["expected_units"])},
+                    "values": {
+                        "下单数量": str(row["expected_units"]),
+                        **{
+                            f"店铺{demand['store_id']}需求": str(
+                                demand["expected_units"]
+                            )
+                            for demand in row.get("store_demands", [])
+                        },
+                    },
                     "row": positions.get(str(row["sku_id"]), i),
                 }
             )
@@ -113,6 +123,13 @@ def remember_baseline(
         "source_kind": source_kind,
     }
     if kind == "orders":
+        baseline["source_store_ids"] = sorted(
+            {
+                str(demand["store_id"])
+                for line in result["command"].get("lines", [])
+                for demand in line.get("store_demands", [])
+            }
+        )
         baseline["command_source"] = {
             key: result["command"].get(key)
             for key in (
@@ -145,6 +162,16 @@ def read_baseline(
     if not re.fullmatch(r"table-baseline-[a-f0-9]{64}", baseline_id):
         raise ApiError(404, "baseline_missing", "当前账号没有这份原表核对记录。")
     path = _area(root, context) / "table-baselines" / f"{baseline_id}.json"
+    if (
+        not path.is_file()
+        and context.store_id is not None
+        and legacy_sources_allowed(context)
+    ):
+        historical = (
+            _legacy_area(root, context) / "table-baselines" / f"{baseline_id}.json"
+        )
+        if historical.is_file():
+            path = historical
     if not path.is_file():
         raise ApiError(404, "baseline_missing", "当前账号没有这份原表核对记录。")
     raw = path.read_bytes()

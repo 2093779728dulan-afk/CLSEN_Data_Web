@@ -27,6 +27,8 @@ describe("document status explanations", () => {
     expect(screen.getByText("虚构海外仓")).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "本批装箱明细" })).toHaveTextContent("QA-BOXRED-M3");
     expect(screen.getByText("装箱草稿尚未扣库存或计入订单已发。")).toBeInTheDocument();
+    expect(screen.getByText("草稿出货数量（未确认）")).toBeInTheDocument();
+    expect(screen.queryByText("本次实际出货", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByText("订单对外发运（已交接）", { exact: true })).not.toBeInTheDocument();
   });
   it("shows cumulative production history as readable before and after values", async () => {

@@ -73,7 +73,7 @@ export function useLoad<T>(path: string, revision: number | string = 0, enabled 
   const loading = enabled && (!sameRequest || result.pending);
   return { value, error, loading, initialLoading: loading && value === undefined, refreshing: loading && value !== undefined, current: sameRequest && !result.pending && !error && value !== undefined };
 }
-type Pending = { path: string; body: Record<string, unknown>; key: string; method: "POST" | "PUT" | "DELETE" };
+type Pending = { path: string; body: Record<string, unknown>; key: string; method: "POST" | "PUT" | "DELETE"; headers?: HeadersInit };
 export function useCommand<T = Document & { deleted?: boolean }>(onSuccess: (result: T) => void, onRejected?: () => void, isProcessing?: (result:T) => boolean) {
   const keys = useRef(new StableOperationKeyStore()); const pending = useRef<Pending | undefined>(undefined);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string>(); const [errorCode, setErrorCode] = useState<string>(); const [unknown, setUnknown] = useState(false);
@@ -85,7 +85,7 @@ export function useCommand<T = Document & { deleted?: boolean }>(onSuccess: (res
     if (busy) return;
     setBusy(true); setError(undefined); setErrorCode(undefined); const start = auth.current;
     try {
-      const result = query ? await requestApi<T>(`/api/production/commands/${command.key}`) : await writeApi<T>(command.path, { method: command.method, body: command.body, operationKey: command.key });
+      const result = query ? command.headers ? await requestApi<T>(`/api/production/commands/${command.key}`, { headers: command.headers }) : await requestApi<T>(`/api/production/commands/${command.key}`) : await writeApi<T>(command.path, { method: command.method, body: command.body, operationKey: command.key, ...(command.headers ? { headers: command.headers } : {}) });
       if (isProcessing?.(result)) { if (active.current && auth.current === start) {setUnknown(true);setError("原操作尚在处理；请查询进度或用原操作继续。");} return; }
       if (query) productionDataChanged(command.path);
       if (active.current && auth.current === start) { setUnknown(false); pending.current = undefined; keys.current = new StableOperationKeyStore(); onSuccess(result); }
@@ -97,9 +97,9 @@ export function useCommand<T = Document & { deleted?: boolean }>(onSuccess: (res
       setError(reason instanceof Error ? reason.message : "保存未完成。"); setErrorCode(reason instanceof ApiRequestError ? reason.code : undefined);
     } finally { if (active.current && auth.current === start) setBusy(false); }
   }
-  function submit(path: string, body: Record<string, unknown>, method: Pending["method"] = "POST") {
+  function submit(path: string, body: Record<string, unknown>, method: Pending["method"] = "POST", headers?: HeadersInit) {
     if (!active.current || busy || unknown || pending.current) return;
-    const key = keys.current.forCommand("save", path, body); const command = { path, body: { ...body, operation_token: key }, key, method };
+    const key = keys.current.forCommand("save", path, body); const command = { path, body: { ...body, operation_token: key }, key, method, ...(headers ? { headers } : {}) };
     pending.current = command; void run(command);
   }
   return { submit, busy, unknown, errorCode, feedback: error ? <StatusMessage kind={unknown ? "warning" : "danger"} title={unknown ? "保存结果待核实，已锁定当前输入" : "操作未完成"} action={unknown && <div className={styles.actions}><Button disabled={busy} onClick={() => { if (pending.current) void run(pending.current, true); }} variant="secondary">查询原操作结果</Button><Button disabled={busy} onClick={() => { if (pending.current) void run(pending.current); }} variant="secondary">重发原操作</Button></div>}>{error}</StatusMessage> : null };

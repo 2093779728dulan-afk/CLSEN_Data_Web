@@ -10,16 +10,27 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database_session, require_roles
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_session,
+    require_report_path_scope,
+    require_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
+from app.report_access import dataset_scope_predicate, report_scope_parameters
+from app.site_context import CurrentSiteContext
 from app.workbench.queries import (
     DateWorkbenchQueryService,
     WorkbenchHeadResponse,
     WorkbenchQueryError,
 )
 
-router = APIRouter(prefix="/api/versions", tags=["versions"])
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/versions",
+    tags=["versions"],
+)
 _Principal = Annotated[
     Principal,
     Depends(require_roles("admin", "data_manager", "viewer")),
@@ -47,6 +58,7 @@ _ReportDate = Annotated[date | None, Query()]
 _ReportType = Annotated[ReportType | None, Query()]
 _BatchReviewRunId = Annotated[int | None, Query(ge=1)]
 _SITE_CODE = "amazon_us"
+_ReportContext = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
 
 
 class VersionSummaryResponse(BaseModel):
@@ -94,6 +106,7 @@ class VersionDetailResponse(VersionSummaryResponse):
 
 @router.get("/{version_id}/rows")
 def get_version_rows(
+    context: _ReportContext,
     version_id: int,
     principal: _Principal,
     database_session: _DatabaseSession,
@@ -101,7 +114,7 @@ def get_version_rows(
     page_size: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, object]:
     """Published snapshots only; never resolve the current publication pointer."""
-    detail = get_version(version_id, principal, database_session)
+    detail = get_version(context, version_id, principal, database_session)
     if detail.status != "published":
         raise ApiError(404, "version_not_found", "Published version not found.")
     ruleset = database_session.execute(
@@ -119,7 +132,9 @@ def get_version_rows(
         pointed_at=detail.sealed_at or detail.created_at,
     )
     try:
-        result = DateWorkbenchQueryService(database_session).published_version_rows(
+        result = DateWorkbenchQueryService(
+            database_session, context=context
+        ).published_version_rows(
             head=head,
             report_type=detail.report_type,
             page=page,
@@ -198,6 +213,7 @@ def _lineage(row: sa.RowMapping) -> VersionLineageResponse:
 
 @router.get("", response_model=list[VersionSummaryResponse])
 def list_versions(
+    context: _ReportContext,
     principal: _Principal,
     database_session: _DatabaseSession,
     report_date: _ReportDate = None,
@@ -226,7 +242,11 @@ def list_versions(
                 LIMIT 1
                 """
                 ),
-                {"batch_review_run_id": batch_review_run_id, "site_code": _SITE_CODE},
+                {
+                    "batch_review_run_id": batch_review_run_id,
+                    "site_code": _SITE_CODE,
+                    **report_scope_parameters(context),
+                },
             )
             .mappings()
             .first()
@@ -239,7 +259,7 @@ def list_versions(
             )
         rows = database_session.execute(
             sa.text(
-                """
+                f"""
                 SELECT versions.dataset_id, versions.id AS version_id,
                        datasets.report_date, datasets.report_type,
                        versions.version_no, versions.status,
@@ -287,11 +307,16 @@ def list_versions(
                   AND sites.status = 'active'
                   AND items.status = 'ready_for_publish'
                   AND versions.status = 'ready_for_publish'
+                  AND {dataset_scope_predicate("datasets", context)}
                 ORDER BY datasets.report_date DESC, datasets.report_type,
                          versions.version_no DESC, versions.id DESC
                 """
             ),
-            {"batch_review_run_id": batch_review_run_id, "site_code": _SITE_CODE},
+            {
+                "batch_review_run_id": batch_review_run_id,
+                "site_code": _SITE_CODE,
+                **report_scope_parameters(context),
+            },
         ).mappings()
         return [_version_summary(row) for row in rows]
 
@@ -304,7 +329,7 @@ def list_versions(
 
     rows = database_session.execute(
         sa.text(
-            """
+            f"""
             SELECT versions.dataset_id, versions.id AS version_id,
                    datasets.report_date, datasets.report_type,
                    versions.version_no, versions.status,
@@ -342,6 +367,7 @@ def list_versions(
                 ON drafts.dataset_id = versions.dataset_id
                AND drafts.version_id = versions.id
             WHERE datasets.report_date = :report_date
+              AND {dataset_scope_predicate("datasets", context)}
               AND datasets.report_type = :report_type
               AND (:can_view_all = TRUE OR versions.status = 'published')
             ORDER BY versions.version_no DESC, versions.id DESC
@@ -351,6 +377,7 @@ def list_versions(
             "report_date": report_date,
             "report_type": report_type,
             "can_view_all": _can_view_all_versions(principal),
+            **report_scope_parameters(context),
         },
     ).mappings()
     return [_version_summary(row) for row in rows]
@@ -358,6 +385,7 @@ def list_versions(
 
 @router.get("/{version_id}", response_model=VersionDetailResponse)
 def get_version(
+    context: _ReportContext,
     version_id: int,
     principal: _Principal,
     database_session: _DatabaseSession,

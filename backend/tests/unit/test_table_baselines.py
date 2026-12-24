@@ -12,7 +12,40 @@ from app.production.table_baselines import read_baseline, remember_baseline
 
 SCOPE: dict[str, Any] = {"warehouse_id": "1", "owner_id": "7"}
 CATALOG: dict[str, Any] = {"11": {"label": "SIM-Blue-M", "status": "active"}}
-CONTEXT: Any = SimpleNamespace(site_id=1, principal_user_id=4)
+CONTEXT: Any = SimpleNamespace(
+    site_id=1, principal_user_id=4, store_id=None, is_legacy_store=False
+)
+
+
+def test_mixed_order_baseline_keeps_each_store_quantity(tmp_path: Path) -> None:
+    from app.production.order_tables import render_order_table
+
+    line = {
+        "sku_id": "11",
+        "sku_label": "SIM-Blue-M",
+        "expected_units": "100",
+        "store_demands": [
+            {"store_id": "1", "expected_units": "60"},
+            {"store_id": "2", "expected_units": "40"},
+        ],
+    }
+    raw = render_order_table(None, {}, site_id=1, mixed_stores=True)
+    result = {
+        "issues": [],
+        "filename": "mixed.xlsx",
+        "rows": [line],
+        "command": {"lines": [line]},
+    }
+    baseline = remember_baseline(tmp_path, CONTEXT, "orders", raw, result)[
+        "table_baseline"
+    ]
+    assert baseline["source_store_ids"] == ["1", "2"]
+    assert baseline["rows"][1]["values"] == {
+        "下单数量": "100",
+        "店铺1需求": "60",
+        "店铺2需求": "40",
+    }
+    assert read_baseline(tmp_path, CONTEXT, baseline["id"]) == baseline
 
 
 def filled(value: int = 0, quality: str = "合格", duplicate: bool = False) -> Any:
@@ -46,8 +79,8 @@ def test_count_zero_is_known_and_blanks_are_not_zero(tmp_path: Path) -> None:
         == source
     )
     for other in (
-        SimpleNamespace(site_id=2, principal_user_id=4),
-        SimpleNamespace(site_id=1, principal_user_id=5),
+        SimpleNamespace(site_id=2, principal_user_id=4, store_id=None),
+        SimpleNamespace(site_id=1, principal_user_id=5, store_id=None),
     ):
         with pytest.raises(ApiError):
             read_baseline(tmp_path, cast(Any, other), source["id"])
@@ -84,6 +117,48 @@ def test_count_rejects_ambiguous_values(
 def test_count_rejects_another_scope() -> None:
     with pytest.raises(ApiError):
         preview_count(filled(), "count.xlsx", {**SCOPE, "owner_id": "8"}, CATALOG)
+
+
+def test_count_keeps_hidden_scope_and_accepts_old_visible_metadata() -> None:
+    book = openpyxl.load_workbook(BytesIO(filled()))
+    info = book["模板说明"]
+    assert info["A3"].value == "货主ID" and info["B3"].value == "7"
+    assert info.row_dimensions[3].hidden
+    info.row_dimensions[3].hidden = False
+    output = BytesIO()
+    book.save(output)
+    book.close()
+    assert preview_count(output.getvalue(), "old.xlsx", SCOPE, CATALOG)["issues"] == []
+    with pytest.raises(ApiError):
+        preview_count(
+            output.getvalue(), "old.xlsx", {**SCOPE, "owner_id": "8"}, CATALOG
+        )
+
+
+def test_store_baselines_preserve_only_the_explicit_legacy_path(tmp_path: Path) -> None:
+    raw = filled(7)
+    result = preview_count(raw, "synthetic.xlsx", SCOPE, CATALOG)
+    old = remember_baseline(tmp_path, CONTEXT, "count", raw, result)["table_baseline"]
+    legacy: Any = SimpleNamespace(
+        site_id=1, principal_user_id=4, store_id=11, is_legacy_store=True
+    )
+    other: Any = SimpleNamespace(
+        site_id=1, principal_user_id=4, store_id=12, is_legacy_store=False
+    )
+    assert read_baseline(tmp_path, legacy, old["id"]) == old
+    with pytest.raises(ApiError):
+        read_baseline(tmp_path, other, old["id"])
+    newer = remember_baseline(
+        tmp_path,
+        other,
+        "count",
+        raw,
+        preview_count(raw, "synthetic.xlsx", SCOPE, CATALOG),
+    )["table_baseline"]
+    assert read_baseline(tmp_path, other, newer["id"]) == newer
+    assert (
+        tmp_path / "uploads/1/4/stores/12/table-baselines" / f"{newer['id']}.json"
+    ).is_file()
 
 
 @pytest.mark.parametrize("kind", ["orders", "receipt", "packing"])

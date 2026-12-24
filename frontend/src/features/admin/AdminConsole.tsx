@@ -30,6 +30,7 @@ import { SiteConfigurationView, type SiteFormState } from "./SiteConfigurationVi
 import "./AdminConsole.css";
 import { AdminRecoveryView } from "./AdminRecoveryView";
 import { AdminMaintenanceView } from "./AdminMaintenanceView";
+import { StoreManagement } from "./StoreManagement";
 
 
 export type AdminForceRebuildContext = {
@@ -488,6 +489,7 @@ export function AdminConsole({
   return (
     <main className={`admin-console ${css.workspace}${section === "maintenance" ? " admin-console--maintenance" : ""}`} id="main-content">
       <AdminWorkspaceHeader principal={principal} section={section} onSectionChange={setSection} />
+      {section === "stores" && <StoreManagement />}
       {section !== "users" && section !== "site" && section !== "audit" && section !== "recovery" && notice && <StatusMessage kind="success" title="操作结果">{notice}</StatusMessage>}
       {section !== "users" && section !== "site" && section !== "audit" && section !== "recovery" && error && <StatusMessage kind="danger" title="操作未完成">{error}</StatusMessage>}
       {section !== "users" && section !== "site" && section !== "audit" && section !== "recovery" && initialLoading && <p className="admin-console__loading">正在载入权限与审计台账…</p>}

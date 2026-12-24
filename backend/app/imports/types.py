@@ -47,6 +47,7 @@ class ImportCommand:
     created_by_user_id: int
     site_config_version_id: int
     report_date: date | None = None
+    report_source_scope_id: int | None = None
 
     def __post_init__(self) -> None:
         filename = self.original_filename.strip()
@@ -60,6 +61,11 @@ class ImportCommand:
             raise ValueError("created_by_user_id must be positive")
         if self.site_config_version_id < 1:
             raise ValueError("site_config_version_id must be positive")
+        if self.report_source_scope_id is not None and (
+            isinstance(self.report_source_scope_id, bool)
+            or self.report_source_scope_id < 1
+        ):
+            raise ValueError("report_source_scope_id must be positive")
         object.__setattr__(self, "original_filename", filename)
 
 

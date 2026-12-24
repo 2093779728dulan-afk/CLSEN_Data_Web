@@ -465,7 +465,6 @@ def export_reconciliation(state: dict[str, Any], scope_id: str) -> bytes:
         ("用途", "汇总查看，不可直接作为业务明细导入"),
         ("卖家账号", scope["seller_account"]),
         ("站点", scope["marketplace"]),
-        ("货权", scope["owner_id"]),
         ("目录版本", scope["catalog_version"]),
         ("期初截止", scope["cutoff_on"]),
         ("期初依据", scope["opening_basis"]),

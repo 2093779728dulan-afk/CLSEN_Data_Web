@@ -20,11 +20,13 @@ from openpyxl.utils.exceptions import (  # type: ignore[import-untyped]
 )
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text as sql_text
+from sqlalchemy.engine import Engine
 from starlette.concurrency import run_in_threadpool
 
 from app.api.catalog_common import (
     CatalogEngine,
     CatalogWriteContext,
+    require_catalog_admin,
     require_catalog_manager,
 )
 from app.api.dependencies import ProductionReadContext as CatalogReadContext
@@ -83,6 +85,7 @@ from app.production.shipment_source_drafts import (
 )
 from app.production.source_registry import (
     MAX_UPLOAD_BYTES,
+    legacy_sources_allowed,
     register_upload,
     registered_sources,
     uploaded_bytes,
@@ -97,6 +100,7 @@ from app.production.workbench_tables import (
     preview_operation,
     receipt_batch_order,
 )
+from app.site_context import CurrentSiteContext
 
 router = APIRouter(prefix="/api/production", tags=["production"])
 router.include_router(fba_router)
@@ -156,10 +160,14 @@ def source_draft_list(request: Request, context: CatalogReadContext) -> object:
     items = [
         _source_summary(request, context, "orders", key, name)
         for key, name in SAMPLES.items()
+        if legacy_sources_allowed(context)
     ]
-    items.append(
-        _source_summary(request, context, "shipments", PACKING_SAMPLE, PACKING_FILENAME)
-    )
+    if legacy_sources_allowed(context):
+        items.append(
+            _source_summary(
+                request, context, "shipments", PACKING_SAMPLE, PACKING_FILENAME
+            )
+        )
     for source in registered_sources(root, context):
         items.append(
             _source_summary(
@@ -208,7 +216,11 @@ async def source_draft_upload(
         raise ApiError(
             422, "invalid_workbook", "表格无法读取。请核对文件及已适配格式。"
         ) from error
-    samples = SAMPLES if kind == "orders" else {PACKING_SAMPLE: PACKING_FILENAME}
+    samples = (
+        (SAMPLES if kind == "orders" else {PACKING_SAMPLE: PACKING_FILENAME})
+        if legacy_sources_allowed(context)
+        else {}
+    )
     for source_id, sample_name in samples.items():
         path = root / "inputs" / sample_name
         if (
@@ -240,7 +252,11 @@ async def source_draft_upload(
 def order_source_samples(request: Request, context: CatalogReadContext) -> object:
     draft_root(request.app.state.settings, context)
     return {
-        "items": [{"sample_id": key, "filename": name} for key, name in SAMPLES.items()]
+        "items": [
+            {"sample_id": key, "filename": name}
+            for key, name in SAMPLES.items()
+            if legacy_sources_allowed(context)
+        ]
     }
 
 
@@ -489,9 +505,17 @@ def skus(
     context: CatalogReadContext,
     engine: CatalogEngine,
     contract_version: int = Query(default=1, ge=1, le=2),
+    all_stores: bool = False,
     report_source_scope_id: int | None = Query(default=None, ge=1),
 ) -> object:
     catalog = production_skus(request.app.state.settings, context, engine)
+    if context.store_id is not None and not all_stores:
+        catalog = {
+            sku: item
+            for sku, item in catalog.items()
+            if item.get("store_attribution") == "UNASSIGNED"
+            or item.get("store_id") == str(context.store_id)
+        }
     if report_source_scope_id is not None:
         catalog = catalog_for_report_scope(
             engine, context, catalog, report_source_scope_id
@@ -707,17 +731,48 @@ def _table_baseline_root(request: Request) -> Path:
 
 @router.get("/table-baselines/{baseline_id}")
 def table_baseline_read(
-    baseline_id: str, request: Request, context: CatalogReadContext
+    baseline_id: str,
+    request: Request,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
 ) -> object:
-    return read_baseline(_table_baseline_root(request), context, baseline_id)
+    baseline = read_baseline(_table_baseline_root(request), context, baseline_id)
+    _require_baseline_stores(engine, context, baseline)
+    return baseline
+
+
+def _require_baseline_stores(
+    engine: Engine, context: CurrentSiteContext, baseline: dict[str, Any]
+) -> None:
+    from app.auth.sessions import Principal
+    from app.stores import resolve_store_context
+
+    required = baseline.get("source_store_ids", [])
+    if not required:
+        return
+    principal = Principal(
+        context.principal_user_id, "", "", context.principal_roles, 0, b""
+    )
+    with engine.connect() as connection:
+        for store in required:
+            resolve_store_context(
+                connection,
+                site_id=context.site_id,
+                principal=principal,
+                store_id=int(store),
+            )
 
 
 @router.get("/table-baselines/{baseline_id}/original")
 def table_baseline_original(
-    baseline_id: str, request: Request, context: CatalogReadContext
+    baseline_id: str,
+    request: Request,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
 ) -> Response:
     root = _table_baseline_root(request)
     baseline = read_baseline(root, context, baseline_id)
+    _require_baseline_stores(engine, context, baseline)
     return Response(
         uploaded_bytes(root, context, baseline["source_id"], baseline["source_kind"]),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1175,6 +1230,13 @@ def stock_read(
                 dict(request.query_params),
                 datetime.now(ZoneInfo(context.reporting_timezone)).date(),
             )
+    if resource == "availability":
+        from app.production.inventory_scope import default_opening_scope
+
+        result = {
+            **cast(dict[str, Any], result),
+            "default_scope": default_opening_scope(request.app.state.settings),
+        }
     return (
         filter_availability(cast(dict[str, Any], result), display_skus)
         if resource == "availability" and display_skus is not None
@@ -1194,7 +1256,37 @@ def _stock_command(
     if body.get("operation_token") != str(key):
         raise ApiError(422, "idempotency_key_mismatch", "操作ID必须与请求头一致。")
     payload = dict(body)
-    payload["_catalog"] = production_skus(request.app.state.settings, context, engine)
+    catalog = production_skus(request.app.state.settings, context, engine)
+    payload["_catalog"] = catalog
+    payload.pop("_display_style_ids", None)
+    if (
+        path == "display-settings"
+        and context.store_id is not None
+        and "style_ids" in payload
+    ):
+        from app.production.inventory_sheet_source import load_sheet_source
+
+        display_catalog = {
+            sku: item
+            for sku, item in catalog.items()
+            if item.get("store_attribution") == "BOUND"
+            and item.get("store_id") == str(context.store_id)
+        }
+        if load_sheet_source(request.app.state.settings, context, engine) is None:
+            if context.report_source_scope_id is None:
+                raise ApiError(
+                    409, "store_reports_uninitialized", "该店铺尚未接入日报来源。"
+                )
+            display_catalog = catalog_for_report_scope(
+                engine, context, display_catalog, context.report_source_scope_id
+            )
+        payload["_display_style_ids"] = sorted(
+            {
+                str(item["style_id"])
+                for item in display_catalog.values()
+                if item.get("status") == "active"
+            }
+        )
     payload["_actor_name"] = _operation_actor(context, engine)
     return production_request(
         request.app.state.settings,
@@ -1268,6 +1360,7 @@ async def opening_table_parse(
         context.site_id,
         context.principal_user_id,
         bytes(raw),
+        store_id=context.store_id,
     )
     return {**result, "source_id": digest, "filename": filename}
 
@@ -1284,6 +1377,8 @@ def opening_table_source(
         context.site_id,
         context.principal_user_id,
         source_id,
+        store_id=context.store_id,
+        legacy_store=context.is_legacy_store,
     )
     return Response(
         raw,
@@ -1309,6 +1404,8 @@ def stock_opening(
             context.site_id,
             context.principal_user_id,
             str(cast(dict[str, Any], body["opening_source"]).get("source_id", "")),
+            store_id=context.store_id,
+            legacy_store=context.is_legacy_store,
         )
     return _stock_command(f"openings/{action}", request, context, engine, body, key)
 
@@ -1362,11 +1459,16 @@ def _table_order(
     context: CatalogReadContext,
     document_id: int,
     expected_revision: str,
+    factory: bool = True,
 ) -> dict[str, object]:
     order = cast(
         dict[str, object],
         production_request(
-            request.app.state.settings, context, "GET", f"orders/{document_id}"
+            request.app.state.settings,
+            context,
+            "GET",
+            f"orders/{document_id}",
+            query=[("order_view", "factory")] if factory else None,
         ),
     )
     if str(order.get("revision")) != expected_revision:
@@ -1638,7 +1740,9 @@ def workbench_template(
     engine: CatalogEngine,
     expected_revision: Annotated[str, Query(min_length=1, max_length=20)],
 ) -> Response:
-    order = _table_order(request, context, document_id, expected_revision)
+    order = _table_order(
+        request, context, document_id, expected_revision, operation == "receipt"
+    )
     return Response(
         content=operation_template(
             order,
@@ -1674,7 +1778,12 @@ async def workbench_table_preview(
             raise ApiError(413, "file_too_large", "请选择不超过2MB的标准XLSX文件。")
         raw.extend(chunk)
     order = await run_in_threadpool(
-        _table_order, request, context, document_id, expected_revision
+        _table_order,
+        request,
+        context,
+        document_id,
+        expected_revision,
+        operation == "receipt",
     )
     catalog = (
         await run_in_threadpool(
@@ -1701,13 +1810,32 @@ def template(
     kind: Kind,
     request: Request,
     context: CatalogReadContext,
-    version: Literal["v1", "v2", "v3", "v4"] = "v1",
+    engine: CatalogEngine,
+    version: Literal["v1", "v2", "v3", "v4", "v5"] = "v1",
 ) -> Response:
-    if version == "v4" and kind != "orders":
+    if version in {"v4", "v5"} and kind != "orders":
         raise ApiError(422, "invalid_template_version", "四字段模板仅适用于下单表。")
+    stores = None
+    if version == "v5":
+        from app.auth.sessions import Principal
+        from app.stores import accessible_stores
+
+        principal = Principal(
+            context.principal_user_id, "", "", context.principal_roles, 0, b""
+        )
+        with engine.connect() as connection:
+            stores = accessible_stores(
+                connection, site_id=context.site_id, principal=principal
+            )
     content = (
-        render_order_table(None, {}, site_id=context.site_id)
-        if version == "v4"
+        render_order_table(
+            None,
+            {},
+            site_id=context.site_id,
+            mixed_stores=version == "v5",
+            stores=stores,
+        )
+        if version in {"v4", "v5"}
         else production_request(
             request.app.state.settings,
             context,
@@ -1738,7 +1866,18 @@ def order_table_export(
     document = cast(
         dict[str, object],
         production_request(
-            request.app.state.settings, context, "GET", f"orders/{order_id}"
+            request.app.state.settings,
+            context,
+            "GET",
+            f"orders/{order_id}",
+            query=[
+                (
+                    "order_view",
+                    "factory"
+                    if request.query_params.get("order_view") == "factory"
+                    else "store",
+                )
+            ],
         ),
     )
     content = render_order_table(
@@ -1876,7 +2015,14 @@ async def preview(
                     ]
                 finally:
                     book.close()
-    except (ValueError, BadZipFile, InvalidFileException, KeyError) as error:
+    except (
+        ValueError,
+        BadZipFile,
+        InvalidFileException,
+        ParseError,
+        OSError,
+        KeyError,
+    ) as error:
         raise ApiError(422, "invalid_workbook", "标准表无法读取。") from error
     if not specification_ids:
         body["_resolved_codes"] = await run_in_threadpool(
@@ -1888,6 +2034,27 @@ async def preview(
             demo=request.app.state.settings.production_demo_mode,
         )
     if source is not None:
+        if source.get("mixed_stores"):
+            from app.auth.sessions import Principal
+            from app.stores import resolve_store_context
+
+            principal = Principal(
+                context.principal_user_id, "", "", context.principal_roles, 0, b""
+            )
+            with engine.connect() as connection:
+                for row in source["rows"]:
+                    supplied = row.get("store_id", "")
+                    if (
+                        supplied.isascii()
+                        and supplied.isdecimal()
+                        and not supplied.startswith("0")
+                    ):
+                        resolve_store_context(
+                            connection,
+                            site_id=context.site_id,
+                            principal=principal,
+                            store_id=int(supplied),
+                        )
         resolved = cast(dict[str, dict[str, str | None]], body["_resolved_codes"])
         for row in source["rows"]:
             identity = resolved.get(row["sku_code"])
@@ -1924,15 +2091,36 @@ async def preview(
                     context,
                     "GET",
                     f"orders/{exported['order_id']}",
+                    query=[("order_view", "factory")]
+                    if exported.get("order_view") == "factory"
+                    else None,
                 ),
             )
-            expected = sorted(
-                (str(line["sku_id"]), str(line["expected_units"]))
-                for line in cast(list[dict[str, object]], existing.get("lines", []))
-            )
-            actual = sorted(
-                (str(row["sku_id"]), row["expected_units"]) for row in source["rows"]
-            )
+            expected: list[tuple[str, ...]]
+            actual: list[tuple[str, ...]]
+            if source.get("mixed_stores"):
+                expected = sorted(
+                    (
+                        str(line["sku_id"]),
+                        str(demand["store_id"]),
+                        str(demand["expected_units"]),
+                    )
+                    for line in cast(list[dict[str, Any]], existing.get("lines", []))
+                    for demand in line.get("store_demands", [])
+                )
+                actual = sorted(
+                    (str(row["sku_id"]), str(row["store_id"]), row["expected_units"])
+                    for row in source["rows"]
+                )
+            else:
+                expected = sorted(
+                    (str(line["sku_id"]), str(line["expected_units"]))
+                    for line in cast(list[dict[str, Any]], existing.get("lines", []))
+                )
+                actual = sorted(
+                    (str(row["sku_id"]), row["expected_units"])
+                    for row in source["rows"]
+                )
             if (
                 source["business_date"] != existing.get("business_date")
                 or actual != expected
@@ -2082,6 +2270,11 @@ def _directory_payload(
     require_catalog_manager(context)
     seller = str(body.get("seller_account", ""))
     if seller.startswith("scope:"):
+        from app.production.identity import require_selected_report_scope
+
+        numeric_scope = seller.removeprefix("scope:")
+        if numeric_scope.isascii() and numeric_scope.isdecimal():
+            require_selected_report_scope(context, int(numeric_scope))
         scope_id = seller.removeprefix("scope:")
         with engine.connect() as connection:
             scope = connection.execute(
@@ -2120,6 +2313,8 @@ def _directory_payload(
         "country",
         "warehouse_ids",
         "factory_ids",
+        "store_use_mode",
+        "store_ids",
         "expected_revision",
         "reason",
     )
@@ -2128,6 +2323,62 @@ def _directory_payload(
         "operation_token": str(key),
         "_actor_name": _operation_actor(context, engine),
     }
+
+
+@router.get("/warehouse-access")
+def warehouse_access(request: Request, context: CatalogReadContext) -> object:
+    require_catalog_admin(context)
+    return production_request(
+        request.app.state.settings, context, "GET", "warehouse-access"
+    )
+
+
+@router.get("/fba-warehouse-bindings")
+def fba_warehouse_bindings(request: Request, context: CatalogReadContext) -> object:
+    require_catalog_admin(context)
+    return production_request(
+        request.app.state.settings, context, "GET", "fba-warehouse-bindings"
+    )
+
+
+@router.put("/fba-warehouse-bindings/{entity_id}")
+def bind_fba_warehouse(
+    entity_id: int,
+    body: dict[str, object],
+    request: Request,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> object:
+    require_catalog_admin(context)
+    return production_request(
+        request.app.state.settings,
+        context,
+        "PUT",
+        f"fba-warehouse-bindings/{entity_id}",
+        body=_directory_payload(body, key, context, engine),
+        operation_key=str(key),
+    )
+
+
+@router.put("/warehouse-access/{entity_id}")
+def warehouse_access_save(
+    entity_id: int,
+    request: Request,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    body: Annotated[dict[str, object], Body()],
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> object:
+    require_catalog_admin(context)
+    return production_request(
+        request.app.state.settings,
+        context,
+        "PUT",
+        f"warehouse-access/{entity_id}",
+        body=_directory_payload(body, key, context, engine),
+        operation_key=str(key),
+    )
 
 
 @router.get("/warehouses")
@@ -2169,7 +2420,11 @@ def directory_detail(
         evidence = directory_evidence(source, result)
         if evidence is not None:
             result["source_evidence"] = evidence
-            if evidence["kind"] == "domestic" and source is not None:
+            if (
+                evidence["kind"] == "domestic"
+                and source is not None
+                and context.store_id is None
+            ):
                 from app.production.identity import warehouse_product_scope
 
                 result["inventory_product_scope"] = warehouse_product_scope(
@@ -2317,10 +2572,18 @@ def list_documents(kind: Kind, request: Request, context: CatalogReadContext) ->
 
 @router.get("/{kind}/{document_id}")
 def document(
-    kind: Kind, document_id: int, request: Request, context: CatalogReadContext
+    kind: Kind,
+    document_id: int,
+    request: Request,
+    context: CatalogReadContext,
+    order_view: Annotated[Literal["store", "factory"], Query()] = "store",
 ) -> object:
     return production_request(
-        request.app.state.settings, context, "GET", f"{kind}/{document_id}"
+        request.app.state.settings,
+        context,
+        "GET",
+        f"{kind}/{document_id}",
+        query=[("order_view", order_view)],
     )
 
 
@@ -2352,6 +2615,7 @@ def send_command(
         if kind != "orders" or not isinstance(baseline_id, str):
             raise ApiError(422, "invalid_baseline", "原表引用与当前业务不一致。")
         original = read_baseline(_table_baseline_root(request), context, baseline_id)
+        _require_baseline_stores(engine, context, original)
         if original["kind"] != "orders":
             raise ApiError(422, "invalid_baseline", "此原表不属于下单业务。")
         body["_source_digest"] = original["source_id"].rsplit("-", 1)[-1]

@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { Disclosure } from "../../design-system";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, FileSearch, Layers, Link2, ListTodo, RefreshCw, Shirt, TriangleAlert } from "lucide-react";
@@ -70,7 +71,7 @@ export function CatalogImportReview({ embedded, onRecoverConflict, onSaveAction,
         <p>把来源字段整理为标准目录。保存草稿后，再校验与批准。</p>
       </div>
       <div className={styles.headerActions}>
-        {imported.has_original_file && imported.permissions.can_download_original && <LinkButton variant="secondary" reloadDocument download to={`/api/catalog/imports/${imported.import_id}/file`}>下载原始 XLSX</LinkButton>}
+        {imported.has_original_file && imported.permissions.can_download_original && <LinkButton variant="secondary" reloadDocument download to={businessStoreUrl(`/api/catalog/imports/${imported.import_id}/file`)}>下载原始 XLSX</LinkButton>}
         <Button disabled={saving} loading={refreshing} loadingLabel="正在读取草稿" icon={<RefreshCw />} onClick={onReload} variant="secondary">重新读取草稿</Button>
       </div>
     </header>

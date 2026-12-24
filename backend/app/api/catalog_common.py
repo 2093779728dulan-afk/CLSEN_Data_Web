@@ -13,10 +13,11 @@ from fastapi import Depends, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import (
     SESSION_COOKIE_NAME,
-    get_current_site_context,
+    get_current_business_context,
     get_database_engine,
     require_csrf_principal,
 )
@@ -31,7 +32,7 @@ class CatalogMessageResponse(StrictCatalogModel):
 
 
 def catalog_write_context(
-    context: Annotated[CurrentSiteContext, Depends(get_current_site_context)],
+    context: Annotated[CurrentSiteContext, Depends(get_current_business_context)],
     principal: Annotated[Principal, Depends(require_csrf_principal)],
 ) -> CurrentSiteContext:
     if principal.user_id != context.principal_user_id:
@@ -39,7 +40,9 @@ def catalog_write_context(
     return context
 
 
-CatalogReadContext = Annotated[CurrentSiteContext, Depends(get_current_site_context)]
+CatalogReadContext = Annotated[
+    CurrentSiteContext, Depends(get_current_business_context)
+]
 CatalogWriteContext = Annotated[CurrentSiteContext, Depends(catalog_write_context)]
 CatalogEngine = Annotated[Engine, Depends(get_database_engine)]
 CatalogIdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
@@ -135,7 +138,7 @@ _INVALID_CODES = frozenset(
 
 
 def catalog_error(error: Exception) -> ApiError:
-    code = getattr(error, "code", None)
+    code = None if isinstance(error, SQLAlchemyError) else getattr(error, "code", None)
     if code in {"production_source_invalid", "catalog_workbook_format_invalid"}:
         return ApiError(422, code, error.public_message)  # type: ignore[attr-defined]
     if code == "catalog_workbook_unsafe":

@@ -109,6 +109,55 @@ def catalog_reference(
         or source["source_digest"] not in snapshot.source_digests
     ):
         return {"status": "OUTSIDE_SCOPE", "confirmation_enabled": False}
+    if context.store_id is not None:
+        for key, original in list(snapshot.matches.items()):
+            candidates = []
+            for candidate in original.candidates:
+                scopes = [
+                    scope
+                    for scope in candidate.source_scopes
+                    if scope.report_source_scope_id
+                    == str(context.report_source_scope_id)
+                ]
+                routes = [
+                    route
+                    for route in candidate.match_routes
+                    if route == "INTERNAL_IDENTITY" or scopes
+                ]
+                if routes:
+                    candidates.append(
+                        candidate.model_copy(
+                            update={"source_scopes": scopes, "match_routes": routes}
+                        )
+                    )
+            exclusions = [
+                scope
+                for scope in original.excluded_scopes
+                if scope.report_source_scope_id == str(context.report_source_scope_id)
+            ]
+            enabled = [
+                candidate
+                for candidate in candidates
+                if candidate.status == "enabled" and candidate.style_status == "enabled"
+            ]
+            status = (
+                "AMBIGUOUS"
+                if len(enabled) > 1
+                else "UNIQUE_CANDIDATE"
+                if enabled
+                else "DISABLED"
+                if candidates
+                else "EXCLUDED"
+                if exclusions
+                else "UNMATCHED"
+            )
+            snapshot.matches[key] = ReferenceMatch.model_validate(
+                {
+                    "status": status,
+                    "candidates": candidates,
+                    "excluded_scopes": exclusions,
+                }
+            )
     rows = []
     for line in cast(list[dict[str, object]], source["rows"]):
         match = snapshot.matches.get(str(line["sku_code"]))

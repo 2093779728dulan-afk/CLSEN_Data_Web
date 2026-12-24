@@ -15,7 +15,12 @@ from sqlalchemy.orm import Session
 from starlette.types import Receive, Scope, Send
 
 from app.api.data_calendar import SiteContextResponse, get_site_context
-from app.api.dependencies import get_database_session, require_request_roles
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_session,
+    require_report_path_scope,
+    require_request_roles,
+)
 from app.api.errors import ApiError, ApiErrorResponse
 from app.auth.sessions import Principal
 from app.imports.types import ReportType
@@ -51,8 +56,15 @@ from app.published_details.service import (
     PublishedSchemaIntegrityError,
     PublishedSiteConfigurationError,
 )
+from app.site_context import CurrentSiteContext
 
-router = APIRouter(prefix="/api/published-details", tags=["published-details"])
+_ReportContext = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
+
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/published-details",
+    tags=["published-details"],
+)
 
 _SCOPE_TTL = timedelta(minutes=5)
 _ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
@@ -146,6 +158,7 @@ def _site_context(
 def _service(
     request: Request,
     database_session: Session,
+    context: CurrentSiteContext,
 ) -> tuple[PublishedDetailQueryService, PublishedScopeCodec]:
     # Authentication has already read and touched last_seen_at through this
     # same route-owned Session.  Preserve that telemetry, then start the
@@ -159,7 +172,7 @@ def _service(
         clock=_utc_now,
         ttl=_SCOPE_TTL,
     )
-    return PublishedDetailQueryService(database_session, codec), codec
+    return PublishedDetailQueryService(database_session, codec, context=context), codec
 
 
 def _validate_range(from_date: date, to_date: date) -> None:
@@ -263,13 +276,14 @@ def _raise_api_error(error: Exception) -> Never:
     responses=_ERROR_RESPONSES,
 )
 def published_details_range(
+    context: _ReportContext,
     database_session: _DatabaseSession,
     principal: _Reader,
     request: Request,
     report_type: _ReportType,
 ) -> PublishedRangeResponse:
     try:
-        service, _codec = _service(request, database_session)
+        service, _codec = _service(request, database_session, context)
         site_context = _site_context(principal, database_session)
         try:
             timezone = ZoneInfo(site_context.reporting_timezone)
@@ -296,6 +310,7 @@ def published_details_range(
     responses=_ERROR_RESPONSES,
 )
 def published_detail_summaries(
+    context: _ReportContext,
     database_session: _DatabaseSession,
     principal: _Reader,
     request: Request,
@@ -309,7 +324,7 @@ def published_detail_summaries(
 ) -> PublishedSummaryResponse:
     _validate_range(from_date, to_date)
     try:
-        service, codec = _service(request, database_session)
+        service, codec = _service(request, database_session, context)
         scope, response_token = _scope_for_request(
             service=service,
             codec=codec,
@@ -351,6 +366,7 @@ def published_detail_summaries(
     responses=_ERROR_RESPONSES,
 )
 def published_detail_rows(
+    context: _ReportContext,
     database_session: _DatabaseSession,
     principal: _Reader,
     request: Request,
@@ -367,7 +383,7 @@ def published_detail_rows(
 ) -> PublishedRowsResponse:
     _validate_range(from_date, to_date)
     try:
-        service, codec = _service(request, database_session)
+        service, codec = _service(request, database_session, context)
         scope, response_token = _scope_for_request(
             service=service,
             codec=codec,
@@ -429,6 +445,7 @@ def published_detail_rows(
     },
 )
 def export_published_details(
+    context: _ReportContext,
     database_session: _DatabaseSession,
     principal: _Reader,
     request: Request,
@@ -444,7 +461,7 @@ def export_published_details(
 ) -> StreamingResponse:
     _validate_range(from_date, to_date)
     try:
-        service, codec = _service(request, database_session)
+        service, codec = _service(request, database_session, context)
         scope, _response_token = _scope_for_request(
             service=service,
             codec=codec,

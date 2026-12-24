@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import {
@@ -10,41 +10,51 @@ import {
 } from "../api/client";
 import { closeSessionBoundary, establishSessionBoundary } from "../api/sessionRevocation";
 import type { CalendarDay, CalendarEntry, Principal, ReportType } from "../api/types";
-import { Spinner } from "../design-system";
-import { AdminConsole } from "../features/admin/AdminConsole";
-import { BatchReviewPage } from "../features/batch-review/BatchReviewPage";
+import { Button, Spinner, StatusMessage } from "../design-system";
+import { useStoreSelection } from "./useStoreSelection";
+import { setBusinessStore } from "../api/businessStore";
+import { StoreManagementPage } from "../features/admin/StoreManagement";
+import { ProductionWorkspace } from "../features/production/ProductionWorkspace";
 import { CatalogNavigationProvider } from "../features/catalog/CatalogNavigationContext";
-import { CatalogMaintenancePage } from "../features/catalog/CatalogMaintenancePage";
-import { CatalogHomePage } from "../features/catalog/CatalogHomePage";
-import { CatalogImportPage } from "../features/catalog/CatalogImportPage";
-import { CatalogProductionSourcePage } from "../features/catalog/CatalogProductionSourcePage";
-import { CatalogLayout } from "../features/catalog/CatalogLayout";
-import { CatalogStylePage } from "../features/catalog/CatalogStylePage";
-import { CatalogUnmatchedPage } from "../features/catalog/CatalogUnmatchedPage";
-import { CatalogVersionsPage } from "../features/catalog/CatalogVersionsPage";
-import { PublishedDashboard } from "../features/dashboard/PublishedDashboard";
-import { ImportReviewFlow } from "../features/import-review/ImportReviewFlow";
 import { clearReviewRecoveryForIdentity } from "../features/import-review/reviewRecovery";
 import type { ReviewLocationHandoff } from "../features/import-review/workflowTypes";
-import { PublishedDayPage } from "../features/published/PublishedDayPage";
-import { PublishedDetailLedgerPage } from "../features/published-details/PublishedDetailLedgerPage";
 import { InventoryOverviewSheet } from "../features/production/inventory-sheet/InventoryOverviewSheet";
-import { ProductionWorkspace } from "../features/production/ProductionWorkspace";
 import { ProductionTimezoneContext } from "../features/production/workbenchDate";
-import { SalesEntry, SalesWorkspace } from "../features/products/SalesWorkspace";
-import { SalesReportsPage } from "../features/products/SalesReportsPage";
-import { AnalyticsAccessPage } from "../features/products/AnalyticsAccessPage";
-import { SalesIdentityPage } from "../features/products/SalesIdentityPage";
-import { SalesAvailabilityPage } from "../features/products/SalesAvailabilityPage";
-import { ProductLedgerPage } from "../features/products/ProductLedgerPage";
-import { ProductDetailPage } from "../features/products/ProductDetailPage";
 import { PRODUCT_ANALYTICS_SOURCE } from "../features/products/productAnalyticsSource";
-import { DateWorkbenchPage } from "../features/workbench/DateWorkbenchPage";
-import { VersionHistory } from "../features/versions/VersionHistory";
 import { AuthzGenerationProvider } from "./AuthzGenerationContext";
-import { WorkspaceShell, type WorkspaceSiteContext } from "./WorkspaceShell";
-import { AdvancedReviewWorkspaceView, ReviewWorkbenchReturnView, SourceBatchReviewView } from "./AdvancedReviewWorkspaceView";
+import { StoreSwitcher, WorkspaceShell, type WorkspaceSiteContext } from "./WorkspaceShell";
 import { LoginView, SessionStateView } from "./SessionEntryView";
+
+import { RoutePageBoundary } from "./RoutePageBoundary";
+
+const AdminConsole = lazy(() => import("../features/admin/AdminConsole").then(module => ({ default: module.AdminConsole })));
+const BatchReviewPage = lazy(() => import("../features/batch-review/BatchReviewPage").then(module => ({ default: module.BatchReviewPage })));
+const CatalogMaintenancePage = lazy(() => import("../features/catalog/CatalogMaintenancePage").then(module => ({ default: module.CatalogMaintenancePage })));
+const CatalogHomePage = lazy(() => import("../features/catalog/CatalogHomePage").then(module => ({ default: module.CatalogHomePage })));
+const CatalogImportPage = lazy(() => import("../features/catalog/CatalogImportPage").then(module => ({ default: module.CatalogImportPage })));
+const CatalogProductionSourcePage = lazy(() => import("../features/catalog/CatalogProductionSourcePage").then(module => ({ default: module.CatalogProductionSourcePage })));
+const CatalogLayout = lazy(() => import("../features/catalog/CatalogLayout").then(module => ({ default: module.CatalogLayout })));
+const CatalogStylePage = lazy(() => import("../features/catalog/CatalogStylePage").then(module => ({ default: module.CatalogStylePage })));
+const CatalogUnmatchedPage = lazy(() => import("../features/catalog/CatalogUnmatchedPage").then(module => ({ default: module.CatalogUnmatchedPage })));
+const CatalogVersionsPage = lazy(() => import("../features/catalog/CatalogVersionsPage").then(module => ({ default: module.CatalogVersionsPage })));
+const PublishedDashboard = lazy(() => import("../features/dashboard/PublishedDashboard").then(module => ({ default: module.PublishedDashboard })));
+const ImportReviewFlow = lazy(() => import("../features/import-review/ImportReviewFlow").then(module => ({ default: module.ImportReviewFlow })));
+const PublishedDayPage = lazy(() => import("../features/published/PublishedDayPage").then(module => ({ default: module.PublishedDayPage })));
+const PublishedDetailLedgerPage = lazy(() => import("../features/published-details/PublishedDetailLedgerPage").then(module => ({ default: module.PublishedDetailLedgerPage })));
+const SalesEntry = lazy(() => import("../features/products/SalesWorkspace").then(module => ({ default: module.SalesEntry })));
+const SalesWorkspace = lazy(() => import("../features/products/SalesWorkspace").then(module => ({ default: module.SalesWorkspace })));
+const SalesReportsPage = lazy(() => import("../features/products/SalesReportsPage").then(module => ({ default: module.SalesReportsPage })));
+const AnalyticsAccessPage = lazy(() => import("../features/products/AnalyticsAccessPage").then(module => ({ default: module.AnalyticsAccessPage })));
+const SalesIdentityPage = lazy(() => import("../features/products/SalesIdentityPage").then(module => ({ default: module.SalesIdentityPage })));
+const SalesAvailabilityPage = lazy(() => import("../features/products/SalesAvailabilityPage").then(module => ({ default: module.SalesAvailabilityPage })));
+const StoreSummaryPage = lazy(() => import("../features/products/StoreSummaryPage").then(module => ({ default: module.StoreSummaryPage })));
+const ProductLedgerPage = lazy(() => import("../features/products/ProductLedgerPage").then(module => ({ default: module.ProductLedgerPage })));
+const ProductDetailPage = lazy(() => import("../features/products/ProductDetailPage").then(module => ({ default: module.ProductDetailPage })));
+const DateWorkbenchPage = lazy(() => import("../features/workbench/DateWorkbenchPage").then(module => ({ default: module.DateWorkbenchPage })));
+const VersionHistory = lazy(() => import("../features/versions/VersionHistory").then(module => ({ default: module.VersionHistory })));
+const AdvancedReviewWorkspaceView = lazy(() => import("./AdvancedReviewWorkspaceView").then(module => ({ default: module.AdvancedReviewWorkspaceView })));
+const ReviewWorkbenchReturnView = lazy(() => import("./AdvancedReviewWorkspaceView").then(module => ({ default: module.ReviewWorkbenchReturnView })));
+const SourceBatchReviewView = lazy(() => import("./AdvancedReviewWorkspaceView").then(module => ({ default: module.SourceBatchReviewView })));
 
 type ReportDay = { day: number; month: number; year: number };
 
@@ -346,12 +356,23 @@ export function App() {
   const [publicationRevision, setPublicationRevision] = useState(0);
   const [siteContext, setSiteContext] = useState<SiteContext>();
   const [siteContextError, setSiteContextError] = useState<string>();
+  const stores = useStoreSelection(principal?.id, siteContext?.site_id);
   const [selected, setSelected] = useState<ReportDay>(() => currentReportDay("UTC"));
   const [reviewFocus, setReviewFocus] = useState<ReviewFocus>(() => ({
     epoch: 0,
     reportDate: isoDate(selected),
     resolved: false,
   }));
+  const reviewStoreKey = `${principal?.id ?? ""}:${siteContext?.site_id ?? ""}:${stores.store?.store_id ?? "legacy"}`;
+  const reviewStoreRef = useRef<string | undefined>(undefined);
+  const reviewStoreChanged = reviewStoreRef.current !== undefined && reviewStoreRef.current !== reviewStoreKey;
+  useEffect(() => {
+    if (!principal || !siteContext || stores.loading || stores.error) return;
+    if (reviewStoreRef.current !== undefined && reviewStoreRef.current !== reviewStoreKey) {
+      setReviewFocus(current => ({ epoch: current.epoch + 1, reportDate: current.reportDate, resolved: false }));
+    }
+    reviewStoreRef.current = reviewStoreKey;
+  }, [principal, siteContext, stores.loading, stores.error, reviewStoreKey]);
   const [online, setOnline] = useState(true);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState<string>();
@@ -430,6 +451,7 @@ export function App() {
   }, [navigate]);
   const clearSession = useCallback(() => {
     if (principal && siteContext) clearReviewRecoveryForIdentity(siteContext.site_id, principal.id);
+    setBusinessStore(undefined);
     closeSessionBoundary();
     setSessionCsrfToken(undefined); setPrincipal(undefined); setSiteContext(undefined); setLogoutError(undefined);
   }, [principal, siteContext]);
@@ -454,10 +476,12 @@ export function App() {
   if (!principal) return <LoginPage onLogin={(user) => { establishSessionBoundary(); setOnline(true); setPrincipal(user); }} />;
   if (siteContextError) return <SessionStateView error={siteContextError} onRetry={() => { setSiteContextError(undefined); void reloadSiteContext().catch((reason: unknown) => setSiteContextError(reason instanceof Error ? reason.message : "无法读取站点配置。")); }} />;
   if (!siteContext) return <AppLoadingState message="正在读取当前站点配置…" />;
+  if (stores.loading) return <AppLoadingState message="正在核对店铺权限…" />;
   const isAdmin = principal.roles.includes("admin");
   const canWrite = isAdmin || principal.roles.includes("data_manager");
+  const storeControl = stores.configured ? <StoreSwitcher value={stores.store?.store_id?.toString() ?? ""} choices={stores.choices ?? []} disabled={stores.loading} onChange={stores.choose} /> : undefined;
   const selectedMonth = `${selected.year}-${String(selected.month).padStart(2, "0")}`;
   const today = isoDate(currentReportDay(siteContext.reporting_timezone));
-  const reviewRoute = <ReviewRoutePage focus={reviewFocus} onPublicationChanged={() => setPublicationRevision(current => current + 1)} onBatchReviewCreated={openBatchReview} onFlowLocationChanged={updateReviewLocation} onResolveFocus={resolveReviewFocus} onSelect={selectReviewRouteFocus} principal={principal} reportingTimezone={siteContext.reporting_timezone} siteId={siteContext.site_id} />;
-  return <AuthzGenerationProvider boundary={{ principalId: principal.id, roles: principal.roles, siteConfigVersionId: siteContext.site_config_version_id, siteId: siteContext.site_id }} onRevoked={clearSession}><AppShell logoutBusy={logoutBusy} logoutError={logoutError} online={online} onLogout={() => void logout()} principal={principal} siteContext={siteContext}><CatalogNavigationProvider key={`${principal.id}:${[...principal.roles].sort().join(",")}:${siteContext.site_id}:${siteContext.site_config_version_id}`}><Routes>{import.meta.env.VITE_PRODUCTION_ENABLED === "true" && <Route path="/home" element={<InventoryOverviewSheet />} />}{import.meta.env.VITE_PRODUCTION_ENABLED === "true" && <Route path="/production/*" element={<ProductionTimezoneContext.Provider value={siteContext.reporting_timezone}><ProductionWorkspace key={`${principal.id}:${siteContext.site_id}`} canWrite={canWrite} /></ProductionTimezoneContext.Provider>} />}<Route element={<PublishedDetailLedgerPage principal={principal} reportingTimezone={siteContext.reporting_timezone} siteId={siteContext.site_id} today={today} />} path="/ledger/published-details" /><Route element={<DashboardRoute currencyCode={siteContext.currency_code} initialMonth={selectedMonth} principal={principal} />} path="/" /><Route element={PRODUCT_ANALYTICS_SOURCE === "p0_catalog" ? <SalesWorkspace><SalesEntry today={today} /></SalesWorkspace> : <Navigate replace to="/?tab=products" />} path="/products" /><Route element={<SalesWorkspace><AnalyticsAccessPage principal={principal} /></SalesWorkspace>} path="/ai-access" /><Route path="/products/identities" element={<SalesWorkspace><SalesIdentityPage today={today} /></SalesWorkspace>} /><Route path="/products/daily" element={<SalesWorkspace><ProductLedgerPage today={today} /></SalesWorkspace>} /><Route path="/products/reports" element={<SalesWorkspace><SalesReportsPage today={today} /></SalesWorkspace>} /><Route path="/products/availability" element={<SalesWorkspace><SalesAvailabilityPage today={today} /></SalesWorkspace>} /><Route element={PRODUCT_ANALYTICS_SOURCE === "p0_catalog" ? <SalesWorkspace><ProductDetailPage today={today} /></SalesWorkspace> : <Navigate replace to="/?tab=products" />} path="/products/:style_id" /><Route element={<Navigate replace to="/" />} path="/dashboard" /><Route element={<CatalogLayout canManage={canWrite}><CatalogHomePage canManage={canWrite} /></CatalogLayout>} path="/catalog" />{import.meta.env.VITE_PRODUCTION_CATALOG_ENABLED === "true" && <Route element={canWrite ? <CatalogLayout canManage><CatalogProductionSourcePage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/production-sources" />}<Route element={<CatalogLayout canManage={canWrite}><CatalogStylePage /></CatalogLayout>} path="/catalog/styles/:style_id" /><Route element={canWrite ? <CatalogLayout canManage><CatalogImportPage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/imports/:import_id" /><Route element={canWrite ? <CatalogLayout canManage><CatalogUnmatchedPage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/unmatched" /><Route element={canWrite ? <CatalogLayout canManage><CatalogMaintenancePage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/maintenance" /><Route element={canWrite ? <CatalogLayout canManage><CatalogVersionsPage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/versions" /><Route element={canWrite ? <BatchReviewPage /> : <Navigate replace to="/" />} path="/review/batch/:runId" /><Route element={canWrite ? <DateWorkbenchRoute canWrite siteId={siteContext.site_id} userId={principal.id} refreshRevision={publicationRevision} /> : <ViewerReviewRedirect />} path="/review/:reportDate" /><Route element={<><DateWorkbenchRoute canWrite={canWrite} siteId={siteContext.site_id} userId={principal.id} refreshRevision={publicationRevision} /><section className="advanced-review" aria-label="已发布详情"><PublishedDayPage currencyCode={siteContext.currency_code} /></section></>} path="/published/:reportDate" /><Route element={canWrite ? <><ReviewWorkbenchReturn />{reviewRoute}</> : <ViewerReviewRedirect />} path="/review-advanced/:reportDate" /><Route element={<PublishedDayPage currencyCode={siteContext.currency_code} />} path="/published-details/:reportDate" /><Route element={<VersionHistory initialReportDate={isoDate(selected)} onFilterChange={({ reportDate, reportType }) => selectReviewFocus({ reportDate, reportType, resolved: false })} onMoveRevisionCreated={(handoff) => { selectReviewFocus({ reportDate: handoff.targetReportDate, reportType: handoff.reportType, resolved: true, versionId: handoff.command.version_id }); void navigate(`/review-advanced/${handoff.targetReportDate}?${new URLSearchParams({report_type:handoff.reportType,version_id:String(handoff.command.version_id)})}`); }} onRevisionCreated={(handoff) => { selectReviewFocus({ reportDate: handoff.reportDate, reportType: handoff.reportType, resolved: true, versionId: handoff.command.version_id }); void navigate(`/review-advanced/${handoff.reportDate}?${new URLSearchParams({report_type:handoff.reportType,version_id:String(handoff.command.version_id)})}`); }} principal={principal} />} path="/versions" /><Route element={isAdmin ? <AdminConsole onSiteConfigCreated={() => { void reloadSiteContext(); }} principal={principal} /> : <Navigate replace to="/" />} path="/admin" /><Route element={<Navigate replace to="/" />} path="*" /></Routes></CatalogNavigationProvider></AppShell></AuthzGenerationProvider>;
+  const reviewRoute = <ReviewRoutePage focus={reviewStoreChanged ? { epoch: reviewFocus.epoch + 1, reportDate: reviewFocus.reportDate, resolved: false } : reviewFocus} onPublicationChanged={() => setPublicationRevision(current => current + 1)} onBatchReviewCreated={openBatchReview} onFlowLocationChanged={updateReviewLocation} onResolveFocus={resolveReviewFocus} onSelect={selectReviewRouteFocus} principal={principal} reportingTimezone={siteContext.reporting_timezone} siteId={siteContext.site_id} />;
+  return <AuthzGenerationProvider key={`${principal.id}:${siteContext.site_id}:${stores.store?.store_id ?? "legacy"}:${stores.store?.authorization_stamp ?? ""}`} boundary={{ principalId: principal.id, roles: principal.roles, siteConfigVersionId: siteContext.site_config_version_id, siteId: siteContext.site_id, storeId: stores.store?.store_id, storeAuthorizationStamp: stores.store?.authorization_stamp }} onRevoked={clearSession}><AppShell storeControl={storeControl} logoutBusy={logoutBusy} logoutError={logoutError} online={online} onLogout={() => void logout()} principal={principal} siteContext={siteContext}>{stores.error && !(isAdmin && (location.pathname.startsWith("/admin") || location.pathname === "/stores")) ? <StatusMessage kind="danger" title="店铺尚未就绪" action={<Button onClick={stores.reload} variant="secondary">重新核对</Button>}>{stores.error}</StatusMessage> : <CatalogNavigationProvider key={`${principal.id}:${[...principal.roles].sort().join(",")}:${siteContext.site_id}:${siteContext.site_config_version_id}`}><RoutePageBoundary path={location.pathname}><Suspense fallback={<main className="page" id="main-content" aria-busy="true"><div role="status"><Spinner aria-hidden="true" /> 正在加载页面…</div></main>}><Routes>{import.meta.env.VITE_PRODUCTION_ENABLED === "true" && <Route path="/home" element={<InventoryOverviewSheet />} />}{import.meta.env.VITE_PRODUCTION_ENABLED === "true" && <Route path="/production/*" element={<ProductionTimezoneContext.Provider value={siteContext.reporting_timezone}><ProductionWorkspace key={`${principal.id}:${siteContext.site_id}`} canWrite={canWrite} /></ProductionTimezoneContext.Provider>} />}<Route element={<PublishedDetailLedgerPage principal={principal} reportingTimezone={siteContext.reporting_timezone} siteId={siteContext.site_id} today={today} />} path="/ledger/published-details" /><Route element={<DashboardRoute currencyCode={siteContext.currency_code} initialMonth={selectedMonth} principal={principal} />} path="/" /><Route element={PRODUCT_ANALYTICS_SOURCE === "p0_catalog" ? <SalesWorkspace><SalesEntry today={today} /></SalesWorkspace> : <Navigate replace to="/?tab=products" />} path="/products" /><Route element={<SalesWorkspace><AnalyticsAccessPage principal={principal} /></SalesWorkspace>} path="/ai-access" /><Route path="/products/identities" element={<SalesWorkspace><SalesIdentityPage today={today} /></SalesWorkspace>} /><Route path="/products/daily" element={<SalesWorkspace><ProductLedgerPage today={today} /></SalesWorkspace>} /><Route path="/products/reports" element={<SalesWorkspace><SalesReportsPage today={today} /></SalesWorkspace>} /><Route path="/products/stores" element={<SalesWorkspace><StoreSummaryPage today={today} /></SalesWorkspace>} /><Route path="/products/availability" element={<SalesWorkspace><SalesAvailabilityPage today={today} /></SalesWorkspace>} /><Route element={PRODUCT_ANALYTICS_SOURCE === "p0_catalog" ? <SalesWorkspace><ProductDetailPage today={today} /></SalesWorkspace> : <Navigate replace to="/?tab=products" />} path="/products/:style_id" /><Route element={<Navigate replace to="/" />} path="/dashboard" /><Route element={<CatalogLayout canManage={canWrite}><CatalogHomePage canManage={canWrite} /></CatalogLayout>} path="/catalog" />{import.meta.env.VITE_PRODUCTION_CATALOG_ENABLED === "true" && <Route element={canWrite ? <CatalogLayout canManage><CatalogProductionSourcePage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/production-sources" />}<Route element={<CatalogLayout canManage={canWrite}><CatalogStylePage /></CatalogLayout>} path="/catalog/styles/:style_id" /><Route element={canWrite ? <CatalogLayout canManage><CatalogImportPage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/imports/:import_id" /><Route element={canWrite ? <CatalogLayout canManage><CatalogUnmatchedPage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/unmatched" /><Route element={canWrite ? <CatalogLayout canManage><CatalogMaintenancePage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/maintenance" /><Route element={canWrite ? <CatalogLayout canManage><CatalogVersionsPage /></CatalogLayout> : <Navigate replace to="/catalog" />} path="/catalog/versions" /><Route element={canWrite ? <BatchReviewPage /> : <Navigate replace to="/" />} path="/review/batch/:runId" /><Route element={canWrite ? <DateWorkbenchRoute canWrite siteId={siteContext.site_id} userId={principal.id} refreshRevision={publicationRevision} /> : <ViewerReviewRedirect />} path="/review/:reportDate" /><Route element={<><DateWorkbenchRoute canWrite={canWrite} siteId={siteContext.site_id} userId={principal.id} refreshRevision={publicationRevision} /><section className="advanced-review" aria-label="已发布详情"><PublishedDayPage currencyCode={siteContext.currency_code} /></section></>} path="/published/:reportDate" /><Route element={canWrite ? <><ReviewWorkbenchReturn />{reviewRoute}</> : <ViewerReviewRedirect />} path="/review-advanced/:reportDate" /><Route element={<PublishedDayPage currencyCode={siteContext.currency_code} />} path="/published-details/:reportDate" /><Route element={<VersionHistory initialReportDate={isoDate(selected)} onFilterChange={({ reportDate, reportType }) => selectReviewFocus({ reportDate, reportType, resolved: false })} onMoveRevisionCreated={(handoff) => { selectReviewFocus({ reportDate: handoff.targetReportDate, reportType: handoff.reportType, resolved: true, versionId: handoff.command.version_id }); void navigate(`/review-advanced/${handoff.targetReportDate}?${new URLSearchParams({report_type:handoff.reportType,version_id:String(handoff.command.version_id)})}`); }} onRevisionCreated={(handoff) => { selectReviewFocus({ reportDate: handoff.reportDate, reportType: handoff.reportType, resolved: true, versionId: handoff.command.version_id }); void navigate(`/review-advanced/${handoff.reportDate}?${new URLSearchParams({report_type:handoff.reportType,version_id:String(handoff.command.version_id)})}`); }} principal={principal} />} path="/versions" /><Route path="/stores" element={isAdmin ? <StoreManagementPage /> : <Navigate replace to="/" />} /><Route element={isAdmin ? <AdminConsole onSiteConfigCreated={() => { void reloadSiteContext(); }} principal={principal} /> : <Navigate replace to="/" />} path="/admin" /><Route element={<Navigate replace to="/" />} path="*" /></Routes></Suspense></RoutePageBoundary></CatalogNavigationProvider>}</AppShell></AuthzGenerationProvider>;
 }

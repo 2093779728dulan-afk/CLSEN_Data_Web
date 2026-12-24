@@ -3,11 +3,12 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Annotated, Any
 
 import anyio
 import httpx
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Header, Request
 from mcp.server.auth.middleware.auth_context import (
     AuthContextMiddleware,
     get_access_token,
@@ -27,7 +28,12 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from app.analytics_mcp.access import READ_SCOPE, VerifiedGrant, verify_token
+from app.analytics_mcp.access import (
+    READ_SCOPE,
+    VerifiedGrant,
+    grant_business_context,
+    verify_token,
+)
 from app.analytics_mcp.activity import McpActivity, configured_path
 from app.analytics_mcp.client import AnalyticsClient, ReadError
 from app.analytics_mcp.server import PARAMETERS, create_server
@@ -35,7 +41,12 @@ from app.api.dependencies import require_principal
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.db.session import create_session_factory
-from app.site_context import resolve_current_site_context
+from app.site_context import (
+    CurrentSiteContext,
+    SiteContextUnavailable,
+    resolve_current_site_context,
+)
+from app.stores import accessible_stores
 
 READ_ROUTES = {
     ("GET", "/api/auth/me"),
@@ -60,8 +71,22 @@ class AccountTokenVerifier:
             grant = verify_token(session, token)
             if grant is None or grant.site_id != self.site_id:
                 return None
-            site = resolve_current_site_context(session, grant.principal)
-            return grant if site.site_id == grant.site_id else None
+            try:
+                if grant.store_bindings:
+                    site = resolve_current_site_context(session, grant.principal)
+                    return grant if site.site_id == grant.site_id else None
+                site = grant_business_context(session, grant)
+            except ApiError, SiteContextUnavailable:
+                return None
+            return (
+                replace(grant, context=site) if site.site_id == grant.site_id else None
+            )
+
+    def selected_context(
+        self, grant: VerifiedGrant, store_id: int | None
+    ) -> CurrentSiteContext:
+        with self.factory() as session:
+            return grant_business_context(session, grant, store_id)
 
     async def verify_token(self, token: str) -> AccessToken | None:
         grant = await anyio.to_thread.run_sync(self._verify, token)
@@ -73,7 +98,11 @@ class AccountTokenVerifier:
             subject=f"mcp:{grant.principal.user_id}",
             scopes=[READ_SCOPE],
             expires_at=int(grant.expires_at.timestamp()),
-            claims={"user_id": grant.principal.user_id, "site_id": grant.site_id},
+            claims={
+                "user_id": grant.principal.user_id,
+                "site_id": grant.site_id,
+                "store_id": grant.context.store_id if grant.context else grant.store_id,
+            },
         )
 
     async def current(self) -> VerifiedGrant:
@@ -122,6 +151,17 @@ def create_http_app(
 
     reads.state.analytics_read_budget = configured_read_budget("CLSEN")
     reads.dependency_overrides[require_principal] = read_principal
+    from app.api.style_analytics import _style_context
+
+    async def read_context(
+        store_id: Annotated[int | None, Header(alias="X-Store-Id", ge=1)] = None,
+    ) -> CurrentSiteContext:
+        grant = await verifier.current()
+        return await anyio.to_thread.run_sync(
+            verifier.selected_context, grant, store_id
+        )
+
+    reads.dependency_overrides[_style_context] = read_context
 
     @reads.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError) -> JSONResponse:
@@ -140,8 +180,44 @@ def create_http_app(
     @reads.get("/api/auth/me")
     async def whoami(
         principal: Annotated[Principal, Depends(read_principal)],
+        context: Annotated[CurrentSiteContext, Depends(read_context)],
     ) -> dict[str, Any]:
-        return {"id": principal.user_id, "roles": sorted(principal.roles)}
+        grant = await verifier.current()
+        frozen = dict(grant.store_bindings)
+        if (
+            not frozen
+            and context.store_id is not None
+            and context.report_source_scope_id is not None
+        ):
+            frozen[context.store_id] = context.report_source_scope_id
+
+        def load_choices() -> list[dict[str, Any]]:
+            with verifier.factory() as session:
+                return accessible_stores(session, site_id=site_id, principal=principal)
+
+        choices = await anyio.to_thread.run_sync(load_choices)
+        credential_stores = [
+            {
+                "store_id": int(row["store_id"]),
+                "display_name": str(row["display_name"]),
+                "report_source_scope_id": int(row["report_source_scope_id"]),
+            }
+            for row in choices
+            if row["store_id"] in frozen
+            and row["report_source_scope_id"] is not None
+            and frozen[row["store_id"]] == row["report_source_scope_id"]
+        ]
+        return {
+            "id": principal.user_id,
+            "roles": sorted(principal.roles),
+            "store_id": context.store_id,
+            "report_source_scope_id": context.report_source_scope_id,
+            "credential_store_ids": [identity for identity, _ in grant.store_bindings]
+            or ([context.store_id] if context.store_id is not None else []),
+            "credential_stores": credential_stores,
+            "authorization_binding": f"{grant.grant_id}:"
+            f"{context.analytics_principal_binding}",
+        }
 
     http = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=reads),
@@ -178,6 +254,7 @@ def create_http_app(
             for key, value in validated.items()
             if key
             in {
+                "store_id",
                 "style_id",
                 "sku_id",
                 "style_ids",
@@ -192,6 +269,11 @@ def create_http_app(
                 "page",
             }
         }
+        if (
+            selection.get("store_id") is None
+            and token.claims.get("store_id") is not None
+        ):
+            selection["store_id"] = str(token.claims["store_id"])
         payload = result.structuredContent or {}
         error = payload.get("error", {})
         try:

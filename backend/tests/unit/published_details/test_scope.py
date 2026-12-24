@@ -6,6 +6,7 @@ import hmac
 import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 from app.analytics.models import PublicationReference
@@ -21,6 +22,11 @@ from app.published_details.scope import (
     PublishedScopeExpired,
     PublishedScopeInvalid,
 )
+from app.published_details.service import (
+    PublicationScopeChanged,
+    PublishedDetailQueryService,
+)
+from app.site_context import CurrentSiteContext
 
 
 @dataclass
@@ -193,7 +199,16 @@ def test_scope_token_rejects_noncanonical_base64_and_invalid_signatures(
     codec: PublishedScopeCodec,
     clock: Clock,
 ) -> None:
-    token = codec.encode(scope(clock))
+    original = scope(clock)
+    # Exercise unused base64 pad bits independently of optional payload fields.
+    token = codec.encode(
+        original.model_copy(
+            update={
+                "issued_at": original.issued_at - timedelta(microseconds=1),
+                "expires_at": original.expires_at - timedelta(microseconds=1),
+            }
+        )
+    )
     payload_part, signature_part = token.split(".")
 
     with pytest.raises(PublishedScopeInvalid):
@@ -212,6 +227,52 @@ def test_scope_token_rejects_noncanonical_base64_and_invalid_signatures(
         codec.decode(f"{payload_part}.AA", principal(), query())
     with pytest.raises(PublishedScopeInvalid):
         codec.decode(f"{payload_part}=.{signature_part}", principal(), query())
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"store_id": 2},
+        {"report_source_scope_id": 20},
+        {"store_authorization_stamp": "access-revision-2"},
+    ],
+)
+def test_empty_scope_cannot_cross_stores_or_reuse_old_access(
+    codec: PublishedScopeCodec,
+    clock: Clock,
+    changes: dict[str, object],
+) -> None:
+    context = CurrentSiteContext(
+        principal_user_id=principal().user_id,
+        principal_roles=principal().roles,
+        site_id=1,
+        site_code="amazon_us",
+        site_display_name="Synthetic",
+        site_config_version_id=1,
+        site_config_revision=1,
+        source_timezone="UTC",
+        reporting_timezone="UTC",
+        currency_code="USD",
+        store_id=1,
+        report_source_scope_id=10,
+        store_authorization_stamp="access-revision-1",
+    )
+    frozen = scope(clock).model_copy(
+        update={
+            "publications": (),
+            "store_id": 1,
+            "report_source_scope_id": 10,
+            "store_authorization_stamp": "access-revision-1",
+            **changes,
+        }
+    )
+    database = Mock()
+    database.execute.side_effect = AssertionError(
+        "scope mismatch must precede fact reads"
+    )
+    service = PublishedDetailQueryService(database, codec, context=context)
+    with pytest.raises(PublicationScopeChanged):
+        service.query_date_summaries(frozen, None, 1, 50)
 
 
 def test_scope_token_rejects_publication_extra_fields(

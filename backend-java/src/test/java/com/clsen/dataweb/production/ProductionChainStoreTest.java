@@ -70,9 +70,11 @@ class ProductionChainStoreTest {
         var db=mock(JdbcTemplate.class);
         var production=mock(ProductionService.class);
         var inventory=mock(InventoryService.class);
+        when(inventory.storeAccess()).thenReturn(new StoreAccess(db,mock(CatalogAuthority.class)));
         var active=order("1");var cancelled=order("9");var otherCancelled=order("8");
         cancelled.put("status","VOID");otherCancelled.put("status","VOID");
-        var orders=List.of(active,cancelled,otherCancelled);
+        var draft=order("7");draft.put("status","DRAFT");
+        var orders=List.of(active,cancelled,otherCancelled,draft);
         var lines=new ArrayList<Map<String,Object>>();
         for(var order:orders) {
             order.put("completion_operation","REOPEN_PRODUCTION");
@@ -86,13 +88,42 @@ class ProductionChainStoreTest {
         var store=new ProductionChainStore(db,new ObjectMapper(),production,inventory);
         var context=new ProductionContext(1,1,Set.of("admin"),"test.admin");
         var current=store.read(context,Map.of());
-        assertEquals("1",current.get("total").toString());
-        assertEquals("1",((Map<?,?>)current.get("chain_counts")).get("active").toString());
-        assertEquals("1",store.read(context,Map.of("chain_progress","all")).get("total").toString());
+        assertEquals("2",current.get("total").toString());
+        assertEquals("1",store.read(context,Map.of("record_state","confirmed")).get("total").toString());
+        var drafts=store.read(context,Map.of("record_state","draft"));
+        assertEquals("1",drafts.get("total").toString());
+        assertEquals("DRAFT",ProductionChainStore.children(ProductionChainStore.children(drafts,"items").getFirst(),"orders").getFirst().get("status"));
+        assertEquals("1",((Map<?,?>)drafts.get("chain_counts")).get("active").toString());
+        assertEquals("1",store.read(context,Map.of("record_state","confirmed","trace_kind","order","trace_id","7")).get("total").toString());
+        assertEquals("invalid_record_state",assertThrows(ProductionError.class,()->store.read(context,Map.of("record_state","other"))).code);
+        assertEquals("2",((Map<?,?>)current.get("chain_counts")).get("active").toString());
+        assertEquals("2",store.read(context,Map.of("chain_progress","all")).get("total").toString());
         var history=store.read(context,Map.of("trace_kind","order","trace_id","9"));
         assertEquals("1",history.get("total").toString());
         assertEquals("VOID",ProductionChainStore.children(ProductionChainStore.children(history,"items").getFirst(),"orders").getFirst().get("status"));
-        assertEquals("1",((Map<?,?>)history.get("chain_counts")).get("active").toString());
+        assertEquals("2",((Map<?,?>)history.get("chain_counts")).get("active").toString());
+    }
+
+    @Test void shipmentScopeIsResolvedOncePerReadAndRevalidatedOnTheNextRead() {
+        var db=mock(JdbcTemplate.class);
+        var production=mock(ProductionService.class);
+        var inventory=mock(InventoryService.class);
+        var access=mock(StoreAccess.class);
+        var context=new ProductionContext(1,1,Set.of("admin"),"test.admin");
+        when(inventory.storeAccess()).thenReturn(access);
+        when(access.orderReadPredicate(context,"o")).thenReturn("o.store_id=7");
+        when(access.documentPredicate(context,"s",false)).thenReturn("s.store_id=7");
+        when(db.queryForList(anyString(),eq(1L))).thenReturn(List.of());
+        var store=new ProductionChainStore(db,new ObjectMapper(),production,inventory);
+        store.read(context,Map.of());
+        verify(access,times(1)).documentPredicate(context,"s",false);
+        var sql=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(db,atLeastOnce()).queryForList(sql.capture(),eq(1L));
+        assertEquals(4,sql.getAllValues().stream().filter(query->query.contains("s.store_id=7")).count());
+        clearInvocations(access);
+        when(access.documentPredicate(context,"s",false)).thenThrow(new ProductionError(403,"store_forbidden","店铺权限已变化"));
+        assertEquals("store_forbidden",assertThrows(ProductionError.class,()->store.read(context,Map.of())).code);
+        verify(access,times(1)).documentPredicate(context,"s",false);
     }
 
 }

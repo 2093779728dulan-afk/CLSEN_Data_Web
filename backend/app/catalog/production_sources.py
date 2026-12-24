@@ -8,7 +8,7 @@ import json
 import unicodedata
 from collections import Counter
 from datetime import UTC, datetime
-from typing import cast
+from typing import Literal, cast
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -79,6 +79,9 @@ class ProductionSource(StrictCatalogModel):
     source_name: str = Field(min_length=1, max_length=128)
     report_source_scope_id: int | None = Field(default=None, gt=0)
     channel_evidence: str | None = Field(default=None, min_length=1, max_length=1000)
+    product_attribution: Literal["store", "unassigned"] = Field(
+        default="store", exclude_if=lambda value: value == "store"
+    )
     rows: list[ProductionSourceRow] = Field(min_length=1, max_length=1000)
 
     def evidence(self) -> dict[str, CanonicalValue]:
@@ -524,6 +527,15 @@ def project_production_source(
 def validate_source_scope(
     connection: Connection, site_id: int, source: ProductionSource
 ) -> None:
+    if (
+        source.product_attribution == "unassigned"
+        and source.report_source_scope_id is not None
+    ):
+        from app.api.errors import ApiError
+
+        raise ApiError(
+            422, "unassigned_channel_invalid", "无店铺商品不能同时申请平台店铺关联。"
+        )
     if source.report_source_scope_id is None:
         return
     if not source.channel_evidence or not source.channel_evidence.strip():
@@ -583,6 +595,7 @@ def source_preview(
     source: ProductionSource,
     *,
     locations: list[str] | None = None,
+    store_id: int | None = None,
 ) -> dict[str, object]:
     with (
         engine.connect().execution_options(
@@ -595,6 +608,9 @@ def source_preview(
         inventory = load_catalog_identity_inventory(
             connection, site_id=site_id, catalog_version_id=base
         )
+        from app.catalog.ownership import validate_source_ownership
+
+        validate_source_ownership(connection, site_id, inventory, source, store_id)
         prepared, adjustments = prepare_production_source(source, inventory, locations)
         validate_production_source(prepared, inventory, locations)
         projection, observations = project_production_source(prepared, inventory)
@@ -693,8 +709,17 @@ def create_production_import(
     token: UUID,
     source: ProductionSource,
     expected_revision: int,
+    store_id: int | None = None,
 ) -> dict[str, CanonicalValue]:
-    body: dict[str, CanonicalValue] = source.evidence() | {
+    source_payload = source.evidence()
+    if store_id is not None:
+        source_payload["business_store_id"] = store_id
+        source_payload["digest"] = hashlib.sha256(
+            canonical_json_bytes(
+                {key: value for key, value in source_payload.items() if key != "digest"}
+            )
+        ).hexdigest()
+    body: dict[str, CanonicalValue] = source_payload | {
         "expected_catalog_publication_revision": expected_revision
     }
 
@@ -712,7 +737,7 @@ def create_production_import(
                     "_json,'$.production_source.digest'))=:digest ORDER B"
                     "Y i.id DESC LIMIT 1"
                 ),
-                {"site": site_id, "digest": source.evidence()["digest"]},
+                {"site": site_id, "digest": source_payload["digest"]},
             )
             .mappings()
             .one_or_none()
@@ -728,6 +753,9 @@ def create_production_import(
         inventory = load_catalog_identity_inventory(
             connection, site_id=site_id, catalog_version_id=base
         )
+        from app.catalog.ownership import validate_source_ownership
+
+        validate_source_ownership(connection, site_id, inventory, source, store_id)
         prepared, adjustments = prepare_production_source(source, inventory)
         validate_production_source(prepared, inventory)
         projection, observations = project_production_source(prepared, inventory)
@@ -736,7 +764,7 @@ def create_production_import(
             site_id=site_id,
             actor_id=actor_id,
             token=token,
-            source=source.evidence()
+            source=source_payload
             | {"format_adjustments": cast(list[CanonicalValue], adjustments)},
             base=base,
             revision=revision,
@@ -802,6 +830,11 @@ def rebase_production_import(
 ) -> dict[str, CanonicalValue]:
     with engine.begin() as connection:
         evidence = production_evidence(connection, import_id=import_id, site_id=site_id)
+        store_id = (
+            int(str(evidence["business_store_id"]))
+            if evidence and evidence.get("business_store_id")
+            else None
+        )
         if evidence is None:
             from app.api.errors import ApiError
 
@@ -875,6 +908,9 @@ def rebase_production_import(
         inventory = load_catalog_identity_inventory(
             connection, site_id=site_id, catalog_version_id=base
         )
+        from app.catalog.ownership import validate_source_ownership
+
+        validate_source_ownership(connection, site_id, inventory, source, store_id)
         prepared, adjustments = prepare_production_source(source, inventory)
         validate_production_source(prepared, inventory)
         projection, observations = project_production_source(prepared, inventory)
@@ -959,6 +995,15 @@ def rebase_production_import(
                 actor_id=actor_id,
                 token=token,
                 source=source.evidence()
+                | (
+                    {
+                        "business_store_id": cast(
+                            CanonicalValue, evidence["business_store_id"]
+                        )
+                    }
+                    if evidence.get("business_store_id") is not None
+                    else {}
+                )
                 | {"format_adjustments": cast(list[CanonicalValue], adjustments)},
                 base=base,
                 revision=expected_revision,

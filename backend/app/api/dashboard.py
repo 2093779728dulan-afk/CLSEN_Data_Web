@@ -33,11 +33,23 @@ from app.analytics.service import (
     PublishedAnalyticsQueryService,
 )
 from app.api.data_calendar import get_site_context, list_calendar_days
-from app.api.dependencies import get_database_session, require_roles
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_session,
+    require_report_path_scope,
+    require_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
+from app.site_context import CurrentSiteContext
 
-router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+_ReportContext = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
+
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/dashboard",
+    tags=["dashboard"],
+)
 _Principal = Annotated[
     Principal,
     Depends(require_roles("admin", "data_manager", "viewer")),
@@ -53,7 +65,9 @@ _Page = Annotated[int, Query(ge=1)]
 _PageSize = Annotated[int, Query(ge=1, le=200)]
 
 
-def _service(database_session: Session) -> PublishedAnalyticsQueryService:
+def _service(
+    database_session: Session, context: CurrentSiteContext
+) -> PublishedAnalyticsQueryService:
     # Authentication already performed a read on this request-scoped session.
     # End that read-only transaction before selecting a stronger isolation level.
     database_session.rollback()
@@ -62,7 +76,7 @@ def _service(database_session: Session) -> PublishedAnalyticsQueryService:
     database_session.connection(
         execution_options={"isolation_level": "REPEATABLE READ"}
     )
-    return PublishedAnalyticsQueryService(database_session)
+    return PublishedAnalyticsQueryService(database_session, context=context)
 
 
 def _raise_api_error(error: Exception) -> Never:
@@ -104,13 +118,14 @@ def _raise_api_error(error: Exception) -> Never:
 
 @router.get("/summary", response_model=DashboardSummary)
 def summary(
+    context: _ReportContext,
     _principal: _Principal,
     database_session: _DatabaseSession,
     from_date: _FromDate,
     to_date: _ToDate,
 ) -> DashboardSummary:
     try:
-        return _service(database_session).summary(from_date, to_date)
+        return _service(database_session, context).summary(from_date, to_date)
     except (
         AnalyticsDateRangeTooLarge,
         InvalidAnalyticsDateRange,
@@ -122,15 +137,17 @@ def summary(
 
 @router.get("/daily-ledger", response_model=DailyLedgerResponse)
 def daily_ledger(
+    context: _ReportContext,
     principal: _Principal,
     database_session: _DatabaseSession,
     from_date: _FromDate,
     to_date: _ToDate,
 ) -> DailyLedgerResponse:
     try:
-        service = _service(database_session)
+        service = _service(database_session, context)
         summary_result = service.summary(from_date, to_date)
         calendar_days = list_calendar_days(
+            context,
             principal,
             database_session,
             from_date,
@@ -150,6 +167,7 @@ def daily_ledger(
 
 @router.get("/products", response_model=ProductDashboard)
 def products(
+    context: _ReportContext,
     _principal: _Principal,
     database_session: _DatabaseSession,
     from_date: _FromDate,
@@ -157,7 +175,7 @@ def products(
     limit: _ProductLimit = 25,
 ) -> ProductDashboard:
     try:
-        return _service(database_session).products(
+        return _service(database_session, context).products(
             from_date,
             to_date,
             limit=limit,
@@ -173,6 +191,7 @@ def products(
 
 @router.get("/product-ledger", response_model=ProductLedgerResponse)
 def product_ledger(
+    context: _ReportContext,
     _principal: _Principal,
     database_session: _DatabaseSession,
     response: Response,
@@ -187,8 +206,8 @@ def product_ledger(
     response.headers["X-Identity-Source"] = "legacy_parser"
     response.headers["X-Identity-Version"] = "seller_sku_parser_v1"
     try:
-        _service(database_session)
-        return ProductLedgerQueryService(database_session).ledger(
+        _service(database_session, context)
+        return ProductLedgerQueryService(database_session, context=context).ledger(
             from_date,
             to_date,
             search=search,
@@ -210,6 +229,7 @@ def product_ledger(
 
 @router.get("/product-card/{style_code}", response_model=ProductCardResponse)
 def product_card(
+    context: _ReportContext,
     style_code: str,
     _principal: _Principal,
     database_session: _DatabaseSession,
@@ -220,8 +240,10 @@ def product_card(
     response.headers["X-Identity-Source"] = "legacy_parser"
     response.headers["X-Identity-Version"] = "seller_sku_parser_v1"
     try:
-        _service(database_session)
-        result = ProductLedgerQueryService(database_session).product_card(
+        _service(database_session, context)
+        result = ProductLedgerQueryService(
+            database_session, context=context
+        ).product_card(
             style_code,
             from_date,
             to_date,
@@ -242,6 +264,7 @@ def product_card(
 
 @router.get("/returns", response_model=ReturnDashboard)
 def returns(
+    context: _ReportContext,
     _principal: _Principal,
     database_session: _DatabaseSession,
     from_date: _FromDate,
@@ -249,7 +272,7 @@ def returns(
     basis: Literal["report_date", "event_date"] = "report_date",
 ) -> ReturnDashboard:
     try:
-        return _service(database_session).returns(
+        return _service(database_session, context).returns(
             from_date,
             to_date,
             basis=basis,

@@ -21,6 +21,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class InventoryService {
     private final JdbcTemplate db; private final ObjectMapper json; private final String authorityMode;
     private final CatalogAuthority catalogAuthority;
+    private final StoreAccess storeAccess;
+    StoreAccess storeAccess(){return storeAccess;}
+    private String warehouseClause(ProductionContext c,String expression){return storeAccess.current(c)==null?"":" AND "+storeAccess.warehousePredicate(c,expression);}
     private final RealOpeningSource realOpening;
     @Value("${PRODUCTION_WRITES_ENABLED:true}")
     private boolean writesEnabled=true;
@@ -35,7 +38,7 @@ public class InventoryService {
     public InventoryService(JdbcTemplate db,ObjectMapper json,String mode){this(db,json,mode,"","");}
     public InventoryService(JdbcTemplate db,ObjectMapper json,String mode,String catalogSchema,String catalogScope){this(db,json,mode,catalogSchema,catalogScope,"",0,0,"");}
     @org.springframework.beans.factory.annotation.Autowired
-    public InventoryService(JdbcTemplate db,ObjectMapper json,@Value("${PRODUCTION_AUTHORITY_MODE:disabled}") String mode, @Value("${PRODUCTION_CATALOG_SCHEMA:}") String catalogSchema, @Value("${PRODUCTION_CATALOG_ALLOWED_SKUS:}") String catalogScope, @Value("${PRODUCTION_OPENING_REVIEW:}") String openingReview, @Value("${PRODUCTION_OPENING_REVIEW_REVISION:0}") long openingRevision, @Value("${PRODUCTION_OPENING_WAREHOUSE_ID:0}") long openingWarehouse, @Value("${PRODUCTION_OPENING_WAREHOUSE_NAME:}") String openingWarehouseName){this.db=db;this.json=json;this.authorityMode=mode;this.catalogAuthority=new CatalogAuthority(db,json,mode,catalogSchema,catalogScope);this.realOpening=new RealOpeningSource(db,json,catalogAuthority,openingReview,openingRevision,openingWarehouse,openingWarehouseName);}
+    public InventoryService(JdbcTemplate db,ObjectMapper json,@Value("${PRODUCTION_AUTHORITY_MODE:disabled}") String mode, @Value("${PRODUCTION_CATALOG_SCHEMA:}") String catalogSchema, @Value("${PRODUCTION_CATALOG_ALLOWED_SKUS:}") String catalogScope, @Value("${PRODUCTION_OPENING_REVIEW:}") String openingReview, @Value("${PRODUCTION_OPENING_REVIEW_REVISION:0}") long openingRevision, @Value("${PRODUCTION_OPENING_WAREHOUSE_ID:0}") long openingWarehouse, @Value("${PRODUCTION_OPENING_WAREHOUSE_NAME:}") String openingWarehouseName){this.db=db;this.json=json;this.authorityMode=mode;this.catalogAuthority=new CatalogAuthority(db,json,mode,catalogSchema,catalogScope);this.storeAccess=new StoreAccess(db,catalogAuthority);this.realOpening=new RealOpeningSource(db,json,catalogAuthority,openingReview,openingRevision,openingWarehouse,openingWarehouseName);}
     record Key(long warehouse,long owner,long sku) implements Comparable<Key>{public int compareTo(Key b){int c=Long.compare(warehouse,b.warehouse);if(c==0)c=Long.compare(owner,b.owner);return c==0?Long.compare(sku,b.sku):c;}}
     record Delta(Key key,String quality,long units,String from,String to){}
     private final ThreadLocal<BookCommand> bookCommand=new ThreadLocal<>();
@@ -85,10 +88,11 @@ public class InventoryService {
     }
     private String hash(JsonNode body){return hashValue(canonical(body));}
     private String hashValue(Object value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsString(value).getBytes(StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
-    private Object canonical(JsonNode b){if(b.isObject()){var v=new TreeMap<String,Object>();for(var e:b.properties())if(!Set.of("_catalog","operation_token","_actor_name","_auto_setup").contains(e.getKey()))v.put(e.getKey(),canonical(e.getValue()));return v;}if(b.isArray()){var v=new ArrayList<Object>();b.forEach(x->v.add(canonical(x)));return v;}if(b.isNull())return null;return b.isBoolean()?b.asBoolean():b.asText();}
+    private Object canonical(JsonNode b){if(b.isObject()){var v=new TreeMap<String,Object>();for(var e:b.properties())if(!Set.of("_catalog","_display_style_ids","operation_token","_actor_name","_auto_setup").contains(e.getKey()))v.put(e.getKey(),canonical(e.getValue()));return v;}if(b.isArray()){var v=new ArrayList<Object>();b.forEach(x->v.add(canonical(x)));return v;}if(b.isNull())return null;return b.isBoolean()?b.asBoolean():b.asText();}
     private Map<String,Object> scope(long site,Key k){var r=rows("SELECT * FROM inventory_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",site,k.warehouse,k.owner);return r.isEmpty()?null:r.getFirst();}
     private Map<String,Object> balance(long site,Key k){var r=rows("SELECT * FROM inventory_balance WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?",site,k.warehouse,k.owner,k.sku);return r.isEmpty()?null:r.getFirst();}
     JsonNode identity(long site,JsonNode b,long sku){if(catalogAuthority.enabled())return catalogAuthority.current(site,b,sku);var item=b.path("_catalog").path(Long.toString(sku));if(!item.path("status").asText().equals("active")||!(authorityMode.equals("demo_fixed")&&item.path("catalog_version").asText().equals("DEMO_LOCAL_ONLY-v1")||authorityMode.equals("qa_catalog")&&item.path("contract_version").asText().equals("2")&&"clsen_orders_qa_sku_20261015".equals(db.queryForObject("SELECT DATABASE()",String.class))))throw error(409,"sku_identity_unavailable","当前只启用独立虚构商品身份；真实身份确认合同尚未接通。");return item;}
+    JsonNode storeIdentity(ProductionContext c,JsonNode input,long sku){var identity=identity(c.site(),input,sku);storeAccess.requireProduct(c,sku,storeAccess.selectedStoreId(c),false);return identity;}
     JsonNode displayIdentity(long site,JsonNode input,long sku){return catalogAuthority.enabled()?catalogAuthority.currentForDisplay(site,input,sku):identity(site,input,sku);}
     private long reserved(long site,Key k,String line){String sql="SELECT COALESCE(SUM(units-consumed_units-released_units),0) FROM inventory_reservation WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?";var args=new ArrayList<Object>(List.of(site,k.warehouse,k.owner,k.sku));if(!line.isEmpty()){sql+=" AND order_line_id=?";args.add(line);}return db.queryForObject(sql,Long.class,args.toArray());}
     private long held(long site,Key k){return db.queryForObject("SELECT COALESCE(SUM(units-released_units),0) FROM inventory_hold WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?",Long.class,site,k.warehouse,k.owner,k.sku);}
@@ -100,6 +104,29 @@ public class InventoryService {
         for(String line:new TreeSet<>(Arrays.asList(orderLine.split(","))))if(!line.isEmpty()){if(!line.matches("[1-9][0-9]{0,18}"))throw error(422,"invalid_scope","订单明细参数无效。");own=total(own,reserved(site,k,line));}
         long loan=db.queryForObject("SELECT COALESCE(SUM(borrowed_units-returned_units-settled_units),0) FROM inventory_loan WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=? AND is_active=TRUE",Long.class,site,k.warehouse,k.owner,k.sku);
         return availability(k,identityReady,b,s,h,r,own,loan,true);
+    }
+    private Map<Key,Map<String,Object>> previewAvailability(long site,Collection<Key> keys){
+        var result=new TreeMap<Key,Map<String,Object>>();
+        var groups=new TreeMap<Key,List<Key>>();
+        for(var key:new TreeSet<>(keys))groups.computeIfAbsent(new Key(key.warehouse,key.owner,0),ignored->new ArrayList<>()).add(key);
+        for(var group:groups.entrySet()){
+            var selected=group.getValue();
+            for(int start=0;start<selected.size();start+=500){
+                var batch=selected.subList(start,Math.min(start+500,selected.size()));
+                var args=new ArrayList<Object>(List.of(site,group.getKey().warehouse,group.getKey().owner));
+                for(var key:batch)args.add(key.sku);
+                String where="site_id=? AND warehouse_id=? AND owner_id=? AND sku_id IN ("+String.join(",",Collections.nCopies(batch.size(),"?"))+")";
+                var scopes=scope(site,group.getKey());
+                var balances=new HashMap<Key,Map<String,Object>>();
+                for(var balance:rows("SELECT * FROM inventory_balance WHERE "+where,args.toArray()))balances.put(new Key(n(balance.get("warehouse_id")),n(balance.get("owner_id")),n(balance.get("sku_id"))),balance);
+                var holds=occupancies("inventory_hold","units-released_units",where,args);
+                var reservations=occupancies("inventory_reservation","units-consumed_units-released_units",where,args);
+                var loans=occupancies("inventory_loan","borrowed_units-returned_units-settled_units",where+" AND is_active=TRUE",args);
+                var permitted=catalogAuthority.enabled()?catalogAuthority.permittedSkus(site,batch.stream().map(Key::sku).toList()):Set.<Long>of();
+                for(var key:batch)result.put(key,availability(key,!catalogAuthority.enabled()||permitted.contains(key.sku),balances.get(key),scopes,holds.getOrDefault(key,0L),reservations.getOrDefault(key,0L),0,loans.getOrDefault(key,0L),true));
+            }
+        }
+        return result;
     }
     private Map<String,Object> availability(Key k,boolean identityReady,Map<String,Object> b,Map<String,Object> s,long h,long r,long own,long loan,boolean full){
         var result=new LinkedHashMap<String,Object>();result.put("warehouse_id",Long.toString(k.warehouse));result.put("owner_id",Long.toString(k.owner));result.put("sku_id",Long.toString(k.sku));
@@ -118,7 +145,7 @@ public class InventoryService {
     private Map<String,Object> balanceList(ProductionContext c,String where,List<Object> args,boolean overview){
         var allowed=catalogAuthority.enabled()?catalogAuthority.allowedSkus(c.site()):Set.<Long>of();
         String scopedWhere=where.replace("site_id","s.site_id").replace("warehouse_id","s.warehouse_id").replace("owner_id","s.owner_id");
-        var scopes=rows("SELECT s.*,w.name AS current_warehouse_name,w.type AS current_warehouse_type,w.status AS current_warehouse_status FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());
+        var scopes=rows("SELECT s.*,w.name AS current_warehouse_name,w.type AS current_warehouse_type,w.status AS current_warehouse_status FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+warehouseClause(c,"s.warehouse_id")+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());
         var scopeMap=new HashMap<Key,Map<String,Object>>();var scopeOutput=new ArrayList<Object>();
         for(var scope:scopes){
             Object name=scope.remove("current_warehouse_name"),type=scope.remove("current_warehouse_type"),status=scope.remove("current_warehouse_status");
@@ -128,11 +155,12 @@ public class InventoryService {
             if(metadata!=null)scope.put("opening_metadata",json.readTree(metadata.toString()));
             scopeMap.put(new Key(n(scope.get("warehouse_id")),n(scope.get("owner_id")),0),scope);
         }
-        var balances=rows("SELECT * FROM inventory_balance WHERE "+where+" ORDER BY warehouse_id,owner_id,sku_id",args.toArray());
+        var balances=rows("SELECT * FROM inventory_balance WHERE "+where+warehouseClause(c,"inventory_balance.warehouse_id")+" ORDER BY warehouse_id,owner_id,sku_id",args.toArray());
         var holds=occupancies("inventory_hold","units-released_units",where,args);
         var reservations=occupancies("inventory_reservation","units-consumed_units-released_units",where,args);
         var loans=occupancies("inventory_loan","borrowed_units-returned_units-settled_units",where+" AND is_active=TRUE",args);
         var identities=backupDisplayIdentities(c.site());var items=new ArrayList<Object>();
+        var productOwners=storeAccess.productOwners(c);
         for(var balance:balances){
             var key=new Key(n(balance.get("warehouse_id")),n(balance.get("owner_id")),n(balance.get("sku_id")));
             var item=availability(key,!catalogAuthority.enabled()||allowed.contains(key.sku),balance,scopeMap.get(new Key(key.warehouse,key.owner,0)),holds.getOrDefault(key,0L),reservations.getOrDefault(key,0L),0,loans.getOrDefault(key,0L),false);
@@ -144,6 +172,10 @@ public class InventoryService {
                     if(!index.isEmpty())item.put("opening_metadata",index);
                 }
             }
+            var productOwner=productOwners.getOrDefault(key.sku,Map.of());
+            item.put("product_attribution",Objects.toString(productOwner.get("attribution"),"PENDING"));
+            item.put("product_store_id",productOwner.get("store_id")==null?null:productOwner.get("store_id").toString());
+            item.put("product_store_name",productOwner.get("store_name"));
             enrichDisplayIdentity(item,identities);items.add(item);
         }
         return Map.of("items",items,"scopes",scopeOutput,"projection",overview?"overview":"balances","writes_enabled",writesEnabled||inventoryWritesEnabled,"opening_enabled",writesEnabled||openingEnabled,"production_receipts_supported",true);
@@ -156,6 +188,7 @@ public class InventoryService {
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=10)
     public Object dispatchAvailability(ProductionContext c,JsonNode body){
         var selection=DispatchAvailability.parse(body);
+        storeAccess.requireWarehouse(c,selection.warehouse());
         var selected=selection.lines();
         var referenced=new TreeMap<Long,Long>();
         for(var entry:selected.entrySet())for(long line:entry.getValue()){
@@ -164,7 +197,7 @@ public class InventoryService {
         }
         if(!referenced.isEmpty()){
             var args=new ArrayList<Object>(List.of(c.site()));args.addAll(referenced.keySet());
-            var found=rows("SELECT id,sku_id FROM production_order_line WHERE site_id=? AND id IN ("+String.join(",",Collections.nCopies(referenced.size(),"?"))+")",args.toArray());
+            var found=rows("SELECT l.id,l.sku_id FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE l.site_id=? AND l.id IN ("+String.join(",",Collections.nCopies(referenced.size(),"?"))+") AND "+storeAccess.documentPredicate(c,"o",false),args.toArray());
             if(found.size()!=referenced.size()||found.stream().anyMatch(line->!Objects.equals(referenced.get(n(line.get("id"))),n(line.get("sku_id")))))throw error(409,"order_line_scope_mismatch","订单明细与当前商品或站点不一致，请重新选择。");
         }
         var scope=scope(c.site(),new Key(selection.warehouse(),selection.owner(),0));
@@ -246,12 +279,20 @@ public class InventoryService {
     }
     private Key key(JsonNode b,long sku){return new Key(b.hasNonNull("warehouse_id")?positive(b,"warehouse_id"):1,b.hasNonNull("owner_id")?positive(b,"owner_id"):1,sku);}
     private Key queryKey(Map<String,String> q){try{return new Key(Long.parseLong(q.getOrDefault("warehouse_id","1")),Long.parseLong(q.getOrDefault("owner_id","1")),Long.parseLong(q.getOrDefault("sku_id","0")));}catch(NumberFormatException e){throw error(422,"invalid_scope","仓库/货权/SKU参数无效。");}}
-    private Map<String,Object> entity(long site,String table,long id){var r=rows("SELECT * FROM "+table+" WHERE site_id=? AND id=?",site,id);if(r.isEmpty())throw error(404,"document_not_found","记录不存在或不在当前站点。");return r.getFirst();}
-    private Map<String,Object> document(long site,long id){var r=entity(site,"inventory_document",id);r.put("lines",json.readTree(r.remove("line_items").toString()));r.put("production_sources",productionSources(site,r.get("kind").toString(),(JsonNode)r.get("lines"),false));r.put("loan_ids",rows("SELECT id FROM inventory_loan WHERE site_id=? AND document_id=? AND is_active=TRUE",site,id).stream().map(v->v.get("id")).toList());return r;}
+    private Map<String,Object> entity(ProductionContext c,String table,long id){String access=storeAccess.current(c)==null?"":" AND "+storeAccess.stockPredicate(c,table);var r=rows("SELECT * FROM "+table+" WHERE site_id=? AND id=?"+access,c.site(),id);if(r.isEmpty())throw error(404,"document_not_found","记录不存在或当前店铺无权读取。");return r.getFirst();}
+    private Map<String,Object> document(ProductionContext c,long id){long site=c.site();var r=entity(c,"inventory_document",id);storeAccess.requireWarehouse(c,n(r.get("warehouse_id")));storeAccess.requireDocument(c,r,true);r.put("lines",json.readTree(r.remove("line_items").toString()));r.put("production_sources",productionSources(c,r.get("kind").toString(),(JsonNode)r.get("lines"),false));r.put("loan_ids",rows("SELECT id FROM inventory_loan WHERE site_id=? AND document_id=? AND is_active=TRUE",site,id).stream().map(v->v.get("id")).toList());return r;}
 
     /** Explicit receipt allocations, never inferred from SKU/date or shipment quantities. */
-    private List<Map<String,Object>> productionSources(long site,String kind,JsonNode lines,boolean validate){
-        var result=new ArrayList<Map<String,Object>>();int index=0;
+    private List<Map<String,Object>> productionSources(ProductionContext c,String kind,JsonNode lines,boolean validate){long site=c.site();
+        var result=new ArrayList<Map<String,Object>>();int index=0;var checkedOrders=new HashSet<Long>();
+        var sourceIds=new ArrayList<Long>();
+        for(var line:lines)if(line.path("purpose").asText().equals("PRODUCTION_RECEIPT")){
+            var allocations=line.path("production_allocations");
+            if(validate&&(!kind.equals("IN")||!allocations.isArray()||allocations.isEmpty()||allocations.size()>500))throw error(422,"receipt_allocations_required","生产实收需填写1至500项来源订单分配，且只用于实际入库。");
+            for(var allocation:allocations)sourceIds.add(positive(allocation,"order_line_id"));
+        }
+        // Keep at most one batch of source rows; every invocation reads fresh facts.
+        var sourceRows=new HashMap<Long,Map<String,Object>>();int sourceIndex=0;
         for(var line:lines){
             index++;boolean production=line.path("purpose").asText().equals("PRODUCTION_RECEIPT");var allocations=line.path("production_allocations");
             if(!production){if(validate&&line.hasNonNull("production_allocations")&&(!allocations.isArray()||!allocations.isEmpty()))throw error(422,"receipt_purpose_invalid","只有生产实收入库可以分配来源订单。");continue;}
@@ -260,9 +301,15 @@ public class InventoryService {
             for(var allocation:allocations){
                 long lineId=positive(allocation,"order_line_id"),amount=positive(allocation,"units");allocated=total(allocated,amount);
                 if(validate&&!seen.add(lineId))throw error(422,"duplicate_receipt_allocation","同一收货明细的来源订单行不能重复，请合并分配数量。");
-                var matches=rows("SELECT o.id AS order_id,o.system_number AS order_number,o.business_number AS order_business_number,o.revision AS order_revision,o.status AS order_status,l.id AS order_line_id,l.sku_id,l.is_active,l.expected_units FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE l.site_id=? AND l.id=?",site,lineId);
-                if(validate&&(matches.isEmpty()||!matches.getFirst().get("order_status").equals("CONFIRMED")||!Boolean.parseBoolean(matches.getFirst().get("is_active").toString())||n(matches.getFirst().get("sku_id"))!=positive(line,"sku_id")))throw error(409,"receipt_source_invalid","来源订单行不存在、不在当前站点、未确认、已移除或商品不同；请重新核对。");
-                var source=matches.isEmpty()?new LinkedHashMap<String,Object>():new LinkedHashMap<>(matches.getFirst());
+                if(sourceIndex%500==0){
+                    sourceRows.clear();var part=new TreeSet<>(sourceIds.subList(sourceIndex,Math.min(sourceIndex+500,sourceIds.size())));var args=new ArrayList<Object>();args.add(site);args.addAll(part);
+                    for(var row:rows("SELECT o.store_id,o.store_attribution,o.id AS order_id,o.system_number AS order_number,o.business_number AS order_business_number,o.revision AS order_revision,o.status AS order_status,l.id AS order_line_id,l.sku_id,l.is_active,l.expected_units FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE l.site_id=? AND l.id IN ("+String.join(",",Collections.nCopies(part.size(),"?"))+")",args.toArray()))sourceRows.putIfAbsent(n(row.get("order_line_id")),row);
+                }
+                sourceIndex++;
+                var match=sourceRows.get(lineId);
+                if(validate&&(match==null||!match.get("order_status").equals("CONFIRMED")||!Boolean.parseBoolean(match.get("is_active").toString())||n(match.get("sku_id"))!=positive(line,"sku_id")))throw error(409,"receipt_source_invalid","来源订单行不存在、不在当前站点、未确认、已移除或商品不同；请重新核对。");
+                if(match!=null&&checkedOrders.add(n(match.get("order_id"))))storeAccess.requireDocument(c,match,false);
+                var source=match==null?new LinkedHashMap<String,Object>():new LinkedHashMap<>(match);
                 source.put("order_line_id",Long.toString(lineId));source.put("line_number",Integer.toString(index));source.put("units",Long.toString(amount));result.add(source);
             }
             if(validate&&allocated!=positive(line,"units"))throw error(422,"receipt_allocation_mismatch","来源订单分配合计必须等于该行实际收货件数；不要求等于订单预计量。");
@@ -321,6 +368,7 @@ public class InventoryService {
     private void applyDeltas(ProductionContext c,List<Delta> deltas,String kind,long id,long rev,String token,String reason,String date,boolean checkFree,boolean fba,boolean reportSales){
         var net=new TreeMap<Key,Map<String,Long>>();for(var d:deltas){bucket(d.quality);net.computeIfAbsent(d.key,k->new TreeMap<>()).merge(d.quality,d.units,InventoryService::total);}
         for(var e:net.entrySet()){
+            storeAccess.requireWarehouse(c,e.getKey().warehouse);
             if(fba)FbaInventoryStore.requireScope(db,c.site(),e.getKey().warehouse,e.getKey().owner);
             else ProductionDirectory.requireOperational(db,c.site(),e.getKey().warehouse);
             var b=balance(c.site(),e.getKey());if(b==null)throw error(409,"inventory_not_ready","SKU尚未完成期初，不允许按零库存继续。");
@@ -347,17 +395,23 @@ public class InventoryService {
     public byte[] fbaOriginal(ProductionContext c,long id){c.requireWrite();return new FbaInventoryStore(db,json,this).original(c,id);}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Object read(ProductionContext c,String resource,Map<String,String> q){
+        storeAccess.current(c);
+        if(resource.equals("common-summary"))return new CommonInventorySummary(db,storeAccess).read(c,q.getOrDefault("store_ids",""));
+        if(q.containsKey("shipment_id"))storeAccess.requireShipment(c,ProductionService.positive(json.getNodeFactory().textNode(q.get("shipment_id")),"shipment_id"));
+        if(q.containsKey("order_id")&&!q.get("order_id").isBlank())storeAccess.requireOrder(c,ProductionService.positive(json.getNodeFactory().textNode(q.get("order_id")),"order_id"));
+        if(q.containsKey("reference_id")&&!q.get("reference_id").isBlank())storeAccess.requireFbaReference(c,ProductionService.positive(json.getNodeFactory().textNode(q.get("reference_id")),"reference_id"));
+        if(q.containsKey("warehouse_id")&&!resource.equals("fba-state"))storeAccess.requireWarehouse(c,ProductionService.positive(json.getNodeFactory().textNode(q.get("warehouse_id")),"warehouse_id"));
         if(resource.equals("overview-sheet-options"))return new InventoryOverviewSheetStore(db,json,this).options(c);
         if(resource.equals("overview-sheet"))return new InventoryOverviewSheetStore(db,json,this).read(c,q);
         if(resource.equals("display-settings"))return new InventoryDisplaySettings(db,json,this).read(c);
         if(resource.equals("transport-summary"))return new WarehouseTransitStore(db,json,this).summary(c,java.time.Instant.now());
         if(resource.equals("transit-batches"))return new WarehouseTransitStore(db,json,this).batches(c,q,java.time.Instant.now());
-        if(resource.equals("warehouse-transit")&&"dispatch-plan".equals(q.get("projection")))return new FbaDispatchPlanStore(db).read(c,q);
-        if(resource.equals("warehouse-transit")&&"receipt-detail".equals(q.get("projection")))return new FbaReceiptDetailStore(db).read(c,q);
-        if(resource.equals("warehouse-transit")&&"followup".equals(q.get("projection")))return new FbaInboundFollowupStore(db).read(c,q);
+        if(resource.equals("warehouse-transit")&&"dispatch-plan".equals(q.get("projection")))return new FbaDispatchPlanStore(db,storeAccess).read(c,q);
+        if(resource.equals("warehouse-transit")&&"receipt-detail".equals(q.get("projection")))return new FbaReceiptDetailStore(db,storeAccess).read(c,q);
+        if(resource.equals("warehouse-transit")&&"followup".equals(q.get("projection")))return new FbaInboundFollowupStore(db,storeAccess).read(c,q);
         if(resource.equals("warehouse-transit"))return new WarehouseTransitStore(db,json,this).read(c,q,java.time.Instant.now());
         if(resource.equals("sku-locations"))return new WarehouseTransitStore(db,json,this).locations(c,q,java.time.Instant.now());
-        if(resource.equals("fba-daily-scopes"))return Map.of("items",fbaEnabled?rows("SELECT s.id,s.report_source_scope_id FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND w.status='ACTIVE'",c.site()):List.of());
+        if(resource.equals("fba-daily-scopes"))return Map.of("items",fbaEnabled?rows("SELECT s.id,s.report_source_scope_id FROM fba_scope s JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE s.site_id=? AND w.status='ACTIVE'"+warehouseClause(c,"s.warehouse_id"),c.site()):List.of());
         if(resource.equals("fba-state")){
             if(!fbaEnabled)return Map.of("enabled",false);
             String projection=q.getOrDefault("stock_projection","full");
@@ -380,18 +434,18 @@ public class InventoryService {
         if(resource.equals("destination-receipts")){
             long warehouse=ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("warehouse_id","")),"warehouse_id");
             long owner=ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("owner_id","")),"owner_id");
-            return Map.of("items",rows("SELECT r.id,r.shipment_id,r.status,r.revision,r.business_date,r.reason,COALESCE((SELECT SUM(l.qualified_units+l.pending_units+l.defective_units) FROM destination_receipt_line l WHERE l.site_id=r.site_id AND l.receipt_id=r.id),0) AS units FROM destination_receipt r WHERE r.site_id=? AND r.warehouse_id=? AND r.owner_id=? ORDER BY r.id DESC LIMIT 200",c.site(),warehouse,owner),"limit",200);
+            return Map.of("items",rows("SELECT r.id,r.shipment_id,r.status,r.revision,r.business_date,r.reason,COALESCE((SELECT SUM(l.qualified_units+l.pending_units+l.defective_units) FROM destination_receipt_line l WHERE l.site_id=r.site_id AND l.receipt_id=r.id),0) AS units FROM destination_receipt r WHERE r.site_id=? AND r.warehouse_id=? AND r.owner_id=? AND EXISTS(SELECT 1 FROM production_shipment store_shipment WHERE store_shipment.site_id=r.site_id AND store_shipment.id=r.shipment_id AND "+storeAccess.documentPredicate(c,"store_shipment",false)+") ORDER BY r.id DESC LIMIT 200",c.site(),warehouse,owner),"limit",200);
         }
         if(resource.equals("destination-shipments")){
             long warehouse=ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("warehouse_id","")),"warehouse_id");
             long owner=ProductionService.positive(json.getNodeFactory().textNode(q.getOrDefault("owner_id","")),"owner_id");
             if(scope(c.site(),new Key(warehouse,owner,0))==null)throw error(409,"inventory_not_ready","该目的仓及货权尚未建账，不能登记实际入库。");
-            var items=rows("SELECT id,system_number,business_number,business_date,revision,destination_id FROM production_shipment WHERE site_id=? AND destination_id=? AND status='CONFIRMED' ORDER BY id DESC LIMIT 200",c.site(),warehouse);
+            var items=rows("SELECT id,system_number,business_number,business_date,revision,destination_id FROM production_shipment WHERE site_id=? AND destination_id=? AND status='CONFIRMED' AND "+storeAccess.documentPredicate(c,"production_shipment",false)+" ORDER BY id DESC LIMIT 200",c.site(),warehouse);
             return Map.of("items",items,"warehouse_id",Long.toString(warehouse),"owner_id",Long.toString(owner),"limit",200);
         }
         if(resource.equals("availability")&&q.containsKey("sku_id")){
             if(!q.getOrDefault("projection","full").equals("full"))throw error(422,"invalid_projection_scope","商品明细需使用完整库存读取。");
-            var item=available(c.site(),queryKey(q),q.getOrDefault("order_line_ids",q.getOrDefault("order_line_id","")));
+            String requestedLines=q.getOrDefault("order_line_ids",q.getOrDefault("order_line_id",""));if(storeAccess.current(c)!=null)for(String line:requestedLines.split(","))if(!line.isBlank())requireOrderLineAccess(c,ProductionService.positive(json.getNodeFactory().textNode(line),"order_line_id"),queryKey(q).sku);var item=available(c.site(),queryKey(q),requestedLines);
             enrichDisplayIdentity(item,backupDisplayIdentities(c.site()));return item;
         }
         if(resource.equals("availability")){
@@ -402,21 +456,21 @@ public class InventoryService {
             if(projection.equals("balances")||projection.equals("overview"))return balanceList(c,where,args,projection.equals("overview"));
             if(!projection.equals("full")){
                 String scopedWhere=where.replace("site_id","s.site_id").replace("warehouse_id","s.warehouse_id").replace("owner_id","s.owner_id");
-                var scopes=rows("SELECT s.warehouse_id,s.owner_id,COALESCE(w.name,s.warehouse_name) AS warehouse_name,s.owner_name,w.type AS warehouse_type,w.status AS warehouse_status,s.cutoff_on FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());
+                var scopes=rows("SELECT s.warehouse_id,s.owner_id,COALESCE(w.name,s.warehouse_name) AS warehouse_name,s.owner_name,w.type AS warehouse_type,w.status AS warehouse_status,s.cutoff_on FROM inventory_scope s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id WHERE "+scopedWhere+warehouseClause(c,"s.warehouse_id")+" ORDER BY s.warehouse_id,s.owner_id",args.toArray());
                 String balanceWhere=where.replace("site_id","b.site_id").replace("warehouse_id","b.warehouse_id").replace("owner_id","b.owner_id");
-                var items=projection.equals("scopes")?List.of():rows("SELECT b.warehouse_id,b.owner_id,CASE WHEN MAX(s.warehouse_id) IS NULL THEN NULL ELSE CAST(SUM(CAST(b.qualified_units AS DECIMAL(65,0))+b.pending_units+b.defective_units+b.unassessed_units) AS CHAR) END AS on_hand_units FROM inventory_balance b LEFT JOIN inventory_scope s ON s.site_id=b.site_id AND s.warehouse_id=b.warehouse_id AND s.owner_id=b.owner_id WHERE "+balanceWhere+" GROUP BY b.warehouse_id,b.owner_id ORDER BY b.warehouse_id,b.owner_id",args.toArray());
+                var items=projection.equals("scopes")?List.of():rows("SELECT b.warehouse_id,b.owner_id,CASE WHEN MAX(s.warehouse_id) IS NULL THEN NULL ELSE CAST(SUM(CAST(b.qualified_units AS DECIMAL(65,0))+b.pending_units+b.defective_units+b.unassessed_units) AS CHAR) END AS on_hand_units FROM inventory_balance b LEFT JOIN inventory_scope s ON s.site_id=b.site_id AND s.warehouse_id=b.warehouse_id AND s.owner_id=b.owner_id WHERE "+balanceWhere+warehouseClause(c,"b.warehouse_id")+" GROUP BY b.warehouse_id,b.owner_id ORDER BY b.warehouse_id,b.owner_id",args.toArray());
                 return Map.of("items",items,"scopes",scopes,"projection",projection,"writes_enabled",writesEnabled||inventoryWritesEnabled,"opening_enabled",writesEnabled||openingEnabled,"production_receipts_supported",true);
             }
-            var identities=backupDisplayIdentities(c.site());var list=new ArrayList<Object>();for(var b:rows("SELECT warehouse_id,owner_id,sku_id FROM inventory_balance WHERE "+where+" ORDER BY warehouse_id,owner_id,sku_id",args.toArray())){var item=available(c.site(),new Key(n(b.get("warehouse_id")),n(b.get("owner_id")),n(b.get("sku_id"))),"");enrichDisplayIdentity(item,identities);list.add(item);}
-            var scopes=rows("SELECT * FROM inventory_scope WHERE "+where+" ORDER BY warehouse_id,owner_id",args.toArray());
+            var identities=backupDisplayIdentities(c.site());var list=new ArrayList<Object>();for(var b:rows("SELECT warehouse_id,owner_id,sku_id FROM inventory_balance WHERE "+where+warehouseClause(c,"inventory_balance.warehouse_id")+" ORDER BY warehouse_id,owner_id,sku_id",args.toArray())){var item=available(c.site(),new Key(n(b.get("warehouse_id")),n(b.get("owner_id")),n(b.get("sku_id"))),"");enrichDisplayIdentity(item,identities);list.add(item);}
+            var scopes=rows("SELECT * FROM inventory_scope WHERE "+where+warehouseClause(c,"inventory_scope.warehouse_id")+" ORDER BY warehouse_id,owner_id",args.toArray());
             for(var scope:scopes){var names=rows("SELECT name,type,status FROM production_warehouse WHERE site_id=? AND id=?",c.site(),scope.get("warehouse_id"));if(!names.isEmpty()){scope.put("warehouse_name",names.getFirst().get("name"));scope.put("warehouse_type",names.getFirst().get("type"));scope.put("warehouse_status",names.getFirst().get("status"));}}
             return Map.of("items",list,"scopes",scopes,"writes_enabled",writesEnabled||inventoryWritesEnabled,"opening_enabled",writesEnabled||openingEnabled,"production_receipts_supported",true);
         }
-        if(resource.startsWith("documents/"))return document(c.site(),Long.parseLong(resource.substring(10)));
+        if(resource.startsWith("documents/"))return document(c,Long.parseLong(resource.substring(10)));
         if(resource.equals("history")){
-            String filter="site_id=? AND document_kind IN ('stock','opening','reservation','hold','loan','plan','identity','destination','destsettlement')";var args=new ArrayList<Object>(List.of(c.site()));
+            String filter="site_id=? AND document_kind IN ('stock','opening','reservation','hold','loan','plan','identity','destination','destsettlement')";if(storeAccess.current(c)!=null)filter+=" AND "+storeAccess.stockHistoryPredicate(c,"production_revision");var args=new ArrayList<Object>(List.of(c.site()));
             for(String name:List.of("actor_id","from","to","action")){String value=q.getOrDefault(name,"");if(!value.isEmpty()){filter+=switch(name){case "actor_id"->" AND actor_id=?";case "from"->" AND created_at>=?";case "to"->" AND created_at<DATE_ADD(?,INTERVAL 1 DAY)";default->" AND operation_kind=?";};args.add(value);}}
-            var items=rows("SELECT document_kind,document_id,revision,actor_id,actor_name,operation_kind,reason,before_value,after_value,created_at FROM production_revision WHERE "+filter+" ORDER BY id DESC LIMIT 200",args.toArray());for(var item:items)for(String field:List.of("before_value","after_value"))if(item.get(field)!=null)item.put(field,json.readTree(item.get(field).toString()));return Map.of("items",items,"limit",200,"actors",rows("SELECT actor_id,MAX(actor_name) AS actor_name FROM production_revision WHERE site_id=? AND actor_name<>'' GROUP BY actor_id ORDER BY actor_id",c.site()));
+            var items=rows("SELECT document_kind,document_id,revision,actor_id,actor_name,operation_kind,reason,before_value,after_value,created_at FROM production_revision WHERE "+filter+" ORDER BY id DESC LIMIT 200",args.toArray());for(var item:items)for(String field:List.of("before_value","after_value"))if(item.get(field)!=null)item.put(field,json.readTree(item.get(field).toString()));return Map.of("items",items,"limit",200,"actors",rows("SELECT actor_id,MAX(actor_name) AS actor_name FROM production_revision WHERE site_id=? AND actor_name<>'' AND "+storeAccess.stockHistoryPredicate(c,"production_revision")+" GROUP BY actor_id ORDER BY actor_id",c.site()));
         }
         if(resource.equals("forecast"))return forecast(c,q);
         if(resource.equals("documents")&&q.containsKey("page")) {
@@ -431,6 +485,8 @@ public class InventoryService {
             for(String field:List.of("from","to"))if(!q.getOrDefault(field,"").isEmpty()){filter+=" AND business_date"+(field.equals("from")?">=":"<=")+"?";args.add(day(q.get(field)));}
             String search=q.getOrDefault("q","").trim();
             if(!search.isEmpty()){filter+=" AND (CAST(id AS CHAR) LIKE ? OR reason LIKE ? OR CAST(line_items AS CHAR) LIKE ?)";for(int i=0;i<3;i++)args.add("%"+search+"%");}
+            filter+=warehouseClause(c,"inventory_document.warehouse_id");
+            if(storeAccess.current(c)!=null)filter+=" AND "+storeAccess.documentPredicate(c,"inventory_document",true);
             long count=db.queryForObject("SELECT COUNT(*) FROM inventory_document WHERE "+filter,Long.class,args.toArray());
             args.add(pageSize);args.add((long)(page-1)*pageSize);
             var items=rows("SELECT * FROM inventory_document WHERE "+filter+" ORDER BY business_date DESC,id DESC LIMIT ? OFFSET ?",args.toArray());
@@ -439,12 +495,13 @@ public class InventoryService {
         }
         String table=switch(resource){case "documents"->"inventory_document";case "loans"->"inventory_loan";case "plans"->"inventory_plan";case "reservations"->"inventory_reservation";case "holds"->"inventory_hold";default->throw error(404,"not_found","库存入口不存在。");};
         var scopedArgs=new ArrayList<Object>(List.of(c.site()));String scopedWhere="site_id=?";
+        if(storeAccess.current(c)!=null)scopedWhere+=" AND "+storeAccess.stockPredicate(c,table);
         for(String field:List.of("warehouse_id","owner_id"))if(q.containsKey(field)){scopedWhere+=" AND "+field+"=?";scopedArgs.add(ProductionService.positive(json.getNodeFactory().textNode(q.get(field)),field));}
-        var items=resource.equals("reservations")?rows("SELECT r.*,COALESCE(NULLIF(o.business_number,''),o.system_number) AS order_business_number FROM inventory_reservation r JOIN production_order_line l ON l.site_id=r.site_id AND l.id=r.order_line_id JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE r.site_id=? ORDER BY r.id DESC LIMIT 200",c.site()):rows("SELECT * FROM "+table+" WHERE "+scopedWhere+" ORDER BY id DESC LIMIT 200",scopedArgs.toArray());for(var item:items){if(resource.equals("documents")){item.put("lines",json.readTree(item.remove("line_items").toString()));item.remove("effects");}if(resource.equals("loans")){item.put("outstanding_units",Long.toString(n(item.get("borrowed_units"))-n(item.get("returned_units"))-n(item.get("settled_units"))));item.put("overdue",item.get("due_on")!=null&&day(item.get("due_on").toString()).isBefore(LocalDate.now())&&n(item.get("outstanding_units"))>0);}if(resource.equals("plans"))item.put("remaining_units",Long.toString(n(item.get("units"))-n(item.get("completed_units"))-n(item.get("cancelled_units"))));}return Map.of("items",items,"limit",200);
+        var items=resource.equals("reservations")?rows("SELECT r.*,COALESCE(NULLIF(o.business_number,''),o.system_number) AS order_business_number FROM inventory_reservation r JOIN production_order_line l ON l.site_id=r.site_id AND l.id=r.order_line_id JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE r.site_id=?"+warehouseClause(c,"r.warehouse_id")+" AND "+storeAccess.documentPredicate(c,"o",false)+" ORDER BY r.id DESC LIMIT 200",c.site()):resource.equals("loans")?rows("SELECT inventory_loan.*,(SELECT store_id FROM inventory_document store_doc WHERE store_doc.site_id=inventory_loan.site_id AND store_doc.id=inventory_loan.document_id) AS store_id,(SELECT store_attribution FROM inventory_document store_doc WHERE store_doc.site_id=inventory_loan.site_id AND store_doc.id=inventory_loan.document_id) AS store_attribution FROM inventory_loan WHERE "+scopedWhere+warehouseClause(c,"inventory_loan.warehouse_id")+" ORDER BY id DESC LIMIT 200",scopedArgs.toArray()):rows("SELECT * FROM "+table+" WHERE "+scopedWhere+warehouseClause(c,table+".warehouse_id")+" ORDER BY id DESC LIMIT 200",scopedArgs.toArray());for(var item:items){if(resource.equals("documents")){item.put("lines",json.readTree(item.remove("line_items").toString()));item.remove("effects");}if(resource.equals("loans")){item.put("outstanding_units",Long.toString(n(item.get("borrowed_units"))-n(item.get("returned_units"))-n(item.get("settled_units"))));item.put("overdue",item.get("due_on")!=null&&day(item.get("due_on").toString()).isBefore(LocalDate.now())&&n(item.get("outstanding_units"))>0);}if(resource.equals("plans"))item.put("remaining_units",Long.toString(n(item.get("units"))-n(item.get("completed_units"))-n(item.get("cancelled_units"))));}return Map.of("items",items,"limit",200);
     }
     private Object forecast(ProductionContext c,Map<String,String> query){
         LocalDate horizon=day(query.getOrDefault("as_of",LocalDate.now().toString()));if(horizon.isBefore(LocalDate.now()))throw error(422,"forecast_date_invalid","预计库存只支持当前或未来日期；过去时点不能用当前余额冒充。");var result=new ArrayList<Object>();var excluded=new ArrayList<Object>();
-        for(var b:rows("SELECT * FROM inventory_balance WHERE site_id=? ORDER BY warehouse_id,owner_id,sku_id",c.site())){
+        for(var b:rows("SELECT * FROM inventory_balance WHERE site_id=?"+warehouseClause(c,"inventory_balance.warehouse_id")+" ORDER BY warehouse_id,owner_id,sku_id",c.site())){
             Key k=new Key(n(b.get("warehouse_id")),n(b.get("owner_id")),n(b.get("sku_id")));var a=available(c.site(),k,"");BigInteger projected=new BigInteger(a.get("on_hand_units").toString());var included=new ArrayList<Object>();
             for(var p:rows("SELECT *,units-completed_units-cancelled_units AS remaining_units FROM inventory_plan WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=? AND units>completed_units+cancelled_units",c.site(),k.warehouse,k.owner,k.sku)){
                 if(p.get("planned_on")==null||day(p.get("planned_on").toString()).isBefore(LocalDate.now())){excluded.add(p);continue;}if(day(p.get("planned_on").toString()).isAfter(horizon))continue;projected=projected.add(new BigInteger(p.get("remaining_units").toString()).multiply(p.get("direction").equals("IN")?BigInteger.ONE:BigInteger.ONE.negate()));included.add(p);
@@ -454,7 +511,7 @@ public class InventoryService {
     private boolean fbaCountRecovery(ProductionContext c,String path,JsonNode input) {
         if(!path.matches("documents/[1-9][0-9]*/(preview|correct|reverse)"))return false;
         if(path.endsWith("/preview")&&!input.path("mode").asText().equals("correct"))return false;
-        var doc=document(c.site(),Long.parseLong(path.split("/")[1]));
+        var doc=document(c,Long.parseLong(path.split("/")[1]));
         var place=rows("SELECT type,status FROM production_warehouse WHERE site_id=? AND id=?",c.site(),doc.get("warehouse_id"));
         if(place.isEmpty()||!place.getFirst().get("type").equals("FBA"))return false;
         if(!fbaEnabled)throw error(403,"fba_disabled","FBA库存适配尚未启用。");
@@ -482,7 +539,8 @@ public class InventoryService {
         finally{bookCommand.remove();}
     }
     private Object commandLocked(ProductionContext c,String path,JsonNode input,String key){
-        c.requireWrite();if(!input.isObject())throw error(422,"invalid_command","命令必须是对象。");lockSite(c.site());
+        c.requireWrite();storeAccess.current(c);if(!input.isObject())throw error(422,"invalid_command","命令必须是对象。");lockSite(c.site());
+        if(input.hasNonNull("warehouse_id")&&!path.equals("fba-scopes"))storeAccess.requireWarehouse(c,positive(input,"warehouse_id"));
         if(path.equals("identity-rebindings")&&!c.roles().contains("admin"))throw error(403,"role_forbidden","身份衔接仅允许管理员执行。");
         if(path.startsWith("destination-receipts/") && path.endsWith("/preview")){
             String id=path.substring("destination-receipts/".length(),path.length()-"/preview".length());
@@ -493,8 +551,8 @@ public class InventoryService {
         if(path.equals("fba-sales/preview")){if(!fbaEnabled)throw error(403,"fba_disabled","FBA尚未启用。");return new FbaSalesAccounting(db,json,this).preview(c,input);}
         if(path.endsWith("/preview")){if(input.hasNonNull("warehouse_id")&&!countRecovery)ProductionDirectory.requireOperational(db,c.site(),positive(input,"warehouse_id"));return preview(c,path,input,countRecovery);}
         String token=text(input,"operation_token",36);try{if(!UUID.fromString(token).toString().equals(token)||UUID.fromString(token).version()!=4||!token.equals(key))throw new IllegalArgumentException();}catch(IllegalArgumentException e){throw error(422,"idempotency_key_mismatch","原操作ID与请求头必须一致。");}
-        String fingerprint=hashValue(List.of("stock/"+path,canonical(input)));db.update("INSERT INTO production_command(site_id,actor_id,operation_token,fingerprint) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE operation_token=operation_token",c.site(),c.actor(),token,fingerprint);
-        var receipt=rows("SELECT fingerprint,result FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=?",c.site(),c.actor(),token).getFirst();if(!receipt.get("fingerprint").equals(fingerprint))throw error(409,"idempotency_content_conflict","同一操作ID不能提交不同内容。");if(receipt.get("result")!=null)return json.readTree(receipt.get("result").toString());
+        String fingerprint=hashValue(List.of("stock/"+path,canonical(input)));db.update("INSERT INTO production_command(site_id,actor_id,operation_token,fingerprint,store_id) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE operation_token=operation_token",c.site(),c.actor(),token,fingerprint,storeAccess.selectedStoreId(c));
+        var receipt=rows("SELECT fingerprint,result,store_id FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=?",c.site(),c.actor(),token).getFirst();storeAccess.requireCommandStore(c,receipt.get("store_id"));if(!receipt.get("fingerprint").equals(fingerprint))throw error(409,"idempotency_content_conflict","同一操作ID不能提交不同内容。");if(receipt.get("result")!=null){var prior=json.readTree(receipt.get("result").toString());if(path.equals("documents")||path.startsWith("documents/"))storeAccess.requireDocument(c,prior,true);if(prior.hasNonNull("id")){String first=path.split("/")[0];String replayTable=switch(first){case "loans"->"inventory_loan";case "plans"->"inventory_plan";case "reservations"->"inventory_reservation";case "holds"->"inventory_hold";default->null;};if(replayTable!=null)entity(c,replayTable,prior.path("id").asLong());}if(prior.hasNonNull("warehouse_id"))storeAccess.requireWarehouse(c,prior.path("warehouse_id").asLong());return prior;}
         Object result;
         if(input.hasNonNull("warehouse_id") && !path.startsWith("destination-receipts") && !path.startsWith("fba-")&&!countRecovery)ProductionDirectory.requireOperational(db,c.site(),positive(input,"warehouse_id"));
         if(path.startsWith("fba-")){
@@ -657,26 +715,49 @@ public class InventoryService {
         }var result=new LinkedHashMap<String,Object>(Map.of("warehouse_id",Long.toString(scopeKey.warehouse),"owner_id",Long.toString(scopeKey.owner),"source_reference",source,"cutoff_on",cutoff,"revision","1"));if(metadata!=null){result.put("opening_metadata",metadata);var historyLines=json.createArrayNode();for(var sourceLine:b.path("lines")){var historyLine=(tools.jackson.databind.node.ObjectNode)sourceLine.deepCopy();historyLine.put("quality","QUALIFIED");historyLine.put("purpose","OPENING");historyLines.add(historyLine);}result.put("lines",historyLines);}audit(c,"opening",scopeKey.warehouse,1,token,"OPENING",reason,null,result);return result;
     }
     private Object createDocument(ProductionContext c,JsonNode b,String token){
-        productionSources(c.site(),text(b,"kind",8),b.path("lines"),true);
+        var sourceOrders=productionSources(c,text(b,"kind",8),b.path("lines"),true);
         String kind=text(b,"kind",8);if(!Set.of("IN","OUT","MOVE","ADJUST").contains(kind))throw error(422,"invalid_movement_kind","请选择四类变动之一。");String date=text(b,"business_date",10),why=reason(b);day(date);var lines=b.path("lines");if(!lines.isArray()||lines.isEmpty()||lines.size()>500)throw error(422,"invalid_lines","变动需要1至500行。");for(var line:lines)identity(c.site(),b,positive(line,"sku_id"));Key k=key(b,0);
-        String system=text(b,"source_system",120),external=text(b,"external_event_id",120);String source=null;if(!system.isEmpty()||!external.isEmpty()){if(system.isBlank()||external.isBlank())throw error(422,"source_key_incomplete","来源系统和外部事件号需同时填写。");source=hashValue(List.of(system,external,kind));}
-        String fingerprint=hashValue(List.of(kind,k.warehouse,k.owner,date,canonical(lines)));if(source!=null){var known=rows("SELECT id,source_fingerprint FROM inventory_document WHERE site_id=? AND source_key=?",c.site(),source);if(!known.isEmpty()){if(!known.getFirst().get("source_fingerprint").equals(fingerprint))throw error(409,"business_source_conflict","同一外部事件存在不同内容，请更正原单。");return document(c.site(),n(known.getFirst().get("id")));}}
-        db.update("INSERT INTO inventory_document(site_id,warehouse_id,owner_id,kind,business_date,reason,line_items,source_key,source_fingerprint,actor_id,actor_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,kind,day(date),why,json.writeValueAsString(lines),source,fingerprint,c.actor(),c.actorName());long id=inserted();var result=document(c.site(),id);audit(c,"stock",id,1,token,"CREATE_DRAFT",why,null,result);return result;
+        String system=text(b,"source_system",120),external=text(b,"external_event_id",120);String source=null;if(!system.isEmpty()||!external.isEmpty()){if(system.isBlank()||external.isBlank())throw error(422,"source_key_incomplete","来源系统和外部事件号需同时填写。");Long sourceStore=storeAccess.selectedStoreId(c);source=hashValue(sourceStore==null||text(b,"store_attribution",24).equals("UNASSIGNED")?List.of(system,external,kind):List.of(system,external,kind,sourceStore));}
+        String fingerprint=hashValue(List.of(kind,k.warehouse,k.owner,date,canonical(lines)));if(source!=null){var known=rows("SELECT id,source_fingerprint FROM inventory_document WHERE site_id=? AND source_key=?",c.site(),source);if(!known.isEmpty()){if(!known.getFirst().get("source_fingerprint").equals(fingerprint))throw error(409,"business_source_conflict","同一外部事件存在不同内容，请更正原单。");return document(c,n(known.getFirst().get("id")));}}
+        boolean inheritedStore=sourceOrders.stream().anyMatch(orderSource->"BOUND".equals(orderSource.get("store_attribution")));
+        for(var line:lines)if(line.hasNonNull("loan_id")){var loan=entity(c,"inventory_loan",positive(line,"loan_id"));var original=entity(c,"inventory_document",n(loan.get("document_id")));inheritedStore|="BOUND".equals(original.get("store_attribution"));}
+        var sourceStores=new TreeSet<Long>();
+        for(var sourceOrder:sourceOrders){
+            if("MIXED".equals(sourceOrder.get("store_attribution")))sourceStores.addAll(new OrderStores(db,storeAccess,json).stores(c.site(),n(sourceOrder.get("order_id"))));
+            else if(sourceOrder.get("store_id")!=null)sourceStores.add(n(sourceOrder.get("store_id")));
+        }
+        if(sourceStores.size()>1){if(text(b,"store_attribution",24).equals("UNASSIGNED"))throw error(422,"receipt_store_inherited","混合订单实收保留原来源，不能标成无店铺货物。");new OrderStores(db,storeAccess,json).requireAll(c,sourceStores,k.warehouse);}
+        var attribution=sourceStores.size()>1?new StoreAccess.Attribution("MIXED",null):storeAccess.newDocument(c,b,!inheritedStore);
+        for(var line:lines)storeAccess.requireProduct(c,positive(line,"sku_id"),attribution.state().equals("MIXED")?null:attribution.storeId(),attribution.state().equals("UNASSIGNED"));
+        if(attribution.state().equals("UNASSIGNED")&&db.queryForObject("SELECT COUNT(*) FROM production_warehouse WHERE site_id=? AND id=? AND type='FBA'",Long.class,c.site(),k.warehouse)>0)throw error(422,"fba_store_attribution_required","FBA单据须保留对应店铺归属；无店铺货物仅用于国内仓。");
+        db.update("INSERT INTO inventory_document(site_id,warehouse_id,owner_id,kind,business_date,reason,line_items,source_key,source_fingerprint,actor_id,actor_name,store_id,store_attribution,source_store_ids) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,kind,day(date),why,json.writeValueAsString(lines),source,fingerprint,c.actor(),c.actorName(),attribution.storeId(),attribution.state(),sourceStores.size()>1?json.writeValueAsString(sourceStores):null);long id=inserted();var result=document(c,id);audit(c,"stock",id,1,token,"CREATE_DRAFT",why,null,result);return result;
+    }
+    private void retainReceiptScope(ProductionContext c,Map<String,Object> doc,JsonNode lines){
+        var stores=new TreeSet<Long>();
+        if(doc.get("source_store_ids")!=null)for(var value:json.readTree(doc.get("source_store_ids").toString()))stores.add(value.asLong());
+        if(doc.get("store_id")!=null)stores.add(n(doc.get("store_id")));
+        for(var source:productionSources(c,doc.get("kind").toString(),lines,true)){
+            if("MIXED".equals(source.get("store_attribution")))stores.addAll(new OrderStores(db,storeAccess,json).stores(c.site(),n(source.get("order_id"))));
+            else if(source.get("store_id")!=null)stores.add(n(source.get("store_id")));
+        }
+        if(stores.size()>1){new OrderStores(db,storeAccess,json).requireAll(c,stores,n(doc.get("warehouse_id")));db.update("UPDATE inventory_document SET store_attribution='MIXED',store_id=NULL,source_store_ids=? WHERE site_id=? AND id=?",json.writeValueAsString(stores),c.site(),doc.get("id"));}
     }
     void recordFbaOpening(ProductionContext c, Key key, long units, String token, String reason, String date) {
         db.update("UPDATE inventory_balance SET qualified_units=? WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=?", units,c.site(),key.warehouse,key.owner,key.sku);
         event(c,new Delta(key,"QUALIFIED",units,"",""),"opening",key.warehouse,1,token,reason,date,null);
     }
     Object postFbaCount(ProductionContext c, JsonNode body, String token) {
-        var created = json.valueToTree(createDocument(c, body, token));
+        var trustedBody=(ObjectNode)body.deepCopy();
+        trustedBody.put("store_attribution","BOUND");
+        var created = json.valueToTree(createDocument(c, trustedBody, token));
         long id = created.path("id").asLong();
-        var doc = document(c.site(), id);
+        var doc = document(c, id);
         var change = changes(c, doc, body);
         // A recorded count may expose a reservation shortage; it is not a dispatch.
         applyDeltas(c, change.deltas, "stock", id, 2, token,
             doc.get("reason").toString(), doc.get("business_date").toString(), false, true);
         saveEffects(c, doc, change, id);
-        var result = document(c.site(), id);
+        var result = document(c, id);
         audit(c, "stock", id, 2, token, "POST", doc.get("reason").toString(), created, result);
         return result;
     }
@@ -692,9 +773,10 @@ public class InventoryService {
         }
     }
     private Changes changes(ProductionContext c,Map<String,Object> doc,JsonNode b){
-        productionSources(c.site(),doc.get("kind").toString(),json.valueToTree(doc.get("lines")),true);
-        var deltas=new ArrayList<Delta>();var loans=new ArrayList<Map<String,Object>>();var returns=new ArrayList<Map<String,Object>>();var plans=new ArrayList<Map<String,Object>>();var firstReceipts=new TreeMap<Key,JsonNode>();JsonNode lines=json.valueToTree(doc.get("lines"));int index=0;
-        for(var line:lines){long sku=positive(line,"sku_id");var identity=identity(c.site(),b,sku);Key k=new Key(n(doc.get("warehouse_id")),n(doc.get("owner_id")),sku);checkDate(c.site(),k,doc.get("business_date").toString());balanceRevision(c.site(),k,line);String quality=text(line,"quality",16),purpose=text(line,"purpose",32);bucket(quality);text(line,"counterparty",255);long amount=doc.get("kind").equals("ADJUST")?number(line,"units"):positive(line,"units");var bal=balance(c.site(),k);
+        productionSources(c,doc.get("kind").toString(),json.valueToTree(doc.get("lines")),true);
+        var deltas=new ArrayList<Delta>();var loans=new ArrayList<Map<String,Object>>();var returns=new ArrayList<Map<String,Object>>();var plans=new ArrayList<Map<String,Object>>();var firstReceipts=new TreeMap<Key,JsonNode>();JsonNode lines=json.valueToTree(doc.get("lines"));int index=0;boolean cutoffChecked=false;
+        java.util.function.LongFunction<JsonNode> identityRead=catalogAuthority.enabled()?catalogAuthority.currentTransactionRead(c.site(),b):sku->identity(c.site(),b,sku);
+        for(var line:lines){long sku=positive(line,"sku_id");var identity=identityRead.apply(sku);storeAccess.requireProduct(c,sku,"MIXED".equals(doc.get("store_attribution"))?null:doc.get("store_id")==null?storeAccess.selectedStoreId(c):n(doc.get("store_id")),"UNASSIGNED".equals(doc.get("store_attribution")));Key k=new Key(n(doc.get("warehouse_id")),n(doc.get("owner_id")),sku);if(!cutoffChecked){checkDate(c.site(),k,doc.get("business_date").toString());cutoffChecked=true;}balanceRevision(c.site(),k,line);String quality=text(line,"quality",16),purpose=text(line,"purpose",32);bucket(quality);text(line,"counterparty",255);long amount=doc.get("kind").equals("ADJUST")?number(line,"units"):positive(line,"units");var bal=balance(c.site(),k);
             if(bal==null){
                 boolean firstCount=doc.get("kind").equals("ADJUST")&&purpose.equals("COUNT");
                 if(!firstCount&&(!doc.get("kind").equals("IN")||!Set.of("RECEIPT","PRODUCTION_RECEIPT","OTHER").contains(purpose)))throw error(409,"inventory_not_ready","该SKU期初尚未就绪。");
@@ -704,12 +786,12 @@ public class InventoryService {
             }
             if(doc.get("_prior_inverse") instanceof List<?> undo){bal=new LinkedHashMap<>(bal);for(Object item:undo){Delta d=(Delta)item;if(d.key.equals(k))bal.put(bucket(d.quality),Long.toString(total(n(bal.get(bucket(d.quality))),d.units)));}}
             switch(doc.get("kind").toString()){
-                case "IN"->{if(!Set.of("RECEIPT","PRODUCTION_RECEIPT","RETURN","OTHER","SALES_RETURN").contains(purpose))throw error(422,"invalid_purpose","入库用途无效。");deltas.add(new Delta(k,quality,amount,"",text(line,"location_to",120)));if(purpose.equals("RETURN")){long loan=positive(line,"loan_id");var l=entity(c.site(),"inventory_loan",loan);if(!Boolean.parseBoolean(l.get("is_active").toString())||n(l.get("sku_id"))!=sku||n(l.get("warehouse_id"))!=k.warehouse||n(l.get("owner_id"))!=k.owner)throw error(409,"loan_scope_invalid","归还必须关联同SKU/仓库/货权的有效借出。");long outstanding=n(l.get("borrowed_units"))-n(l.get("returned_units"))-n(l.get("settled_units"))+credit(doc,"returns",loan);long earlier=returns.stream().filter(v->n(v.get("id"))==loan).mapToLong(v->n(v.get("units"))).reduce(0,InventoryService::total);if(total(earlier,amount)>outstanding)throw error(422,"return_exceeds_outstanding","归还总量超过原借出未还量。");returns.add(Map.of("id",loan,"units",amount));}}
+                case "IN"->{if(!Set.of("RECEIPT","PRODUCTION_RECEIPT","RETURN","OTHER","SALES_RETURN").contains(purpose))throw error(422,"invalid_purpose","入库用途无效。");deltas.add(new Delta(k,quality,amount,"",text(line,"location_to",120)));if(purpose.equals("RETURN")){long loan=positive(line,"loan_id");var l=entity(c,"inventory_loan",loan);if(!Boolean.parseBoolean(l.get("is_active").toString())||n(l.get("sku_id"))!=sku||n(l.get("warehouse_id"))!=k.warehouse||n(l.get("owner_id"))!=k.owner)throw error(409,"loan_scope_invalid","归还必须关联同SKU/仓库/货权的有效借出。");long outstanding=n(l.get("borrowed_units"))-n(l.get("returned_units"))-n(l.get("settled_units"))+credit(doc,"returns",loan);long earlier=returns.stream().filter(v->n(v.get("id"))==loan).mapToLong(v->n(v.get("units"))).reduce(0,InventoryService::total);if(total(earlier,amount)>outstanding)throw error(422,"return_exceeds_outstanding","归还总量超过原借出未还量。");returns.add(Map.of("id",loan,"units",amount));}}
                 case "OUT"->{if(!Set.of("BORROW","CONSUME","TAKE","GIFT","SCRAP","RETURN_SUPPLIER").contains(purpose))throw error(422,"invalid_purpose","订单发货请从实际出货页登记，不能另建一笔销售出库。");if(!quality.equals("QUALIFIED")&&!Set.of("SCRAP","RETURN_SUPPLIER").contains(purpose))throw error(422,"quality_not_dispatchable","待检和次品只允许对应报废/退供用途。");deltas.add(new Delta(k,quality,-amount,text(line,"location_from",120),""));if(purpose.equals("BORROW")){String borrower=text(line,"borrower",255);if(borrower.isBlank())throw error(422,"borrower_required","借出需记录实际借用人/对象。");String due=text(line,"due_on",10);if(!due.isEmpty())day(due);var loan=new LinkedHashMap<String,Object>(Map.of("index",index,"sku",sku,"units",amount,"borrower",borrower,"purpose",text(line,"borrow_purpose",255)));loan.put("due_on",due.isEmpty()?null:due);loans.add(loan);}}
                 case "MOVE"->{if(amount>n(bal.get(bucket(quality))))throw error(409,"insufficient_available_stock","内部变更量超过来源状态的实际在库。");String target=text(line,"target_quality",16);bucket(target);String from=text(line,"location_from",120),to=text(line,"location_to",120);if(line.hasNonNull("target_warehouse_id")&&positive(line,"target_warehouse_id")!=k.warehouse)throw error(422,"cross_warehouse_transfer_not_enabled","跨仓运输需分别发出/到达，本期仅同仓质量/库位变更。");if(target.equals(quality)&&(from.isBlank()||to.isBlank()||from.equals(to)))throw error(422,"location_change_required","同质量变更需明确不同的来源和目标库位。");deltas.add(new Delta(k,quality,-amount,from,to));deltas.add(new Delta(k,target,amount,from,to));}
                 case "ADJUST"->{if(!purpose.equals("COUNT")||text(line,"evidence",2000).isBlank()||text(line,"counted_on",10).isEmpty())throw error(422,"stocktake_evidence_required","盘点调整需实盘截止、实盘数量与证据。");LocalDate counted=day(text(line,"counted_on",10));var latest=rows("SELECT MAX(CASE WHEN d.kind='ADJUST' THEN d.business_date ELSE e.business_date END) AS latest_on FROM inventory_event e LEFT JOIN inventory_document d ON e.document_kind='stock' AND d.site_id=e.site_id AND d.id=e.document_id WHERE e.site_id=? AND e.warehouse_id=? AND e.owner_id=? AND e.sku_id=? AND (d.kind IS NULL OR d.kind<>'ADJUST' OR d.status='POSTED') AND NOT(e.document_kind='stock' AND e.document_id=?)",c.site(),k.warehouse,k.owner,k.sku,Boolean.TRUE.equals(doc.get("_fba_count_recovery"))?n(doc.get("id")):0).getFirst().get("latest_on");if(!counted.equals(day(doc.get("business_date").toString()))||latest!=null&&counted.isBefore(day(latest.toString())))throw error(409,"stocktake_cutoff_stale","旧盘点不能覆盖之后的收发事实；请核对同一实际截止日期的当前实盘或补录原事件。");long adjustment=amount-n(bal.get(bucket(quality)));if(doc.get("_prior_lines")!=null){for(var previous:json.valueToTree(doc.get("_prior_lines")))if(previous.path("sku_id").asText().equals(Long.toString(sku))&&previous.path("quality").asText().equals(quality)){long oldInverse=0;for(Object item:(List<?>)doc.get("_prior_inverse")){Delta d=(Delta)item;if(d.key.equals(k)&&d.quality.equals(quality))oldInverse=total(oldInverse,d.units);}adjustment=-oldInverse+amount-number(previous,"units");}}deltas.add(new Delta(k,quality,adjustment,"",""));}
             }
-            if(line.hasNonNull("plan_id")){long id=positive(line,"plan_id");var p=entity(c.site(),"inventory_plan",id);String direction=doc.get("kind").equals("IN")?"IN":doc.get("kind").equals("OUT")?"OUT":"";if(!p.get("direction").equals(direction)||n(p.get("sku_id"))!=sku||n(p.get("warehouse_id"))!=k.warehouse||n(p.get("owner_id"))!=k.owner||p.get("loan_id")!=null)throw error(409,"plan_scope_invalid","计划必须对应同方向、仓库/货权/SKU；借还安排由原借出自动结算。");long earlier=plans.stream().filter(v->n(v.get("id"))==id).mapToLong(v->n(v.get("units"))).reduce(0,InventoryService::total);if(total(earlier,amount)>n(p.get("units"))-n(p.get("completed_units"))-n(p.get("cancelled_units"))+credit(doc,"plans",id))throw error(422,"plan_completion_exceeded","实际完成量超过计划剩余数。");plans.add(Map.of("id",id,"units",amount));}index++;
+            if(line.hasNonNull("plan_id")){long id=positive(line,"plan_id");var p=entity(c,"inventory_plan",id);String direction=doc.get("kind").equals("IN")?"IN":doc.get("kind").equals("OUT")?"OUT":"";if(!p.get("direction").equals(direction)||n(p.get("sku_id"))!=sku||n(p.get("warehouse_id"))!=k.warehouse||n(p.get("owner_id"))!=k.owner||p.get("loan_id")!=null)throw error(409,"plan_scope_invalid","计划必须对应同方向、仓库/货权/SKU；借还安排由原借出自动结算。");long earlier=plans.stream().filter(v->n(v.get("id"))==id).mapToLong(v->n(v.get("units"))).reduce(0,InventoryService::total);if(total(earlier,amount)>n(p.get("units"))-n(p.get("completed_units"))-n(p.get("cancelled_units"))+credit(doc,"plans",id))throw error(422,"plan_completion_exceeded","实际完成量超过计划剩余数。");plans.add(Map.of("id",id,"units",amount));}index++;
         }return new Changes(deltas,loans,returns,plans,firstReceipts);
     }
     private long historicalSku(long sku){
@@ -730,11 +812,11 @@ public class InventoryService {
     private long credit(Map<String,Object> doc,String relation,long id){long total=0;JsonNode effects=doc.get("_reverse_effects")==null?json.createObjectNode():(JsonNode)doc.get("_reverse_effects");for(var e:effects.path(relation))if(e.path("id").asLong()==id)total=total(total,e.path("units").asLong());return total;}
     private Object preview(ProductionContext c,String path,JsonNode input,boolean countRecovery){
         if(path.equals("openings/preview")){var metadata=validateOpening(c,input);var previewLines=input.path("lines").deepCopy();if(metadata!=null)for(var line:previewLines)((ObjectNode)line).put("quality","QUALIFIED");var result=new LinkedHashMap<String,Object>(Map.of("source_reference",text(input,"source_reference",255),"lines",previewLines,"posting_enabled",authorityMode.equals("demo_fixed")||authorityMode.equals("qa_catalog")||catalogAuthority.enabled()));if(metadata!=null)result.put("opening_metadata",metadata);return result;}
-        String[] parts=path.split("/");if(parts.length!=3||!parts[0].equals("documents"))throw error(404,"not_found","预览不存在。");var doc=document(c.site(),Long.parseLong(parts[1]));revision(doc,input);List<Delta> reversed=List.of();if(doc.get("status").equals("POSTED")&&input.path("mode").asText().equals("correct")){correctionDependencies(c,n(doc.get("id")));reversed=inverse(c,n(doc.get("id")));doc=correctionCandidate(doc,input,reversed);if(countRecovery)doc.put("_fba_count_recovery",true);}else if(!doc.get("status").equals("DRAFT"))throw error(409,"invalid_state","已过账请预览更正。");var change=changes(c,doc,input);var net=new ArrayList<Delta>(reversed);net.addAll(change.deltas);validateDeltas(c,net,!permitsObservedLoss(doc),change.firstReceipts.keySet());
+        String[] parts=path.split("/");if(parts.length!=3||!parts[0].equals("documents"))throw error(404,"not_found","预览不存在。");var doc=document(c,Long.parseLong(parts[1]));revision(doc,input);List<Delta> reversed=List.of();if(doc.get("status").equals("POSTED")&&input.path("mode").asText().equals("correct")){correctionDependencies(c,n(doc.get("id")));reversed=inverse(c,n(doc.get("id")));doc=correctionCandidate(doc,input,reversed);if(countRecovery)doc.put("_fba_count_recovery",true);}else if(!doc.get("status").equals("DRAFT"))throw error(409,"invalid_state","已过账请预览更正。");var change=changes(c,doc,input);var net=new ArrayList<Delta>(reversed);net.addAll(change.deltas);validateDeltas(c,net,!permitsObservedLoss(doc),change.firstReceipts.keySet());
         var summed=new TreeMap<Key,Map<String,Long>>();for(var d:net)summed.computeIfAbsent(d.key,k->new TreeMap<>()).merge(d.quality,d.units,InventoryService::total);var shown=new ArrayList<Map<String,String>>();for(var entry:summed.entrySet())for(var quality:entry.getValue().entrySet())shown.add(Map.of("sku_id",Long.toString(entry.getKey().sku),"quality",quality.getKey(),"delta_units",Long.toString(quality.getValue())));
-        var impacts=new ArrayList<Map<String,Object>>();
+        var impacts=new ArrayList<Map<String,Object>>();var current=previewAvailability(c.site(),summed.keySet());var versions=new TreeMap<Key,Object>();versions.putAll(current);
         for(var entry:summed.entrySet()) {
-            Key k=entry.getKey();var before=change.firstReceipts.containsKey(k)?zeroReceiptBalance():available(c.site(),k,"");
+            Key k=entry.getKey();var before=change.firstReceipts.containsKey(k)?zeroReceiptBalance():current.get(k);
             BigInteger delta=BigInteger.ZERO;for(long amount:entry.getValue().values())delta=delta.add(BigInteger.valueOf(amount));
             long qualified=total(n(before.get("qualified_units")),entry.getValue().getOrDefault("QUALIFIED",0L));
             long occupied=total(n(before.get("held_units")),n(before.get("reserved_units")));
@@ -742,20 +824,24 @@ public class InventoryService {
             impact.put("on_hand_before",before.get("on_hand_units"));impact.put("on_hand_after",new BigInteger(before.get("on_hand_units").toString()).add(delta).toString());
             impact.put("free_before",before.get("free_available_units"));impact.put("free_after",qualified<occupied?null:Long.toString(qualified-occupied));impacts.add(impact);
         }
-        return Map.of("id",doc.get("id"),"expected_revision",doc.get("revision"),"changes",shown,"impacts",impacts,"production_sources",productionSources(c.site(),doc.get("kind").toString(),json.valueToTree(doc.get("lines")),false),"preview_hash",previewHash(c,doc,change));
+        var sources=productionSources(c,doc.get("kind").toString(),json.valueToTree(doc.get("lines")),false);
+        return Map.of("id",doc.get("id"),"expected_revision",doc.get("revision"),"changes",shown,"impacts",impacts,"production_sources",sources,"preview_hash",previewHash(c,doc,change,versions,sources));
     }
     private String previewHash(ProductionContext c,Map<String,Object> doc,Changes change){
-        var versions=new TreeMap<Key,Object>();for(var d:change.deltas)versions.put(d.key,available(c.site(),d.key,""));if(doc.get("_prior_inverse") instanceof List<?> inverse)for(var item:inverse){Delta d=(Delta)item;versions.put(d.key,available(c.site(),d.key,""));}
+        return previewHash(c,doc,change,new TreeMap<>(),productionSources(c,doc.get("kind").toString(),json.valueToTree(doc.get("lines")),false));
+    }
+    private String previewHash(ProductionContext c,Map<String,Object> doc,Changes change,TreeMap<Key,Object> versions,List<Map<String,Object>> sources){
+        for(var d:change.deltas)versions.computeIfAbsent(d.key,k->available(c.site(),k,""));if(doc.get("_prior_inverse") instanceof List<?> inverse)for(var item:inverse){Delta d=(Delta)item;versions.computeIfAbsent(d.key,k->available(c.site(),k,""));}
         var loans=new TreeSet<Long>();var plans=new TreeSet<Long>();for(var loan:rows("SELECT id FROM inventory_loan WHERE site_id=? AND document_id=? AND is_active=TRUE",c.site(),doc.get("id")))loans.add(n(loan.get("id")));for(var r:change.returns)loans.add(n(r.get("id")));for(var p:change.plans)plans.add(n(p.get("id")));
         JsonNode old=doc.get("_reverse_effects")==null?json.createObjectNode():(JsonNode)doc.get("_reverse_effects");for(var r:old.path("returns"))loans.add(r.path("id").asLong());for(var p:old.path("plans"))plans.add(p.path("id").asLong());
-        var relations=new TreeMap<String,Object>();for(long id:loans){relations.put("loan:"+id,entity(c.site(),"inventory_loan",id));relations.put("loan-plan:"+id,rows("SELECT * FROM inventory_plan WHERE site_id=? AND loan_id=?",c.site(),id));}for(long id:plans)relations.put("plan:"+id,entity(c.site(),"inventory_plan",id));
-        return hashValue(List.of(doc,change.deltas.toString(),versions.values(),relations,productionSources(c.site(),doc.get("kind").toString(),json.valueToTree(doc.get("lines")),false)));
+        var relations=new TreeMap<String,Object>();for(long id:loans){relations.put("loan:"+id,entity(c,"inventory_loan",id));relations.put("loan-plan:"+id,rows("SELECT * FROM inventory_plan WHERE site_id=? AND loan_id=?",c.site(),id));}for(long id:plans)relations.put("plan:"+id,entity(c,"inventory_plan",id));
+        return hashValue(List.of(doc,change.deltas.toString(),versions.values(),relations,sources));
     }
     private boolean permitsObservedLoss(Map<String,Object> doc){if(doc.get("kind").equals("ADJUST"))return true;if(!doc.get("kind").equals("MOVE"))return false;for(var line:json.valueToTree(doc.get("lines")))if(!line.path("purpose").asText().equals("DAMAGE")||line.path("evidence").asText().isBlank())return false;return true;}
     private void validateDeltas(ProductionContext c,List<Delta> deltas,boolean checkFree,Set<Key> firstReceipts){var net=new TreeMap<Key,Map<String,Long>>();for(var d:deltas)net.computeIfAbsent(d.key,k->new TreeMap<>()).merge(d.quality,d.units,InventoryService::total);for(var e:net.entrySet()){var b=firstReceipts.contains(e.getKey())?zeroReceiptBalance():balance(c.site(),e.getKey());for(var v:e.getValue().entrySet()){if(total(n(b.get(bucket(v.getKey()))),v.getValue())<0)throw error(409,"insufficient_available_stock","当前实物不足。");if(checkFree&&v.getKey().equals("QUALIFIED")&&v.getValue()<0)ensureFree(c.site(),e.getKey(),-v.getValue(),0);}}}
     private Object changeDocument(ProductionContext c,String path,JsonNode input,String token,boolean countRecovery){
-        String[] parts=path.split("/");if(parts.length!=3)throw error(404,"not_found","库存操作不存在。");long id=Long.parseLong(parts[1]);String action=parts[2];var doc=document(c.site(),id);revision(doc,input);var before=new LinkedHashMap<>(doc);long next=n(doc.get("revision"))+1;
-        if(action.equals("update")){if(!doc.get("status").equals("DRAFT"))throw error(409,"correction_required","已过账请使用更正。");if(!input.path("lines").isArray()||input.path("lines").isEmpty()||input.path("lines").size()>500)throw error(422,"invalid_lines","需填写有效明细。");productionSources(c.site(),doc.get("kind").toString(),input.path("lines"),true);db.update("UPDATE inventory_document SET line_items=?,business_date=?,reason=?,revision=revision+1 WHERE site_id=? AND id=?",json.writeValueAsString(input.path("lines")),day(text(input,"business_date",10)),reason(input),c.site(),id);}
+        String[] parts=path.split("/");if(parts.length!=3)throw error(404,"not_found","库存操作不存在。");long id=Long.parseLong(parts[1]);String action=parts[2];var doc=document(c,id);storeAccess.retainAttribution(doc,input);revision(doc,input);var before=new LinkedHashMap<>(doc);long next=n(doc.get("revision"))+1;
+        if(action.equals("update")){if(!doc.get("status").equals("DRAFT"))throw error(409,"correction_required","已过账请使用更正。");if(!input.path("lines").isArray()||input.path("lines").isEmpty()||input.path("lines").size()>500)throw error(422,"invalid_lines","需填写有效明细。");retainReceiptScope(c,doc,input.path("lines"));db.update("UPDATE inventory_document SET line_items=?,business_date=?,reason=?,revision=revision+1 WHERE site_id=? AND id=?",json.writeValueAsString(input.path("lines")),day(text(input,"business_date",10)),reason(input),c.site(),id);}
         else if(action.equals("confirm")){
             if(!doc.get("status").equals("DRAFT"))throw error(409,"invalid_state","只有草稿可以确认过账。");var change=changes(c,doc,input);if(input.hasNonNull("preview_hash")&&!text(input,"preview_hash",64).equals(previewHash(c,doc,change)))throw error(409,"inventory_revision_conflict","库存或占用在预览后已变化，请重新预览。");initializeFirstReceipts(c,doc,change,next,token);apply(c,change.deltas,"stock",id,next,token,doc.get("reason").toString(),doc.get("business_date").toString(),!permitsObservedLoss(doc));
             saveEffects(c,doc,change,id);
@@ -764,15 +850,16 @@ public class InventoryService {
             correctionDependencies(c,id);var reversed=inverse(c,id);Map<String,Object> candidate=null;Changes replacement=null;
             if(action.equals("correct")){candidate=correctionCandidate(doc,input,reversed);if(countRecovery)candidate.put("_fba_count_recovery",true);replacement=changes(c,candidate,input);if(input.hasNonNull("preview_hash")&&!text(input,"preview_hash",64).equals(previewHash(c,candidate,replacement)))throw error(409,"inventory_revision_conflict","库存/关联在更正预览后已变化，请重新预览。");}
             for(var loan:rows("SELECT id FROM inventory_loan WHERE site_id=? AND document_id=? AND is_active=TRUE",c.site(),id)){db.update("UPDATE inventory_plan SET cancelled_units=units-completed_units,revision=revision+1 WHERE site_id=? AND loan_id=?",c.site(),loan.get("id"));db.update("UPDATE inventory_loan SET is_active=FALSE,revision=revision+1 WHERE site_id=? AND id=?",c.site(),loan.get("id"));}
-            var effects=doc.get("effects")==null?json.createObjectNode():json.readTree(doc.get("effects").toString());for(var r:effects.path("returns")){var l=entity(c.site(),"inventory_loan",r.path("id").asLong());if(n(l.get("returned_units"))<r.path("units").asLong())throw error(409,"downstream_loan_exists","归还关系已变更，不能逆转。");db.update("UPDATE inventory_loan SET returned_units=returned_units-?,revision=revision+1 WHERE site_id=? AND id=?",r.path("units").asLong(),c.site(),r.path("id").asLong());db.update("UPDATE inventory_plan SET completed_units=completed_units-?,revision=revision+1 WHERE site_id=? AND loan_id=?",r.path("units").asLong(),c.site(),r.path("id").asLong());}
+            var effects=doc.get("effects")==null?json.createObjectNode():json.readTree(doc.get("effects").toString());for(var r:effects.path("returns")){var l=entity(c,"inventory_loan",r.path("id").asLong());if(n(l.get("returned_units"))<r.path("units").asLong())throw error(409,"downstream_loan_exists","归还关系已变更，不能逆转。");db.update("UPDATE inventory_loan SET returned_units=returned_units-?,revision=revision+1 WHERE site_id=? AND id=?",r.path("units").asLong(),c.site(),r.path("id").asLong());db.update("UPDATE inventory_plan SET completed_units=completed_units-?,revision=revision+1 WHERE site_id=? AND loan_id=?",r.path("units").asLong(),c.site(),r.path("id").asLong());}
             for(var p:effects.path("plans"))db.update("UPDATE inventory_plan SET completed_units=completed_units-?,revision=revision+1 WHERE site_id=? AND id=?",p.path("units").asLong(),c.site(),p.path("id").asLong());
             if(action.equals("correct")){
                 initializeFirstReceipts(c,candidate,replacement,next,token);var combined=new ArrayList<Delta>(reversed);combined.addAll(replacement.deltas);applyDeltas(c,combined,"stock",id,next,token,why,candidate.get("business_date").toString(),!permitsObservedLoss(candidate),countRecovery);
+                retainReceiptScope(c,doc,input.path("lines"));
                 db.update("UPDATE inventory_document SET line_items=?,reason=?,business_date=? WHERE site_id=? AND id=?",json.writeValueAsString(input.path("lines")),why,day(candidate.get("business_date").toString()),c.site(),id);saveEffects(c,candidate,replacement,id);
             }else{applyDeltas(c,reversed,"stock",id,next,token,why,doc.get("business_date").toString(),true,countRecovery);db.update("UPDATE inventory_document SET status='REVERSED',reason=?,revision=revision+1 WHERE site_id=? AND id=?",why,c.site(),id);}
 
         } else throw error(404,"not_found","库存操作不存在。");
-        var result=document(c.site(),id);audit(c,"stock",id,next,token,action.toUpperCase(Locale.ROOT),action.equals("confirm")?doc.get("reason").toString():reason(input),before,result);return result;
+        var result=document(c,id);audit(c,"stock",id,next,token,action.toUpperCase(Locale.ROOT),action.equals("confirm")?doc.get("reason").toString():reason(input),before,result);return result;
     }
 
     private void saveEffects(ProductionContext c,Map<String,Object> doc,Changes change,long id){
@@ -784,14 +871,18 @@ public class InventoryService {
     private Object occupancy(ProductionContext c,String path,JsonNode b,String token){
         boolean reserve=path.startsWith("reservations");String table=reserve?"inventory_reservation":"inventory_hold",kind=reserve?"reservation":"hold";String[] parts=path.split("/");String why=reason(b);
         if(parts.length==1){long sku=positive(b,"sku_id"),units=positive(b,"units");identity(c.site(),b,sku);Key k=key(b,sku);balanceRevision(c.site(),k,b);ensureFree(c.site(),k,units,0);
-            if(reserve){long line=positive(b,"order_line_id");requireOrderLine(c.site(),line,sku);db.update("INSERT INTO inventory_reservation(site_id,warehouse_id,owner_id,sku_id,order_line_id,units,reason) VALUES(?,?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,k.sku,line,units,why);}else db.update("INSERT INTO inventory_hold(site_id,warehouse_id,owner_id,sku_id,units,reason) VALUES(?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,k.sku,units,why);
-            long id=inserted();touch(c.site(),k);var after=entity(c.site(),table,id);audit(c,kind,id,1,token,reserve?"RESERVE":"FREEZE",why,null,after);return after;
-        }if(parts.length!=3||!parts[2].equals("release"))throw error(404,"not_found","占用操作不存在。");long id=Long.parseLong(parts[1]);var before=entity(c.site(),table,id);revision(before,b);long remaining=n(before.get("units"))-n(before.get("released_units"))-(reserve?n(before.get("consumed_units")):0);long amount=b.hasNonNull("units")?positive(b,"units"):remaining;if(amount<=0||amount>remaining)throw error(422,"release_exceeds_remaining","释放量超过剩余占用。");db.update("UPDATE "+table+" SET released_units=released_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),id);touch(c.site(),new Key(n(before.get("warehouse_id")),n(before.get("owner_id")),n(before.get("sku_id"))));var after=entity(c.site(),table,id);audit(c,kind,id,n(after.get("revision")),token,reserve?"RELEASE":"UNFREEZE",why,before,after);return after;
+            if(reserve){long line=positive(b,"order_line_id");requireOrderLine(c,line,sku);db.update("INSERT INTO inventory_reservation(site_id,warehouse_id,owner_id,sku_id,order_line_id,units,reason) VALUES(?,?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,k.sku,line,units,why);}else db.update("INSERT INTO inventory_hold(site_id,warehouse_id,owner_id,sku_id,units,reason) VALUES(?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,k.sku,units,why);
+            long id=inserted();touch(c.site(),k);var after=entity(c,table,id);audit(c,kind,id,1,token,reserve?"RESERVE":"FREEZE",why,null,after);return after;
+        }if(parts.length!=3||!parts[2].equals("release"))throw error(404,"not_found","占用操作不存在。");long id=Long.parseLong(parts[1]);var before=entity(c,table,id);revision(before,b);long remaining=n(before.get("units"))-n(before.get("released_units"))-(reserve?n(before.get("consumed_units")):0);long amount=b.hasNonNull("units")?positive(b,"units"):remaining;if(amount<=0||amount>remaining)throw error(422,"release_exceeds_remaining","释放量超过剩余占用。");db.update("UPDATE "+table+" SET released_units=released_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),id);touch(c.site(),new Key(n(before.get("warehouse_id")),n(before.get("owner_id")),n(before.get("sku_id"))));var after=entity(c,table,id);audit(c,kind,id,n(after.get("revision")),token,reserve?"RELEASE":"UNFREEZE",why,before,after);return after;
     }
-    private void requireOrderLine(long site,long line,long sku){var r=rows("SELECT l.*,o.status FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE l.site_id=? AND l.id=?",site,line);if(r.isEmpty()||n(r.getFirst().get("sku_id"))!=sku||!Boolean.parseBoolean(r.getFirst().get("is_active").toString())||!r.getFirst().get("status").equals("CONFIRMED")||r.getFirst().get("tracking_state").equals("CLOSED"))throw error(409,"order_link_invalid","预留须关联本站点已确认、同SKU且正在跟进的订单行。");}
-    private Object changeLoan(ProductionContext c,String path,JsonNode b,String token){String[] p=path.split("/");if(p.length!=3||!Set.of("settle","reschedule").contains(p[2]))throw error(404,"not_found","借还操作不存在。");long id=Long.parseLong(p[1]);var before=entity(c.site(),"inventory_loan",id);revision(before,b);if(!Boolean.parseBoolean(before.get("is_active").toString()))throw error(409,"invalid_state","原借出已冲销。");String why=reason(b);if(p[2].equals("settle")){long amount=positive(b,"units"),outstanding=n(before.get("borrowed_units"))-n(before.get("returned_units"))-n(before.get("settled_units"));if(amount>outstanding)throw error(422,"return_exceeds_outstanding","结清不能超过未还量。");db.update("UPDATE inventory_loan SET settled_units=settled_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),id);db.update("UPDATE inventory_plan SET cancelled_units=cancelled_units+?,revision=revision+1 WHERE site_id=? AND loan_id=?",amount,c.site(),id);}else{String due=text(b,"due_on",10);if(!due.isEmpty())day(due);db.update("UPDATE inventory_loan SET due_on=?,revision=revision+1 WHERE site_id=? AND id=?",due.isEmpty()?null:due,c.site(),id);db.update("UPDATE inventory_plan SET planned_on=?,revision=revision+1 WHERE site_id=? AND loan_id=?",due.isEmpty()?null:due,c.site(),id);}var after=entity(c.site(),"inventory_loan",id);audit(c,"loan",id,n(after.get("revision")),token,p[2].toUpperCase(Locale.ROOT),why,before,after);return after;}
-    private Object plan(ProductionContext c,String path,JsonNode b,String token){String why=reason(b);if(path.equals("plans")){long sku=positive(b,"sku_id");identity(c.site(),b,sku);Key k=key(b,sku);if(balance(c.site(),k)==null)throw error(409,"inventory_not_ready","计划范围尚未完成期初。");String direction=text(b,"direction",3),on=text(b,"planned_on",10),source=text(b,"source_reference",255);if(!Set.of("IN","OUT").contains(direction)||source.isBlank())throw error(422,"plan_source_required","安排需要收发方向及来源依据。");if(!on.isEmpty())day(on);db.update("INSERT INTO inventory_plan(site_id,warehouse_id,owner_id,sku_id,direction,planned_on,units,source_reference) VALUES(?,?,?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,sku,direction,on.isEmpty()?null:on,positive(b,"units"),source);long id=inserted();var after=entity(c.site(),"inventory_plan",id);audit(c,"plan",id,1,token,"PLAN",why,null,after);return after;}
-        String[] p=path.split("/");if(p.length!=3||!Set.of("cancel","update").contains(p[2]))throw error(404,"not_found","安排操作不存在。");long id=Long.parseLong(p[1]);var before=entity(c.site(),"inventory_plan",id);revision(before,b);if(before.get("loan_id")!=null)throw error(409,"loan_plan_managed","借还安排从借出记录更改日期或结清，不能重复取消。");if(p[2].equals("cancel")){long remaining=n(before.get("units"))-n(before.get("completed_units"))-n(before.get("cancelled_units"));long amount=b.hasNonNull("units")?positive(b,"units"):remaining;if(amount<=0||amount>remaining)throw error(422,"plan_cancel_exceeded","取消量超过剩余安排。");db.update("UPDATE inventory_plan SET cancelled_units=cancelled_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),id);}else{String on=text(b,"planned_on",10);if(!on.isEmpty())day(on);long units=positive(b,"units");if(units<n(before.get("completed_units"))+n(before.get("cancelled_units")))throw error(422,"plan_completion_exceeded","不能减少已完成或已取消事实。");db.update("UPDATE inventory_plan SET units=?,planned_on=?,revision=revision+1 WHERE site_id=? AND id=?",units,on.isEmpty()?null:on,c.site(),id);}var after=entity(c.site(),"inventory_plan",id);audit(c,"plan",id,n(after.get("revision")),token,p[2].toUpperCase(Locale.ROOT),why,before,after);return after;
+    private void requireOrderLineAccess(ProductionContext c,long line,long sku){
+        var found=rows("SELECT l.sku_id FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE l.site_id=? AND l.id=? AND "+storeAccess.documentPredicate(c,"o",false),c.site(),line);
+        if(found.isEmpty()||n(found.getFirst().get("sku_id"))!=sku)throw error(403,"order_line_forbidden","该订单明细不属于当前店铺与商品。");
+    }
+    private void requireOrderLine(ProductionContext c,long line,long sku){var r=rows("SELECT l.*,o.status FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE l.site_id=? AND l.id=? AND "+storeAccess.documentPredicate(c,"o",false),c.site(),line);if(r.isEmpty()||n(r.getFirst().get("sku_id"))!=sku||!Boolean.parseBoolean(r.getFirst().get("is_active").toString())||!r.getFirst().get("status").equals("CONFIRMED")||r.getFirst().get("tracking_state").equals("CLOSED"))throw error(409,"order_link_invalid","预留须关联本站点已确认、同SKU且正在跟进的订单行。");}
+    private Object changeLoan(ProductionContext c,String path,JsonNode b,String token){String[] p=path.split("/");if(p.length!=3||!Set.of("settle","reschedule").contains(p[2]))throw error(404,"not_found","借还操作不存在。");long id=Long.parseLong(p[1]);var before=entity(c,"inventory_loan",id);revision(before,b);if(!Boolean.parseBoolean(before.get("is_active").toString()))throw error(409,"invalid_state","原借出已冲销。");String why=reason(b);if(p[2].equals("settle")){long amount=positive(b,"units"),outstanding=n(before.get("borrowed_units"))-n(before.get("returned_units"))-n(before.get("settled_units"));if(amount>outstanding)throw error(422,"return_exceeds_outstanding","结清不能超过未还量。");db.update("UPDATE inventory_loan SET settled_units=settled_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),id);db.update("UPDATE inventory_plan SET cancelled_units=cancelled_units+?,revision=revision+1 WHERE site_id=? AND loan_id=?",amount,c.site(),id);}else{String due=text(b,"due_on",10);if(!due.isEmpty())day(due);db.update("UPDATE inventory_loan SET due_on=?,revision=revision+1 WHERE site_id=? AND id=?",due.isEmpty()?null:due,c.site(),id);db.update("UPDATE inventory_plan SET planned_on=?,revision=revision+1 WHERE site_id=? AND loan_id=?",due.isEmpty()?null:due,c.site(),id);}var after=entity(c,"inventory_loan",id);audit(c,"loan",id,n(after.get("revision")),token,p[2].toUpperCase(Locale.ROOT),why,before,after);return after;}
+    private Object plan(ProductionContext c,String path,JsonNode b,String token){String why=reason(b);if(path.equals("plans")){long sku=positive(b,"sku_id");identity(c.site(),b,sku);Key k=key(b,sku);if(balance(c.site(),k)==null)throw error(409,"inventory_not_ready","计划范围尚未完成期初。");String direction=text(b,"direction",3),on=text(b,"planned_on",10),source=text(b,"source_reference",255);if(!Set.of("IN","OUT").contains(direction)||source.isBlank())throw error(422,"plan_source_required","安排需要收发方向及来源依据。");if(!on.isEmpty())day(on);db.update("INSERT INTO inventory_plan(site_id,warehouse_id,owner_id,sku_id,direction,planned_on,units,source_reference) VALUES(?,?,?,?,?,?,?,?)",c.site(),k.warehouse,k.owner,sku,direction,on.isEmpty()?null:on,positive(b,"units"),source);long id=inserted();var after=entity(c,"inventory_plan",id);audit(c,"plan",id,1,token,"PLAN",why,null,after);return after;}
+        String[] p=path.split("/");if(p.length!=3||!Set.of("cancel","update").contains(p[2]))throw error(404,"not_found","安排操作不存在。");long id=Long.parseLong(p[1]);var before=entity(c,"inventory_plan",id);revision(before,b);if(before.get("loan_id")!=null)throw error(409,"loan_plan_managed","借还安排从借出记录更改日期或结清，不能重复取消。");if(p[2].equals("cancel")){long remaining=n(before.get("units"))-n(before.get("completed_units"))-n(before.get("cancelled_units"));long amount=b.hasNonNull("units")?positive(b,"units"):remaining;if(amount<=0||amount>remaining)throw error(422,"plan_cancel_exceeded","取消量超过剩余安排。");db.update("UPDATE inventory_plan SET cancelled_units=cancelled_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),id);}else{String on=text(b,"planned_on",10);if(!on.isEmpty())day(on);long units=positive(b,"units");if(units<n(before.get("completed_units"))+n(before.get("cancelled_units")))throw error(422,"plan_completion_exceeded","不能减少已完成或已取消事实。");db.update("UPDATE inventory_plan SET units=?,planned_on=?,revision=revision+1 WHERE site_id=? AND id=?",units,on.isEmpty()?null:on,c.site(),id);}var after=entity(c,"inventory_plan",id);audit(c,"plan",id,n(after.get("revision")),token,p[2].toUpperCase(Locale.ROOT),why,before,after);return after;
     }
     /** Called only inside ProductionService.command's transaction and site lock. */
     private boolean warehouseSource(JsonNode source){return !source.hasNonNull("fulfillment_mode")||source.path("fulfillment_mode").asText().equals("WAREHOUSE_STOCK");}
@@ -810,11 +901,11 @@ public class InventoryService {
             Key k=new Key(n(r.get("warehouse_id")),n(r.get("owner_id")),n(r.get("sku_id")));boolean removed=active&&!currentLines.getOrDefault(k,Set.of()).contains(n(r.get("order_line_id")));long amount=removed?n(r.get("shipment_consumed")):Math.min(restoreRemaining.getOrDefault(k,0L),n(r.get("shipment_consumed")));if(amount==0)continue;
             db.update("UPDATE inventory_reservation SET consumed_units=consumed_units-?,released_units=released_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,removed?amount:0,c.site(),r.get("id"));
             db.update("UPDATE inventory_shipment_reservation SET consumed_units=consumed_units-? WHERE site_id=? AND shipment_id=? AND reservation_id=?",amount,c.site(),id,r.get("id"));restoreRemaining.put(k,Math.max(0,restoreRemaining.getOrDefault(k,0L)-amount));
-            var after=entity(c.site(),"inventory_reservation",n(r.get("id")));audit(c,"reservation",n(r.get("id")),n(after.get("revision")),token,removed?"RELEASE_CONSUMPTION":"RESTORE_CONSUMPTION",reason,r,after);
+            var after=entity(c,"inventory_reservation",n(r.get("id")));audit(c,"reservation",n(r.get("id")),n(after.get("revision")),token,removed?"RELEASE_CONSUMPTION":"RESTORE_CONSUMPTION",reason,r,after);
         }
         for(var e:net.entrySet())if(e.getValue()>0)ensureFree(c.site(),e.getKey(),e.getValue(),own.getOrDefault(e.getKey(),0L));
         // Corrections consume only extra reservations, never consume them again for unchanged quantity.
-        for(var e:net.entrySet()){long positive=Math.max(0,e.getValue());long remaining=Math.min(positive,own.getOrDefault(e.getKey(),0L));if(remaining>0)for(var line:consume.entrySet()){for(var r:rows("SELECT * FROM inventory_reservation WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=? AND order_line_id=? AND units>consumed_units+released_units ORDER BY id",c.site(),e.getKey().warehouse,e.getKey().owner,e.getKey().sku,line.getKey())){long amount=Math.min(remaining,Math.min(line.getValue(),n(r.get("units"))-n(r.get("consumed_units"))-n(r.get("released_units"))));if(amount<=0)continue;db.update("UPDATE inventory_reservation SET consumed_units=consumed_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),r.get("id"));db.update("INSERT INTO inventory_shipment_reservation(site_id,shipment_id,reservation_id,consumed_units) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE consumed_units=consumed_units+VALUES(consumed_units)",c.site(),id,r.get("id"),amount);var after=entity(c.site(),"inventory_reservation",n(r.get("id")));audit(c,"reservation",n(r.get("id")),n(after.get("revision")),token,"CONSUME_RESERVATION",reason,r,after);remaining-=amount;line.setValue(line.getValue()-amount);}}}
+        for(var e:net.entrySet()){long positive=Math.max(0,e.getValue());long remaining=Math.min(positive,own.getOrDefault(e.getKey(),0L));if(remaining>0)for(var line:consume.entrySet()){for(var r:rows("SELECT * FROM inventory_reservation WHERE site_id=? AND warehouse_id=? AND owner_id=? AND sku_id=? AND order_line_id=? AND units>consumed_units+released_units ORDER BY id",c.site(),e.getKey().warehouse,e.getKey().owner,e.getKey().sku,line.getKey())){long amount=Math.min(remaining,Math.min(line.getValue(),n(r.get("units"))-n(r.get("consumed_units"))-n(r.get("released_units"))));if(amount<=0)continue;db.update("UPDATE inventory_reservation SET consumed_units=consumed_units+?,revision=revision+1 WHERE site_id=? AND id=?",amount,c.site(),r.get("id"));db.update("INSERT INTO inventory_shipment_reservation(site_id,shipment_id,reservation_id,consumed_units) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE consumed_units=consumed_units+VALUES(consumed_units)",c.site(),id,r.get("id"),amount);var after=entity(c,"inventory_reservation",n(r.get("id")));audit(c,"reservation",n(r.get("id")),n(after.get("revision")),token,"CONSUME_RESERVATION",reason,r,after);remaining-=amount;line.setValue(line.getValue()-amount);}}}
         var deltas=new ArrayList<Delta>();for(var e:net.entrySet())if(e.getValue()!=0)deltas.add(new Delta(e.getKey(),"QUALIFIED",-e.getValue(),"",""));apply(c,deltas,"shipments",id,n(now.get("revision")),token,reason,now.get("business_date").toString(),false);
         settleShipmentPlans(c,oldSources,active?sources:json.createArrayNode(),warehouse,owner,token,reason);
         db.update("UPDATE inventory_shipment_position SET units=0 WHERE site_id=? AND shipment_id=?",c.site(),id);if(active)for(var source:sources)if(warehouseSource(source))db.update("INSERT INTO inventory_shipment_position(site_id,shipment_id,source_line_id,warehouse_id,owner_id,sku_id,units) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE warehouse_id=VALUES(warehouse_id),owner_id=VALUES(owner_id),sku_id=VALUES(sku_id),units=VALUES(units)",c.site(),id,positive(source,"id"),warehouse,owner,positive(source,"sku_id"),positive(source,"actual_units"));
@@ -823,14 +914,14 @@ public class InventoryService {
         var oldUnits=new TreeMap<Long,Long>();var newUnits=new TreeMap<Long,Long>();
         for(var source:previous)if(warehouseSource(source)&&source.hasNonNull("plan_id"))oldUnits.merge(positive(source,"plan_id"),positive(source,"actual_units"),InventoryService::total);
         for(var source:current)if(warehouseSource(source)&&source.hasNonNull("plan_id")){
-            long planId=positive(source,"plan_id"),sku=positive(source,"sku_id");var plan=entity(c.site(),"inventory_plan",planId);
+            long planId=positive(source,"plan_id"),sku=positive(source,"sku_id");var plan=entity(c,"inventory_plan",planId);
             if(!"OUT".equals(plan.get("direction"))||plan.get("loan_id")!=null||n(plan.get("warehouse_id"))!=warehouse||n(plan.get("owner_id"))!=owner||n(plan.get("sku_id"))!=sku)throw error(409,"plan_scope_invalid","销售发货安排必须对应同方向、仓库/货权及SKU。");
             newUnits.merge(planId,positive(source,"actual_units"),InventoryService::total);
         }
         var ids=new TreeSet<Long>();ids.addAll(oldUnits.keySet());ids.addAll(newUnits.keySet());
-        for(long planId:ids){long delta=total(newUnits.getOrDefault(planId,0L),-oldUnits.getOrDefault(planId,0L));if(delta==0)continue;var before=entity(c.site(),"inventory_plan",planId);long completed=total(n(before.get("completed_units")),delta);
+        for(long planId:ids){long delta=total(newUnits.getOrDefault(planId,0L),-oldUnits.getOrDefault(planId,0L));if(delta==0)continue;var before=entity(c,"inventory_plan",planId);long completed=total(n(before.get("completed_units")),delta);
             if(completed<0||completed>n(before.get("units"))-n(before.get("cancelled_units")))throw error(422,"plan_completion_exceeded","实际出货超过计划剩余量，或更正与原完成事实不一致。");
-            db.update("UPDATE inventory_plan SET completed_units=?,revision=revision+1 WHERE site_id=? AND id=?",completed,c.site(),planId);var after=entity(c.site(),"inventory_plan",planId);audit(c,"plan",planId,n(after.get("revision")),token,delta>0?"COMPLETE_SHIPMENT":"RESTORE_SHIPMENT",reason,before,after);
+            db.update("UPDATE inventory_plan SET completed_units=?,revision=revision+1 WHERE site_id=? AND id=?",completed,c.site(),planId);var after=entity(c,"inventory_plan",planId);audit(c,"plan",planId,n(after.get("revision")),token,delta>0?"COMPLETE_SHIPMENT":"RESTORE_SHIPMENT",reason,before,after);
         }
     }
     void requireReservationsHandled(long site,long order){long remaining=db.queryForObject("SELECT COALESCE(SUM(r.units-r.consumed_units-r.released_units),0) FROM inventory_reservation r JOIN production_order_line l ON l.site_id=r.site_id AND l.id=r.order_line_id WHERE r.site_id=? AND l.order_id=?",Long.class,site,order);if(remaining>0)throw error(409,"reservation_release_required","订单仍有库存预留，请先明确释放或更正占用，再关闭/作废/减少需求。");}

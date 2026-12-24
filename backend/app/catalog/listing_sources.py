@@ -48,6 +48,7 @@ from app.catalog.production_sources import (
     validate_production_source,
 )
 from app.imports.storage import StoredContent
+from app.site_context import CurrentSiteContext
 
 
 class ListingSelection(StrictCatalogModel):
@@ -157,6 +158,7 @@ def register_listing(
     parsed: dict[str, Any],
     stored: StoredContent,
     filename: str,
+    store_id: int | None = None,
 ) -> dict[str, Any]:
     from app.catalog.fact_tuples import NORMALIZATION_MANIFEST_ID
 
@@ -169,18 +171,21 @@ def register_listing(
         "raw_storage_key": stored.storage_key,
         "raw_size": stored.size_bytes,
     }
+    if store_id is not None:
+        source["business_store_id"] = store_id
     source["digest"] = source_digest(source)
 
     def effect(connection: Connection) -> tuple[int, dict[str, Any]]:
         base, revision = _publication(connection, site, lock=True)
         found = connection.scalar(
             sa.text(
-                "SELECT i.id FROM catalog_imports i JOIN catalog_export_payloads p ON p.export_id=i.export_id AND p.site_id=i.site_id WHERE i.site_id=:site AND i.status NOT IN ('withdrawn','superseded') AND JSON_UNQUOTE(JSON_EXTRACT(p.evidence_payload_json,'$.production_source.file_sha256'))=:sha AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.evidence_payload_json,'$.production_source.sku_format_policy')),'')=:policy ORDER BY i.id LIMIT 1"
+                "SELECT i.id FROM catalog_imports i JOIN catalog_export_payloads p ON p.export_id=i.export_id AND p.site_id=i.site_id WHERE i.site_id=:site AND i.status NOT IN ('withdrawn','superseded') AND JSON_UNQUOTE(JSON_EXTRACT(p.evidence_payload_json,'$.production_source.file_sha256'))=:sha AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.evidence_payload_json,'$.production_source.sku_format_policy')),'')=:policy AND CAST(JSON_UNQUOTE(JSON_EXTRACT(p.evidence_payload_json,'$.production_source.business_store_id')) AS UNSIGNED) <=> :store ORDER BY i.id LIMIT 1"
             ),
             {
                 "site": site,
                 "sha": stored.sha256_hex,
                 "policy": parsed.get("sku_format_policy", ""),
+                "store": store_id,
             },
         )
         if found:
@@ -215,6 +220,7 @@ def register_listing(
                 body={
                     "sha256": stored.sha256_hex,
                     "filename": filename,
+                    "business_store_id": store_id,
                     "manifest": NORMALIZATION_MANIFEST_ID,
                 },
                 operation_token=token,
@@ -228,7 +234,10 @@ def register_listing(
 
 
 def _mapped_inventory(
-    connection: Connection, site: int, base: int | None
+    connection: Connection,
+    site: int,
+    base: int | None,
+    context: CurrentSiteContext | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     inventory = load_catalog_identity_inventory(
         connection, site_id=site, catalog_version_id=base
@@ -238,9 +247,17 @@ def _mapped_inventory(
             dict(row)
             for row in connection.execute(
                 sa.text(
-                    "SELECT report_source_scope_id, seller_sku_match_bytes,sku_id FROM product_catalog_mappings WHERE site_id=:site AND catalog_version_id=:base"
+                    "SELECT report_source_scope_id, seller_sku_match_bytes,sku_id "
+                    "FROM product_catalog_mappings WHERE site_id=:site "
+                    "AND catalog_version_id=:base "
+                    "AND (:store IS NULL OR report_source_scope_id=:scope)"
                 ),
-                {"site": site, "base": base},
+                {
+                    "site": site,
+                    "base": base,
+                    "store": context.store_id if context else None,
+                    "scope": context.report_source_scope_id if context else None,
+                },
             ).mappings()
         ]
         if base
@@ -258,6 +275,7 @@ def read_listing(
     import_id: int,
     bindings_override: dict[str, int] | None = None,
     history_page: int = 1,
+    context: CurrentSiteContext | None = None,
 ) -> dict[str, Any]:
     with (
         engine.connect().execution_options(
@@ -300,7 +318,7 @@ def read_listing(
         compared = compare_listing(
             source["listing_rows"], source.get("bindings", {}), evidence
         )
-        inventory, mappings = _mapped_inventory(connection, site, base)
+        inventory, mappings = _mapped_inventory(connection, site, base, context)
         source = source | {
             "listing_rows": registration_status(
                 source["listing_rows"], inventory, mappings, source.get("bindings", {})
@@ -785,6 +803,7 @@ def preview_listing(
         source["digest"] = source_digest(
             {
                 "file": source["file_sha256"],
+                "business_store_id": source.get("business_store_id"),
                 "schema": LISTING_SCHEMA,
                 "bindings": command.bindings,
                 "selections": chosen,

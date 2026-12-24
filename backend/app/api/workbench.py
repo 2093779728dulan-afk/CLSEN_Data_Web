@@ -16,8 +16,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
+    get_current_report_context,
     get_database_engine,
     get_database_session,
+    require_report_path_scope,
     require_roles,
     require_write_roles,
 )
@@ -58,6 +60,7 @@ from app.review.types import (
     ReviewPermissionDenied,
     ReviewTransactionBusy,
 )
+from app.site_context import CurrentSiteContext
 from app.validation.fields import FieldValue
 from app.workbench.commands import (
     NothingToUndo,
@@ -85,7 +88,13 @@ from app.workbench.queries import (
 from app.workbench.repository import WorkbenchCellMutationResult
 from app.workbench.service import WorkbenchCellMutationService
 
-router = APIRouter(prefix="/api/workbench", tags=["workbench"])
+_ReportContext = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
+
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/workbench",
+    tags=["workbench"],
+)
 _Reader = Annotated[
     Principal,
     Depends(require_roles("admin", "data_manager", "viewer")),
@@ -353,8 +362,14 @@ def _mutation_response(
     )
 
 
-def _import_orchestrator(engine: Engine) -> WorkbenchImportOrchestrator:
-    return WorkbenchImportOrchestrator(engine, workflow=_workflow(engine))
+def _import_orchestrator(
+    engine: Engine, context: CurrentSiteContext
+) -> WorkbenchImportOrchestrator:
+    return WorkbenchImportOrchestrator(
+        engine,
+        workflow=_workflow(engine),
+        repository=MySqlWorkbenchImportRepository(engine, context=context),
+    )
 
 
 def _import_api_error(error: Exception) -> ApiError:
@@ -386,6 +401,7 @@ def _import_api_error(error: Exception) -> ApiError:
     },
 )
 async def upload_workbench_import(
+    context: _ReportContext,
     request: Request,
     principal: _Writer,
     engine: _Engine,
@@ -433,6 +449,7 @@ async def upload_workbench_import(
                         _resolve_current_site_config_version_id(engine, None)
                     ),
                     report_date=report_date,
+                    report_source_scope_id=context.report_source_scope_id,
                 ),
             )
         except UploadTooLargeError as error:
@@ -460,8 +477,8 @@ async def upload_workbench_import(
                 "The upload metadata is invalid.",
             ) from error
 
-    repository = MySqlWorkbenchImportRepository(engine)
-    orchestrator = _import_orchestrator(engine)
+    repository = MySqlWorkbenchImportRepository(engine, context=context)
+    orchestrator = _import_orchestrator(engine, context)
     if isinstance(result, DuplicateBatchConflict):
         retry_command = OrchestrateImportCommand(
             batch_id=result.existing_batch_id,
@@ -513,15 +530,16 @@ async def upload_workbench_import(
     response_model=WorkbenchImportResponse,
 )
 def confirm_workbench_import(
+    context: _ReportContext,
     batch_id: _PositivePathId,
     payload: ConfirmWorkbenchImportRequest,
     principal: _Writer,
     engine: _Engine,
     operation_token: _IdempotencyKey,
 ) -> WorkbenchImportResponse:
-    repository = MySqlWorkbenchImportRepository(engine)
+    repository = MySqlWorkbenchImportRepository(engine, context=context)
     try:
-        result = _import_orchestrator(engine).run(
+        result = _import_orchestrator(engine, context).run(
             OrchestrateImportCommand(
                 batch_id=batch_id,
                 sha256_hex=repository.sha256_hex(batch_id),
@@ -539,13 +557,14 @@ def confirm_workbench_import(
 
 @router.get("/imports/pending", response_model=list[WorkbenchImportResponse])
 def list_pending_workbench_imports(
+    context: _ReportContext,
     _principal: _ManagerReader,
     engine: _Engine,
 ) -> list[WorkbenchImportResponse]:
     try:
         return [
             WorkbenchImportResponse.from_domain(result)
-            for result in _import_orchestrator(engine).pending()
+            for result in _import_orchestrator(engine, context).pending()
         ]
     except WorkbenchImportError as error:
         raise _import_api_error(error) from error
@@ -553,13 +572,14 @@ def list_pending_workbench_imports(
 
 @router.get("/imports/{batch_id}", response_model=WorkbenchImportResponse)
 def get_workbench_import(
+    context: _ReportContext,
     batch_id: _PositivePathId,
     _principal: _ManagerReader,
     engine: _Engine,
 ) -> WorkbenchImportResponse:
     try:
         return WorkbenchImportResponse.from_domain(
-            _import_orchestrator(engine).describe(batch_id)
+            _import_orchestrator(engine, context).describe(batch_id)
         )
     except WorkbenchImportError as error:
         raise _import_api_error(error) from error
@@ -567,6 +587,7 @@ def get_workbench_import(
 
 @router.get("/dates/{report_date}", response_model=DateWorkbenchResponse)
 def get_date_workbench(
+    context: _ReportContext,
     report_date: date,
     principal: _Reader,
     database_session: _DatabaseSession,
@@ -579,7 +600,7 @@ def get_date_workbench(
     changed_only: bool = Query(default=False),
 ) -> DateWorkbenchResponse:
     try:
-        return DateWorkbenchQueryService(database_session).get(
+        return DateWorkbenchQueryService(database_session, context=context).get(
             principal=principal,
             report_date=report_date,
             report_type=report_type,
@@ -599,6 +620,7 @@ def get_date_workbench(
     response_model=WorkbenchCellMutationResponse,
 )
 def set_workbench_cell(
+    context: _ReportContext,
     version_id: _PositivePathId,
     row_id: _PositivePathId,
     column_id: UUID,
@@ -677,6 +699,7 @@ def set_workbench_cell(
     response_model=WorkbenchCellMutationResponse,
 )
 def undo_workbench_cell(
+    context: _ReportContext,
     version_id: _PositivePathId,
     payload: UndoWorkbenchCellRequest,
     principal: _Writer,
@@ -726,6 +749,7 @@ def undo_workbench_cell(
     status_code=201,
 )
 def create_workbench_revision(
+    context: _ReportContext,
     report_date: date,
     report_type: ReportType,
     payload: CreateWorkbenchRevisionRequest,
@@ -801,7 +825,11 @@ def create_workbench_revision(
         )
     try:
         result = PublicationService(
-            repository=MySqlPublicationRepository(engine)
+            repository=MySqlPublicationRepository(
+                engine,
+                site_id=context.site_id,
+                report_source_scope_id=context.report_source_scope_id,
+            )
         ).create_revision(
             CreateRevisionCommand(
                 dataset_id=int(state["dataset_id"]),
@@ -859,6 +887,7 @@ def _utc_database_timestamp(value: object) -> datetime:
     response_model=WorkbenchChangePageResponse,
 )
 def get_workbench_changes(
+    context: _ReportContext,
     version_id: _PositivePathId,
     _principal: _ManagerReader,
     database_session: _DatabaseSession,

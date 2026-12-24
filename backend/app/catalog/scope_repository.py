@@ -131,6 +131,8 @@ def _scope_for_site(
     *,
     site_id: int,
     lock: bool,
+    store_id: int | None = None,
+    scope_id: int | None = None,
 ) -> ScopeRecord | None:
     # Scope rows are terminal and the runtime identity intentionally has no
     # UPDATE privilege. Their uniqueness is the concurrency boundary.
@@ -144,9 +146,13 @@ def _scope_for_site(
                        confirmed_by_user_id, confirmed_at
                 FROM report_source_scopes
                 WHERE site_id = :site_id
+                  AND (:scope_id IS NULL OR id=:scope_id)
+                  AND (:store_id IS NULL OR id IN (
+                    SELECT report_source_scope_id FROM store_report_scopes
+                    WHERE site_id=:site_id AND store_id=:store_id))
                 """
             ),
-            {"site_id": site_id},
+            {"site_id": site_id, "store_id": store_id, "scope_id": scope_id},
         )
         .mappings()
         .all()
@@ -192,6 +198,7 @@ def ensure_dataset_scope_assignment(
     dataset_id: int,
     site_id: int,
     occurred_at: datetime,
+    report_source_scope_id: int | None = None,
 ) -> int | None:
     """Bind one dataset when the site's irreversible scope is confirmed.
 
@@ -199,7 +206,24 @@ def ensure_dataset_scope_assignment(
     confirmation transaction backfills every such dataset before it commits.
     """
 
-    scope = _scope_for_site(connection, site_id=site_id, lock=True)
+    from app.report_scope import validated_report_scope
+
+    persisted = connection.scalar(
+        sa.text(
+            "SELECT report_source_scope_id FROM daily_datasets WHERE id=:dataset AND site_id=:site"
+        ),
+        {"dataset": dataset_id, "site": site_id},
+    )
+    if (
+        persisted is not None
+        and report_source_scope_id is not None
+        and int(persisted) != report_source_scope_id
+    ):
+        raise ScopeIntegrityError()
+    selected = validated_report_scope(
+        connection, site_id, report_source_scope_id or persisted
+    )
+    scope = _scope_for_site(connection, site_id=site_id, lock=True, scope_id=selected)
     if scope is None:
         return None
     from app.catalog.platform_evidence import lock_platform_scopes
@@ -459,76 +483,46 @@ def _backfill_dataset_assignments(
     *,
     scope: ScopeRecord,
     occurred_at: datetime,
+    include_legacy: bool = True,
 ) -> None:
-    existing = int(
-        connection.scalar(
-            sa.text(
-                """
-                SELECT COUNT(*)
-                FROM report_dataset_scope_assignments AS assignments
-                INNER JOIN daily_datasets AS datasets
-                    ON datasets.id = assignments.dataset_id
-                WHERE datasets.site_id = :site_id
-                """
-            ),
-            {"site_id": scope.site_id},
+    datasets = (
+        connection.execute(
+            sa.text("""
+        SELECT d.id FROM daily_datasets d WHERE d.site_id=:site
+          AND (d.report_source_scope_id=:scope OR
+               (:legacy=1 AND d.report_source_scope_id IS NULL))
+          AND NOT EXISTS(SELECT 1 FROM report_dataset_scope_assignments a
+                         WHERE a.dataset_id=d.id)
+        ORDER BY d.id
+    """),
+            {
+                "site": scope.site_id,
+                "scope": scope.report_source_scope_id,
+                "legacy": include_legacy,
+            },
         )
-        or 0
+        .scalars()
+        .all()
     )
-    if existing:
-        raise ScopeIntegrityError()
+    for dataset_id in datasets:
+        ensure_dataset_scope_assignment(
+            connection,
+            dataset_id=int(dataset_id),
+            site_id=scope.site_id,
+            occurred_at=occurred_at,
+            report_source_scope_id=scope.report_source_scope_id,
+        )
     connection.execute(
-        sa.text(
-            """
-            INSERT INTO report_dataset_scope_assignments (
-                dataset_id, site_id, report_source_scope_id, assigned_at
-            )
-            SELECT datasets.id, datasets.site_id, :scope_id, :assigned_at
-            FROM daily_datasets AS datasets
-            WHERE datasets.site_id = :site_id
-            ORDER BY datasets.id
-            """
-        ),
+        sa.text("""
+        INSERT INTO return_dedup_publications (
+            site_id, report_source_scope_id, current_snapshot_id,
+            dedup_publication_revision, updated_at
+        ) VALUES (:site, :scope, NULL, 0, :updated)
+    """),
         {
-            "scope_id": scope.report_source_scope_id,
-            "site_id": scope.site_id,
-            "assigned_at": _mysql_datetime(occurred_at),
-        },
-    )
-    connection.execute(
-        sa.text(
-            """
-            INSERT INTO report_publication_revisions (
-                dataset_id, site_id, report_source_scope_id,
-                publication_revision, updated_at
-            )
-            SELECT datasets.id, datasets.site_id, :scope_id, 0, :updated_at
-            FROM daily_datasets AS datasets
-            WHERE datasets.site_id = :site_id
-            ORDER BY datasets.id
-            """
-        ),
-        {
-            "scope_id": scope.report_source_scope_id,
-            "site_id": scope.site_id,
-            "updated_at": _mysql_datetime(occurred_at),
-        },
-    )
-    connection.execute(
-        sa.text(
-            """
-            INSERT INTO return_dedup_publications (
-                site_id, report_source_scope_id, current_snapshot_id,
-                dedup_publication_revision, updated_at
-            ) VALUES (
-                :site_id, :scope_id, NULL, 0, :updated_at
-            )
-            """
-        ),
-        {
-            "site_id": scope.site_id,
-            "scope_id": scope.report_source_scope_id,
-            "updated_at": _mysql_datetime(occurred_at),
+            "site": scope.site_id,
+            "scope": scope.report_source_scope_id,
+            "updated": _mysql_datetime(occurred_at),
         },
     )
 
@@ -538,6 +532,7 @@ def _backfill_source_keys(
     *,
     site_id: int,
     occurred_at: datetime,
+    scope_id: int | None = None,
 ) -> None:
     rows = (
         connection.execute(
@@ -567,10 +562,14 @@ def _backfill_source_keys(
                    AND return_rows.version_id = versions.id
                    AND return_rows.version_row_id = row_records.id
                 WHERE datasets.site_id = :site_id
+                  AND (:scope_id IS NULL OR EXISTS (
+                    SELECT 1 FROM report_dataset_scope_assignments a
+                    WHERE a.dataset_id=datasets.id AND a.site_id=datasets.site_id
+                      AND a.report_source_scope_id=:scope_id))
                 ORDER BY datasets.id, versions.id, row_records.id
                 """
             ),
-            {"site_id": site_id},
+            {"site_id": site_id, "scope_id": scope_id},
         )
         .mappings()
         .all()
@@ -599,18 +598,31 @@ class MySqlCatalogScopeRepository:
         with self._engine.connect() as connection:
             return _effective_scope(
                 connection,
-                _scope_for_site(connection, site_id=context.site_id, lock=False),
+                _scope_for_site(
+                    connection,
+                    site_id=context.site_id,
+                    lock=False,
+                    store_id=context.store_id,
+                ),
             )
 
     def display_name_status(self, context: CurrentSiteContext) -> dict[str, Any]:
         with self._engine.connect() as connection:
+            selected = _scope_for_site(
+                connection,
+                site_id=context.site_id,
+                lock=False,
+                store_id=context.store_id,
+            )
+            if selected is None:
+                raise ScopeIntegrityError()
             row = (
                 connection.execute(
                     sa.text(
                         "SELECT id, seller_account_display_name, display_name_revision "
-                        f"FROM {SCOPES_WITH_DISPLAY_NAMES} AS current_scopes WHERE site_id=:site"
+                        f"FROM {SCOPES_WITH_DISPLAY_NAMES} AS current_scopes WHERE site_id=:site AND id=:scope"
                     ),
-                    {"site": context.site_id},
+                    {"site": context.site_id, "scope": selected.report_source_scope_id},
                 )
                 .mappings()
                 .one_or_none()
@@ -670,7 +682,12 @@ class MySqlCatalogScopeRepository:
                 raise ScopeRevisionConflict()
             scope = _effective_scope(
                 connection,
-                _scope_for_site(connection, site_id=context.site_id, lock=True),
+                _scope_for_site(
+                    connection,
+                    site_id=context.site_id,
+                    lock=True,
+                    store_id=context.store_id,
+                ),
             )
             if scope is None or scope.report_source_scope_id != scope_id:
                 raise ScopeRevisionConflict()
@@ -776,7 +793,12 @@ class MySqlCatalogScopeRepository:
                 expected_site_config_revision
             ):
                 raise ScopeRevisionConflict()
-            scope = _scope_for_site(connection, site_id=context.site_id, lock=True)
+            scope = _scope_for_site(
+                connection,
+                site_id=context.site_id,
+                lock=True,
+                store_id=context.store_id,
+            )
             scope = _effective_scope(connection, scope)
             created = scope is None
             if scope is not None:
@@ -792,6 +814,23 @@ class MySqlCatalogScopeRepository:
                     site_config_revision=int(config["version_number"]),
                 )
             else:
+                duplicate_source = connection.scalar(
+                    sa.text("""
+                    SELECT s.id FROM report_source_scopes s
+                    LEFT JOIN report_source_scope_corrections c
+                      ON c.site_id=s.site_id AND c.report_source_scope_id=s.id
+                    WHERE s.site_id=:site AND s.marketplace_scope_code=:marketplace
+                      AND COALESCE(c.seller_account_scope_key,s.seller_account_scope_key)=:key
+                    LIMIT 1
+                """),
+                    {
+                        "site": context.site_id,
+                        "marketplace": marketplace_scope_code,
+                        "key": seller_account_scope_key,
+                    },
+                )
+                if duplicate_source is not None:
+                    raise ScopeAlreadyConfirmed()
                 inserted = connection.execute(
                     sa.text(
                         """
@@ -826,15 +865,44 @@ class MySqlCatalogScopeRepository:
                     confirmed_by_user_id=context.principal_user_id,
                     confirmed_at=occurred_at.astimezone(UTC),
                 )
+                if context.store_id is not None:
+                    connection.execute(
+                        sa.text("""
+                        INSERT INTO store_report_scopes(
+                            site_id,store_id,report_source_scope_id,created_by)
+                        VALUES(:site,:store,:scope,:actor)
+                    """),
+                        {
+                            "site": context.site_id,
+                            "store": context.store_id,
+                            "scope": scope.report_source_scope_id,
+                            "actor": context.principal_user_id,
+                        },
+                    )
+                    connection.execute(
+                        sa.text(
+                            "UPDATE business_stores SET revision=revision+1 WHERE id=:store"
+                        ),
+                        {"store": context.store_id},
+                    )
+                legacy_store = connection.scalar(
+                    sa.text(
+                        "SELECT store_id FROM store_legacy_defaults WHERE site_id=:site"
+                    ),
+                    {"site": context.site_id},
+                )
                 _backfill_dataset_assignments(
                     connection,
                     scope=scope,
                     occurred_at=occurred_at,
+                    include_legacy=context.store_id is None
+                    or context.store_id == legacy_store,
                 )
                 _backfill_source_keys(
                     connection,
                     site_id=context.site_id,
                     occurred_at=occurred_at,
+                    scope_id=scope.report_source_scope_id,
                 )
                 next_revision = int(config["version_number"]) + 1
                 new_config = connection.execute(
@@ -981,9 +1049,13 @@ class MySqlCatalogScopeRepository:
             if not isinstance(effect, str):
                 raise ScopeIntegrityError()
             effect = json.loads(effect)
-        scope = _scope_for_site(connection, site_id=context.site_id, lock=False)
+        scope = _scope_for_site(
+            connection, site_id=context.site_id, lock=False, store_id=context.store_id
+        )
         if scope is None:
             raise ScopeIntegrityError()
+        if int(effect["report_source_scope_id"]) != scope.report_source_scope_id:
+            raise ScopeIdempotencyConflict()
         # New effects retain their own identity; older effects still refer to
         # the immutable original confirmation, never the latest correction.
         if "seller_account_scope_key_hex" in effect:

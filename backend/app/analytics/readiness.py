@@ -19,13 +19,16 @@ class AnalyticsReadiness(BaseModel):
     coverage_to: date | None
 
 
-def read_readiness(connection: Connection, site_id: int) -> AnalyticsReadiness:
+def read_readiness(
+    connection: Connection, site_id: int, report_source_scope_id: int | None = None
+) -> AnalyticsReadiness:
     row = (
         connection.execute(
             sa.text("""
         SELECT
           EXISTS(SELECT 1 FROM report_source_scopes
-            WHERE site_id = :site_id) AS scope_ready,
+            WHERE site_id = :site_id
+              AND (:scope_id IS NULL OR id=:scope_id)) AS scope_ready,
           EXISTS(SELECT 1 FROM product_catalog_publications p
             JOIN product_catalog_versions v ON v.id = p.current_catalog_version_id
               AND v.site_id = p.site_id AND v.status = 'ready'
@@ -36,9 +39,10 @@ def read_readiness(connection: Connection, site_id: int) -> AnalyticsReadiness:
             JOIN return_dedup_snapshots v ON v.id = p.current_snapshot_id
               AND v.site_id = p.site_id AND v.report_source_scope_id = s.id
               AND v.status = 'ready'
-            WHERE p.site_id = :site_id) AS dedup_ready
+            WHERE p.site_id = :site_id
+              AND (:scope_id IS NULL OR s.id=:scope_id)) AS dedup_ready
     """),
-            {"site_id": site_id},
+            {"site_id": site_id, "scope_id": report_source_scope_id},
         )
         .mappings()
         .one()
@@ -56,9 +60,13 @@ def read_readiness(connection: Connection, site_id: int) -> AnalyticsReadiness:
         JOIN dataset_versions v ON v.id = p.version_id
           AND v.dataset_id = d.id AND v.status = 'published'
         WHERE d.site_id = :site_id
+          AND (:scope_id IS NULL OR EXISTS (
+            SELECT 1 FROM report_dataset_scope_assignments a
+            WHERE a.dataset_id=d.id AND a.site_id=d.site_id
+              AND a.report_source_scope_id=:scope_id))
           AND d.report_type IN ('business_report', 'return_report')
     """),
-            {"site_id": site_id},
+            {"site_id": site_id, "scope_id": report_source_scope_id},
         )
         .mappings()
         .one()

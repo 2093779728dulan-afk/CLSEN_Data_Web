@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { SearchSelect, Disclosure } from "../../design-system";
 import { useRef, useState } from "react";
 import { Button, FormField, Input, LinkButton, StatusMessage, Table } from "../../design-system";
@@ -16,8 +17,7 @@ export function FbaOpening({record,catalog,sourceId,sourceName,saved}:{record:Di
   const [uploadRevision, setUploadRevision] = useState(0);
   const [fileGuard, setFileGuard] = useState({dirty:false,busy:false,unknown:false});
   const [cutoff, setCutoff] = useState("");
-  const [owner, setOwner] = useState("");
-  const [ownerName, setOwnerName] = useState("");
+  const openingContext = useLoad<{state: "ready" | "not_configured"}>(`/api/production/fba/opening-context?warehouse_id=${record.id}`, refresh);
   const [reason, setReason] = useState("");
   const [snapshot, setSnapshot] = useState<{source_id:string;report_source_scope_id:string;snapshot_on:string;available_units?:string;transit_units?:string;identities:FbaMapping[];excluded_rows?:{source_row:string;seller_sku:string;reason:string}[]}>();
   const [snapshotMode, setSnapshotMode] = useState(false);
@@ -31,8 +31,7 @@ export function FbaOpening({record,catalog,sourceId,sourceName,saved}:{record:Di
   const store = !snapshotMode && identitySource ? fileRows[0]?.store || "" : products.value?.store || sourceName || "";
   const issues: Record<string,string> = {};
   if(!cutoff) issues.cutoff = "请选择期初截止日期";
-  if(!/^[1-9][0-9]*$/.test(owner)) issues.owner = "请填写有效的货主编号";
-  if(!ownerName.trim()) issues.ownerName = "请填写货主名称";
+  if(!openingContext.current || openingContext.value?.state !== "ready") issues.scope = openingContext.error || "库存初始化范围尚未配置，请联系管理员。";
   if(!reason.trim()) issues.reason = "请填写期初依据";
   if(!sourceId) issues.identity = "请先在商品建档中确认店铺";
   else if(fileGuard.dirty) issues.identity = "请先读取当前选择的商品资料";
@@ -55,7 +54,7 @@ export function FbaOpening({record,catalog,sourceId,sourceName,saved}:{record:Di
       return;
     }
     command.submit("/api/production/fba/commands/scopes", {
-      warehouse_id:record.id, owner_id:owner, owner_name:ownerName,
+      warehouse_id:record.id,
       seller_account:record.seller_account, marketplace:record.marketplace,
       report_source_scope_id:String(sourceId), store_evidence:store,
       cutoff_on:cutoff, reason, explicit_zero_opening:!snapshotMode && zero, simulated:!snapshotMode,
@@ -66,14 +65,13 @@ export function FbaOpening({record,catalog,sourceId,sourceName,saved}:{record:Di
   return <section ref={opening} className={`${styles.panel} ${styles.opening}`} aria-label="启用FBA库存">
     <header className={styles.rowTitle}><h2>启用FBA库存</h2><span>{sourceName || "店铺待确认"} · 美国站</span></header>
     {command.feedback}
+    {issues.scope && <StatusMessage kind="warning" title={openingContext.loading ? "正在核对库存初始化范围" : "库存初始化范围尚未就绪"} action={<Button variant="secondary" onClick={()=>setRefresh(value=>value+1)}>重新核对</Button>}>{issues.scope}</StatusMessage>}
     <div className={styles.actions}><Button variant={snapshotMode?"primary":"secondary"} disabled={disabled} onClick={()=>{setSnapshotMode(true);setZero(false);setValidated(false);}}>导入库存快照</Button><Button variant={!snapshotMode?"primary":"secondary"} disabled={disabled} onClick={()=>{setSnapshotMode(false);setZero(false);setValidated(false);}}>模拟零期初</Button></div>
     {snapshotMode && <FbaFileUpload identity path={`/api/production/fba/snapshot-preview?report_source_scope_id=${sourceId||""}`} label="亚马逊物流库存CSV" disabled={disabled||!sourceId} onGuardChange={setFileGuard} saved={result=>{if("identities" in result && result.snapshot_on){setSnapshot({source_id:result.source_id,report_source_scope_id:result.report_source_scope_id,snapshot_on:result.snapshot_on,available_units:result.available_units,transit_units:result.transit_units,identities:result.identities,excluded_rows:result.excluded_rows});setCutoff(result.snapshot_on);setZero(false);setReason("亚马逊物流库存原始快照 "+result.snapshot_on);}}}/>}
-    {snapshotMode && snapshot && <div className={styles.rowTitle}><strong>可售 {snapshot.available_units}</strong><span>在途 {snapshot.transit_units}</span><LinkButton to={`/api/production/fba/mapping-source/${snapshot.source_id}?report_source_scope_id=${snapshot.report_source_scope_id}`} reloadDocument download>查看原表</LinkButton></div>}
+    {snapshotMode && snapshot && <div className={styles.rowTitle}><strong>可售 {snapshot.available_units}</strong><span>在途 {snapshot.transit_units}</span><LinkButton to={businessStoreUrl(`/api/production/fba/mapping-source/${snapshot.source_id}?report_source_scope_id=${snapshot.report_source_scope_id}`)} reloadDocument download>查看原表</LinkButton></div>}
     {snapshotMode && !!snapshot?.excluded_rows?.length && <Disclosure className={styles.productSetup}><summary>{snapshot.excluded_rows.length} 条待核</summary><div className={styles.scroll}><Table aria-label="库存快照待核记录"><thead><tr><th>原行</th><th>SKU</th><th>原因</th></tr></thead><tbody>{snapshot.excluded_rows.map(row=><tr key={row.source_row}><td>{row.source_row}</td><td>{row.seller_sku}</td><td>{row.reason}</td></tr>)}</tbody></Table></div></Disclosure>}
     <fieldset className={styles.fields} disabled={disabled}>
       <FormField label="期初截止日期" required error={error("cutoff")}><Input data-opening-field="cutoff" type="date" disabled={snapshotMode} value={cutoff} onChange={event=>setCutoff(event.target.value)}/></FormField>
-      <FormField label="货主编号" required error={error("owner")}><Input data-opening-field="owner" inputMode="numeric" value={owner} onChange={event=>setOwner(event.target.value)}/></FormField>
-      <FormField label="货主名称" required error={error("ownerName")}><Input data-opening-field="ownerName" value={ownerName} onChange={event=>setOwnerName(event.target.value)}/></FormField>
       <FormField label="期初依据" required error={error("reason")}><Input data-opening-field="reason" value={reason} onChange={event=>setReason(event.target.value)}/></FormField>
     </fieldset>
     {!sourceId && <StatusMessage kind="warning" title="请先在商品建档中确认店铺"/>}
@@ -87,7 +85,7 @@ export function FbaOpening({record,catalog,sourceId,sourceName,saved}:{record:Di
       <FbaFileUpload key={uploadRevision} identity path={`/api/production/fba/mapping-preview?report_source_scope_id=${sourceId||""}`} label="FBA商品资料CSV" disabled={disabled||!sourceId} onGuardChange={setFileGuard} saved={result=>{if("identities" in result){setFileRows(result.identities);setIdentitySource({source_id:result.source_id,report_source_scope_id:result.report_source_scope_id});setConfirmed(false);}}}/>
       {(identitySource || fileGuard.dirty) && <Button variant="quiet" disabled={disabled} onClick={()=>{setIdentitySource(undefined);setFileRows([]);setConfirmed(false);setFileGuard({dirty:false,busy:false,unknown:false});setUploadRevision(value=>value+1);}}>使用已审核商品资料</Button>}
       {identitySource && <>
-        <div className={styles.actions}><span>已读取 {fileRows.length} 个规格</span><LinkButton to={`/api/production/fba/mapping-source/${identitySource.source_id}?report_source_scope_id=${identitySource.report_source_scope_id}`} reloadDocument download>查看身份原表</LinkButton></div>
+        <div className={styles.actions}><span>已读取 {fileRows.length} 个规格</span><LinkButton to={businessStoreUrl(`/api/production/fba/mapping-source/${identitySource.source_id}?report_source_scope_id=${identitySource.report_source_scope_id}`)} reloadDocument download>查看身份原表</LinkButton></div>
         <div className={styles.scroll}><Table aria-label="补充商品对应关系"><thead><tr><th>Seller SKU</th><th>对应商品规格</th></tr></thead><tbody>{fileRows.map((row,index)=><tr key={index}><td>{row.seller_sku}</td><td><SearchSelect aria-label={`${row.seller_sku} 对应商品规格`} disabled={disabled} value={row.sku_id} onValueChange={selectedValue=>{setFileRows(previous=>previous.map((item,n)=>n===index?{...item,sku_id:selectedValue}:item));setConfirmed(false);}}><option value="">请选择商品规格</option>{catalog.map(sku=><option key={sku.sku_id} value={sku.sku_id}>{sku.code || sku.label}</option>)}</SearchSelect></td></tr>)}</tbody></Table></div>
         <label className={styles.check}><input data-opening-field="confirmed" type="checkbox" checked={confirmed} disabled={disabled} onChange={event=>setConfirmed(event.target.checked)}/>已核对补充文件中的商品对应关系</label>
       </>}

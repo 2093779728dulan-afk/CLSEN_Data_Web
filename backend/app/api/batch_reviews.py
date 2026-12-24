@@ -13,8 +13,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
+    get_current_report_context,
     get_database_engine,
     get_database_session,
+    require_report_path_scope,
     require_roles,
     require_write_roles,
 )
@@ -49,13 +51,22 @@ from app.config import StorageSettings
 from app.imports.storage import LocalContentStore
 from app.parsers.repository import MySqlParseRepository
 from app.parsers.workflow import ParseWorkflow
+from app.report_access import batch_scope_predicate, report_scope_parameters
 from app.review.repository import MySqlReviewRepository
 from app.review.service import ReviewService
+from app.site_context import CurrentSiteContext
 from app.validation.repository import MySqlValidationRepository
 from app.validation.service import ValidationService
-from app.workbench.import_orchestration import WorkbenchImportOrchestrator
+from app.workbench.import_orchestration import (
+    MySqlWorkbenchImportRepository,
+    WorkbenchImportOrchestrator,
+)
 
-router = APIRouter(prefix="/api/imports/batch-reviews", tags=["batch-reviews"])
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/imports/batch-reviews",
+    tags=["batch-reviews"],
+)
 _ManagerRead = Annotated[
     Principal,
     Depends(require_roles("admin", "data_manager")),
@@ -65,6 +76,7 @@ _ManagerWrite = Annotated[
     Depends(require_write_roles("admin", "data_manager")),
 ]
 _Engine = Annotated[Engine, Depends(get_database_engine)]
+_ReportContext = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
 
 
 def _advance_principal(
@@ -73,6 +85,7 @@ def _advance_principal(
         Session, Depends(get_database_session, scope="function")
     ],
     engine: _Engine,
+    context: _ReportContext,
 ) -> Principal:
     # Authentication touches last_seen_at. Release that row lock before a long
     # advance so this session can still read, pause, or retry its running task.
@@ -196,13 +209,19 @@ def _workflow(engine: Engine) -> ParseWorkflow:
     )
 
 
-def _service(engine: Engine, *, advance: bool = False) -> BatchReviewService:
-    repository = MySqlBatchReviewRepository(engine)
+def _service(
+    engine: Engine, context: CurrentSiteContext, *, advance: bool = False
+) -> BatchReviewService:
+    repository = MySqlBatchReviewRepository(engine, context=context)
     if not advance:
         return BatchReviewService(repository)
     return BatchReviewService(
         repository,
-        orchestrator=WorkbenchImportOrchestrator(engine, workflow=_workflow(engine)),
+        orchestrator=WorkbenchImportOrchestrator(
+            engine,
+            workflow=_workflow(engine),
+            repository=MySqlWorkbenchImportRepository(engine, context=context),
+        ),
         validation=ValidationService(repository=MySqlValidationRepository(engine)),
         review=ReviewService(repository=MySqlReviewRepository(engine)),
     )
@@ -309,10 +328,11 @@ def create_preflight(
     payload: PreflightRequest,
     principal: _ManagerWrite,
     engine: _Engine,
+    context: _ReportContext,
     operation_token: _IdempotencyKey,
 ) -> BatchReviewRunResponse:
     try:
-        view = _service(engine).create_preflight(
+        view = _service(engine, context).create_preflight(
             CreatePreflightCommand(
                 site_id=_site_id(engine),
                 actor_user_id=principal.user_id,
@@ -330,6 +350,7 @@ def create_preflight(
 def list_batch_reviews(
     principal: _ManagerRead,
     engine: _Engine,
+    context: _ReportContext,
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> dict[str, object]:
     del principal
@@ -339,9 +360,21 @@ def list_batch_reviews(
             connection.execute(
                 sa.text(
                     "SELECT id, status, revision, created_at FROM batch_review_runs "
-                    "WHERE site_id = :site_id ORDER BY id DESC LIMIT 21 OFFSET :offset"
+                    "WHERE site_id = :site_id AND EXISTS("
+                    "SELECT 1 FROM batch_review_items ri "
+                    "WHERE ri.run_id=batch_review_runs.id) "
+                    "AND NOT EXISTS(SELECT 1 FROM batch_review_items ri "
+                    "JOIN import_batches rb ON rb.id=ri.batch_id "
+                    "WHERE ri.run_id=batch_review_runs.id AND NOT "
+                    + batch_scope_predicate("rb", context)
+                    + ") "
+                    "ORDER BY id DESC LIMIT 21 OFFSET :offset"
                 ),
-                {"site_id": site_id, "offset": (page - 1) * 20},
+                {
+                    "site_id": site_id,
+                    "offset": (page - 1) * 20,
+                    **report_scope_parameters(context),
+                },
             )
             .mappings()
             .all()
@@ -354,10 +387,13 @@ def get_batch_review(
     run_id: _PositivePathId,
     principal: _ManagerRead,
     engine: _Engine,
+    context: _ReportContext,
 ) -> BatchReviewRunResponse:
     del principal
     try:
-        return _run_response(_service(engine).get_run(run_id, _site_id(engine)))
+        return _run_response(
+            _service(engine, context).get_run(run_id, _site_id(engine))
+        )
     except Exception as error:
         raise _api_error(error) from error
 
@@ -368,10 +404,11 @@ def confirm_batch_review(
     payload: ConfirmRequest,
     principal: _ManagerWrite,
     engine: _Engine,
+    context: _ReportContext,
     operation_token: _IdempotencyKey,
 ) -> BatchReviewRunResponse:
     try:
-        view = _service(engine).confirm(
+        view = _service(engine, context).confirm(
             ConfirmBatchReviewCommand(
                 run_id,
                 _site_id(engine),
@@ -397,10 +434,11 @@ def advance_batch_review_item(
     item_id: _PositivePathId,
     principal: _AdvanceWrite,
     engine: _Engine,
+    context: _ReportContext,
     operation_token: _IdempotencyKey,
 ) -> BatchReviewItemResponse:
     try:
-        item = _service(engine, advance=True).advance_item(
+        item = _service(engine, context, advance=True).advance_item(
             AdvanceBatchReviewItemCommand(
                 run_id,
                 item_id,
@@ -423,6 +461,7 @@ def _change_run(
     payload: RevisionRequest,
     principal: Principal,
     engine: Engine,
+    context: CurrentSiteContext,
     operation_token: UUID,
 ) -> BatchReviewRunResponse:
     try:
@@ -434,7 +473,7 @@ def _change_run(
             action,
             operation_token,
         )
-        service = _service(engine)
+        service = _service(engine, context)
         view = service.pause(command) if action == "pause" else service.resume(command)
     except Exception as error:
         raise _api_error(error) from error
@@ -447,6 +486,7 @@ def pause_batch_review(
     payload: RevisionRequest,
     principal: _ManagerWrite,
     engine: _Engine,
+    context: _ReportContext,
     operation_token: _IdempotencyKey,
 ) -> BatchReviewRunResponse:
     return _change_run(
@@ -455,6 +495,7 @@ def pause_batch_review(
         payload=payload,
         principal=principal,
         engine=engine,
+        context=context,
         operation_token=operation_token,
     )
 
@@ -465,6 +506,7 @@ def resume_batch_review(
     payload: RevisionRequest,
     principal: _ManagerWrite,
     engine: _Engine,
+    context: _ReportContext,
     operation_token: _IdempotencyKey,
 ) -> BatchReviewRunResponse:
     return _change_run(
@@ -473,6 +515,7 @@ def resume_batch_review(
         payload=payload,
         principal=principal,
         engine=engine,
+        context=context,
         operation_token=operation_token,
     )
 
@@ -487,10 +530,11 @@ def retry_batch_review_item(
     payload: RevisionRequest,
     principal: _ManagerWrite,
     engine: _Engine,
+    context: _ReportContext,
     operation_token: _IdempotencyKey,
 ) -> BatchReviewRunResponse:
     try:
-        view = _service(engine).retry_item(
+        view = _service(engine, context).retry_item(
             RetryBatchReviewItemCommand(
                 run_id,
                 item_id,

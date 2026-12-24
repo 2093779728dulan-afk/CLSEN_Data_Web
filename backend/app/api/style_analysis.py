@@ -55,11 +55,13 @@ def return_comments(
     can_read_text = bool({"admin", "data_manager"} & set(context.principal_roles))
     response.headers["Cache-Control"] = "no-store"
     try:
-        return MySqlReturnCommentsRepository(engine).read(
+        return MySqlReturnCommentsRepository(
+            engine, report_source_scope_id=context.report_source_scope_id
+        ).read(
             site_id=context.site_id,
             site_code=context.site_code,
             query=query,
-            principal_binding=f"{context.principal_user_id}:{','.join(sorted(context.principal_roles))}",
+            principal_binding=context.analytics_principal_binding,
             can_read_text=can_read_text,
         )
     except PermissionError as error:
@@ -113,7 +115,9 @@ def sales_records(
     )
     response.headers["Cache-Control"] = "no-store"
     try:
-        result = MySqlSalesAnalysisRepository(engine).records(
+        result = MySqlSalesAnalysisRepository(
+            engine, report_source_scope_id=context.report_source_scope_id
+        ).records(
             site_id=context.site_id,
             site_code=context.site_code,
             from_date=start,
@@ -127,7 +131,7 @@ def sales_records(
             page=page,
             page_size=page_size,
             expected_snapshot=expected_snapshot,
-            principal_binding=f"{context.principal_user_id}:{','.join(sorted(context.principal_roles))}",
+            principal_binding=context.analytics_principal_binding,
         )
     except AnalysisRevisionConflict as error:
         raise ApiError(
@@ -192,7 +196,9 @@ def sales_analysis(
     selected = _positive_integer(sku_id)
     response.headers["Cache-Control"] = "no-store"
     try:
-        result = MySqlSalesAnalysisRepository(engine).analysis(
+        result = MySqlSalesAnalysisRepository(
+            engine, report_source_scope_id=context.report_source_scope_id
+        ).analysis(
             site_id=context.site_id,
             site_code=context.site_code,
             currency=context.currency_code,
@@ -210,7 +216,7 @@ def sales_analysis(
             page=page,
             page_size=page_size,
             expected_snapshot=expected_snapshot,
-            principal_binding=f"{context.principal_user_id}:{','.join(sorted(context.principal_roles))}",
+            principal_binding=context.analytics_principal_binding,
         )
     except AnalysisSkuNotFound as error:
         raise ApiError(

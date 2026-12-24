@@ -1,5 +1,6 @@
 import type { WarehouseScope } from "./WorkbenchFields";
 export type DirectoryRecord = {
+  store_use_mode?: "ALL" | "SELECTED"; store_ids?: string[]; access_changed?: boolean;
   id: string; name: string; status: string; revision: string; type?: string; country?: string;
   region: string; address: string; operator: string; contact: string; phone: string;
   timezone: string; seller_account: string; marketplace: string;

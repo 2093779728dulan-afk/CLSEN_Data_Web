@@ -10,8 +10,8 @@ export type SheetSku = { production_statuses?: { order_id: string; order_number:
 export type SheetStyle = { style_id: string; style_code: string; sku_count: number; values: Record<string, Quantity>; members: SheetSku[] };
 export type SheetResponse = { style_summaries?: SheetStyle[]; pagination?: {total_pages?:number;page:number;page_size:number;total_styles:number;total_skus:number}; totals_scope?: "page"; version: string; today: string; as_of: string; reporting_timezone: string; rows: SheetSku[]; totals: Record<string, Quantity>; cumulative_from: string | null; source_review?: SourceReview | null;
   stock_status?: { negative_sku_count?: number; book_deficit_units?: string; reports_through: string | null; pending_count: number; missing_after: boolean; label: string };
-  resolved_scope: { fba: { id: string; warehouse_id?: string; owner_id?: string }; domestic: { warehouse_id: string; owner_id: string } };
-  settings: { revision: string; style_ids: string[]; sku_alert_settings: Record<string, StockSettings>; can_manage: boolean; can_manage_styles?: boolean }; display_styles: DisplayStyle[]; issues: { label: string }[]; };
+  resolved_scope: { fba: { id: string; warehouse_id?: string; owner_id?: string }; domestic: { warehouse_id: string; owner_id: string; warehouse_name?: string } };
+  settings: { revision: string; style_ids: string[]; style_selection_scope?: "site" | "current_store"; sku_alert_settings: Record<string, StockSettings>; can_manage: boolean; can_manage_styles?: boolean }; display_styles: DisplayStyle[]; issues: { label: string }[]; };
 export type ScopeOptions = { today: string; default_as_of?: string; reporting_timezone: string; domestic: { warehouse_id: string; owner_id: string; warehouse_name: string; owner_name: string; type: string }[]; fba: { id: string; warehouse_name: string; store_evidence: string }[] };
 export const MIN_DATE = '1900-01-01';
 export const periods: Period[] = ['week', 'month', 'quarter', 'year'];

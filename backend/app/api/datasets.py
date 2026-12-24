@@ -12,7 +12,12 @@ from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.engine import Engine
 
-from app.api.dependencies import get_database_engine, require_roles, require_write_roles
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_engine,
+    require_roles,
+    require_write_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.datasets.repository import MySqlDatasetRepository
@@ -44,12 +49,14 @@ from app.datasets.types import (
     TargetConflict,
     VersionExpectation,
 )
+from app.site_context import CurrentSiteContext
 
 router = APIRouter(tags=["datasets"])
 _Manager = Annotated[Principal, Depends(require_write_roles("admin", "data_manager"))]
 _Administrator = Annotated[Principal, Depends(require_write_roles("admin"))]
 _Reviewer = Annotated[Principal, Depends(require_roles("admin", "data_manager"))]
 _Engine = Annotated[Engine, Depends(get_database_engine)]
+_Context = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
 _IdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 
@@ -193,8 +200,14 @@ class DraftMutationResponse(BaseModel):
         )
 
 
-def _service(engine: Engine) -> DatasetService:
-    return DatasetService(repository=MySqlDatasetRepository(engine))
+def _service(engine: Engine, context: CurrentSiteContext) -> DatasetService:
+    return DatasetService(
+        repository=MySqlDatasetRepository(
+            engine,
+            site_id=context.site_id,
+            report_source_scope_id=context.report_source_scope_id,
+        )
+    )
 
 
 def _dataset_error(error: DatasetError) -> ApiError:
@@ -265,6 +278,7 @@ def _preview_value(value: object) -> str | None:
     response_model=MergePreviewResponse,
 )
 def preview_merge_conflicts(
+    context: _Context,
     target_version_id: int,
     source_kind: Literal["parse_baseline", "dataset_version"],
     source_id: int,
@@ -272,7 +286,11 @@ def preview_merge_conflicts(
     engine: _Engine,
 ) -> MergePreviewResponse:
     try:
-        preview = MySqlDatasetRepository(engine).preview_merge_conflicts(
+        preview = MySqlDatasetRepository(
+            engine,
+            site_id=context.site_id,
+            report_source_scope_id=context.report_source_scope_id,
+        ).preview_merge_conflicts(
             target_version_id=target_version_id,
             source_kind=source_kind,
             source_id=source_id,
@@ -346,13 +364,14 @@ def _run_dataset_command(
     status_code=201,
 )
 def materialize_baseline(
+    context: _Context,
     payload: MaterializeBaselineRequest,
     principal: _Manager,
     engine: _Engine,
     operation_token: _IdempotencyKey,
 ) -> DraftMutationResponse:
     return _run_dataset_command(
-        lambda: _service(engine).materialize_baseline(
+        lambda: _service(engine, context).materialize_baseline(
             MaterializeBaselineCommand(
                 batch_id=payload.batch_id,
                 parse_baseline_id=payload.parse_baseline_id,
@@ -383,6 +402,7 @@ def materialize_baseline(
     status_code=201,
 )
 def force_rebuild_draft(
+    context: _Context,
     version_id: int,
     payload: ForceRebuildDraftRequest,
     principal: _Administrator,
@@ -396,7 +416,7 @@ def force_rebuild_draft(
             "The path and expected draft identify different versions.",
         )
     return _run_dataset_command(
-        lambda: _service(engine).force_rebuild_draft(
+        lambda: _service(engine, context).force_rebuild_draft(
             ForceRebuildDraftCommand(
                 batch_id=payload.batch_id,
                 parse_baseline_id=payload.parse_baseline_id,
@@ -418,6 +438,7 @@ def force_rebuild_draft(
     response_model=DraftMutationResponse,
 )
 def discard_draft(
+    context: _Context,
     version_id: int,
     payload: DiscardDraftRequest,
     principal: _Manager,
@@ -431,7 +452,7 @@ def discard_draft(
             "The path and expected draft identify different versions.",
         )
     return _run_dataset_command(
-        lambda: _service(engine).discard_active_draft(
+        lambda: _service(engine, context).discard_active_draft(
             DiscardDraftCommand(
                 dataset_id=payload.dataset_id,
                 expected_active_draft=payload.expected_active_draft.to_domain(),
@@ -448,6 +469,7 @@ def discard_draft(
     response_model=DraftMutationResponse,
 )
 def reassign_draft_date(
+    context: _Context,
     version_id: int,
     payload: ReassignDraftDateRequest,
     principal: _Manager,
@@ -461,7 +483,7 @@ def reassign_draft_date(
             "The path and expected draft identify different versions.",
         )
     return _run_dataset_command(
-        lambda: _service(engine).reassign_unpublished_draft_date(
+        lambda: _service(engine, context).reassign_unpublished_draft_date(
             ReassignUnpublishedDraftDateCommand(
                 source_dataset_id=payload.source_dataset_id,
                 source_draft=payload.source_draft.to_domain(),

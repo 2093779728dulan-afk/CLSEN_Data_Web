@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from starlette.responses import Response
 
@@ -28,6 +28,7 @@ from app.catalog.export_service import (
     catalog_download_headers,
 )
 from app.catalog.models import CatalogWireUuid, StrictCatalogModel
+from app.catalog.resource_access import export_predicate, require_export_access
 from app.catalog.snapshots import (
     MySqlCatalogSnapshotCoordinator,
     MySqlCatalogSnapshotWriter,
@@ -35,10 +36,20 @@ from app.catalog.snapshots import (
 from app.config import StorageSettings
 from app.imports.storage import ContentStoreError, LocalContentStore
 
+
+def export_read_boundary(
+    request: Request, context: CatalogReadContext, engine: CatalogEngine
+) -> None:
+    identity = request.path_params.get("export_id")
+    if identity is not None:
+        with engine.connect() as connection:
+            require_export_access(connection, context, int(identity))
+
+
 router = APIRouter(
     prefix="/api/catalog",
     tags=["catalog"],
-    dependencies=[Depends(require_catalog_session)],
+    dependencies=[Depends(require_catalog_session), Depends(export_read_boundary)],
 )
 router.routes.extend(scope_router.routes)
 
@@ -150,7 +161,13 @@ def create_catalog_export(
     require_catalog_manager(context)
     require_matching_token(idempotency_key, request.operation_token)
     try:
-        frozen = MySqlCatalogSnapshotCoordinator(engine).freeze(site_id=context.site_id)
+        if context.store_id is not None and context.report_source_scope_id is None:
+            raise ApiError(
+                409, "store_reports_uninitialized", "当前店铺尚未确认报表来源。"
+            )
+        frozen = MySqlCatalogSnapshotCoordinator(
+            engine, report_source_scope_id=context.report_source_scope_id
+        ).freeze(site_id=context.site_id)
         if (
             frozen.catalog_publication_revision
             != request.expected_catalog_publication_revision
@@ -182,13 +199,16 @@ def get_latest_catalog_export(
 ) -> Response:
     require_catalog_manager(context)
     try:
+        predicate, params = export_predicate(
+            context, "catalog_exports.id", "catalog_exports.site_id"
+        )
         with engine.connect() as connection:
             export_id = connection.scalar(
                 sa.text(
                     "SELECT MAX(id) FROM catalog_exports WHERE site_id = :site_id "
-                    "AND fact_snapshot_tuple_id IS NOT NULL"
+                    "AND fact_snapshot_tuple_id IS NOT NULL AND " + predicate
                 ),
-                {"site_id": context.site_id},
+                params | {"site_id": context.site_id},
             )
         return catalog_json(
             {

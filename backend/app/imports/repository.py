@@ -23,6 +23,7 @@ from app.imports.types import (
     LeaseExpired,
     RecoveredImport,
 )
+from app.report_scope import legacy_report_scope, validated_report_scope
 
 _LOGGER = logging.getLogger(__name__)
 _DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
@@ -283,6 +284,7 @@ class MySqlIngestRepository:
                         UPDATE file_ingest_leases
                         SET status = 'completed',
                             raw_file_id = :raw_file_id,
+                            completed_batch_id = :batch_id,
                             completed_at = :completed_at
                         WHERE lease_token = :lease_token
                           AND status = 'committing'
@@ -294,6 +296,7 @@ class MySqlIngestRepository:
                     {
                         "lease_token": lease_token.bytes,
                         "raw_file_id": raw_file_id,
+                        "batch_id": batch_id,
                         "completed_at": checked_at,
                         "sha256": digest,
                         "storage_key": stored.storage_key,
@@ -653,41 +656,49 @@ class MySqlIngestRepository:
         command: ImportCommand,
         created_at: datetime,
     ) -> tuple[int, bool]:
+        site_id = connection.scalar(
+            sa.text("SELECT site_id FROM site_config_versions WHERE id=:config"),
+            {"config": command.site_config_version_id},
+        )
+        if site_id is None:
+            raise IngestCommitFailed("site configuration version does not exist")
+        scope_id = validated_report_scope(
+            connection, int(site_id), command.report_source_scope_id
+        )
+        legacy_scope_id = legacy_report_scope(connection, int(site_id))
         existing_batch_id = connection.scalar(
             sa.text(
                 """
                 SELECT id FROM import_batches
                 WHERE raw_file_id = :raw_file_id
+                  AND site_id=:site_id
+                  AND (report_source_scope_id <=> :scope_id OR
+                       (report_source_scope_id IS NULL AND :scope_id=:legacy_scope))
                 FOR UPDATE
                 """
             ),
-            {"raw_file_id": raw_file_id},
+            {
+                "raw_file_id": raw_file_id,
+                "site_id": site_id,
+                "scope_id": scope_id,
+                "legacy_scope": legacy_scope_id,
+            },
         )
         if existing_batch_id is not None:
             return int(existing_batch_id), False
-
-        site_id = connection.scalar(
-            sa.text(
-                """
-                SELECT site_id
-                FROM site_config_versions
-                WHERE id = :site_config_version_id
-                """
-            ),
-            {"site_config_version_id": command.site_config_version_id},
-        )
-        if site_id is None:
-            raise IngestCommitFailed("site configuration version does not exist")
 
         result = connection.execute(
             sa.text(
                 """
                 INSERT INTO import_batches (
                     raw_file_id, site_id, site_config_version_id,
+                    report_source_scope_id,
+                    source_original_filename,
                     report_date, candidate_report_date, status, created_by_user_id,
                     created_at, updated_at
                 ) VALUES (
-                    :raw_file_id, :site_id, :site_config_version_id,
+                    :raw_file_id, :site_id, :site_config_version_id, :scope_id,
+                    :source_filename,
                     :report_date, :report_date, 'uploaded', :created_by_user_id,
                     :created_at, :created_at
                 )
@@ -697,6 +708,8 @@ class MySqlIngestRepository:
                 "raw_file_id": raw_file_id,
                 "site_id": int(site_id),
                 "site_config_version_id": command.site_config_version_id,
+                "scope_id": scope_id,
+                "source_filename": command.original_filename,
                 "report_date": command.report_date,
                 "created_by_user_id": command.created_by_user_id,
                 "created_at": created_at,
@@ -762,7 +775,8 @@ class MySqlIngestRepository:
                 SELECT leases.raw_file_id, batches.id AS batch_id
                 FROM file_ingest_leases AS leases
                 INNER JOIN import_batches AS batches
-                    ON batches.raw_file_id = leases.raw_file_id
+                    ON batches.id = leases.completed_batch_id
+                   AND batches.raw_file_id = leases.raw_file_id
                 WHERE leases.lease_token = :lease_token
                   AND leases.status = 'completed'
                 LIMIT 1

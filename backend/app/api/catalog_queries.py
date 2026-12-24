@@ -24,7 +24,6 @@ from app.api.catalog_common import (
     require_matching_token,
 )
 from app.api.errors import ApiError
-from app.api.style_analytics import StyleContext
 from app.catalog.models import CatalogWireUuid, StrictCatalogModel
 from app.catalog.queries import CatalogVersionSummary, MySqlCatalogQueries
 from app.catalog.report_selection import (
@@ -35,15 +34,30 @@ from app.catalog.report_selection import (
     save_selection,
     selection_context,
 )
+from app.catalog.resource_access import require_export_access, require_import_access
 from app.catalog.service import CatalogService
 from app.catalog.task_queries import list_tasks
 from app.catalog.unmatched_repository import MySqlCatalogUnmatchedRepository
+from app.report_access import require_report_resource
+from app.site_context import CurrentSiteContext
 
 router = APIRouter(
     prefix="/api/catalog",
     tags=["catalog"],
     dependencies=[Depends(require_catalog_session)],
 )
+
+
+def _require_source(context: CurrentSiteContext, requested: int | None = None) -> None:
+    if context.store_id is not None:
+        if context.report_source_scope_id is None:
+            raise ApiError(
+                409, "store_reports_uninitialized", "该店铺尚未接入日报来源。"
+            )
+        if requested is not None and requested != context.report_source_scope_id:
+            raise ApiError(
+                403, "catalog_scope_forbidden", "平台来源不属于当前有权店铺。"
+            )
 
 
 @router.get("/unmatched/selection-candidates/{import_id}/source")
@@ -53,7 +67,15 @@ def report_selection_recheck_source(
     from app.catalog.report_selection import recheck_source
 
     require_catalog_manager(context)
-    return catalog_json(recheck_source(engine, context.site_id, import_id))
+    _require_source(context)
+    return catalog_json(
+        recheck_source(
+            engine,
+            context.site_id,
+            import_id,
+            report_source_scope_id=context.report_source_scope_id,
+        )
+    )
 
 
 @router.post("/unmatched/selection-context")
@@ -67,6 +89,7 @@ def report_selection_context(
 
     require_catalog_manager(context)
     require_enabled(request)
+    _require_source(context, body.scope_id)
     return catalog_json(selection_context(engine, context.site_id, body))
 
 
@@ -82,6 +105,7 @@ def report_selection_preview(
     require_catalog_manager(context)
     require_enabled(request)
     try:
+        _require_source(context, body.scope_id)
         return catalog_json(preview_selection(engine, context.site_id, body))
     except Exception as error:
         raise_catalog_error(error)
@@ -101,6 +125,7 @@ def report_selection_save(
     require_enabled(request)
     require_matching_token(idempotency_key, body.operation_token)
     try:
+        _require_source(context, body.scope_id)
         return catalog_json(
             save_selection(engine, context.site_id, context.principal_user_id, body)
         )
@@ -157,10 +182,11 @@ def require_supported_catalog(
 
 @router.get("/styles")
 def list_catalog_styles(
-    context: StyleContext,
+    context: CatalogReadContext,
     engine: CatalogEngine,
     contract_version: int = Query(default=1, ge=1, le=2),
     report_source_scope_id: int | None = Query(default=None, gt=0),
+    ownership: Literal["store", "unassigned"] = "store",
     picker: bool = False,
     search: str = Query(default="", max_length=100),
     page: int = Query(default=1, ge=1, le=10000),
@@ -168,6 +194,7 @@ def list_catalog_styles(
 ) -> Response:
     try:
         if report_source_scope_id is not None:
+            _require_source(context, report_source_scope_id)
             with engine.connect() as connection:
                 exists = connection.scalar(
                     sa.text(
@@ -179,7 +206,7 @@ def list_catalog_styles(
             if exists is None:
                 raise ApiError(404, "catalog_scope_not_found", "店铺不存在或无权访问。")
         if picker:
-            choices = MySqlCatalogQueries(engine).picker_catalog(
+            choices = MySqlCatalogQueries(engine, context=context).picker_catalog(
                 site_id=context.site_id
             )
             text = search.strip().casefold()
@@ -199,8 +226,10 @@ def list_catalog_styles(
                     "total_rows": len(styles),
                 }
             )
-        catalog = MySqlCatalogQueries(engine).current_catalog(
-            site_id=context.site_id, report_source_scope_id=report_source_scope_id
+        catalog = MySqlCatalogQueries(engine, context=context).current_catalog(
+            site_id=context.site_id,
+            report_source_scope_id=report_source_scope_id,
+            ownership=ownership,
         )
         require_supported_catalog(catalog, contract_version)
         return catalog_json({"catalog": catalog, "contract_version": contract_version})
@@ -213,14 +242,16 @@ def list_catalog_styles(
 @router.get("/styles/{style_id}")
 def get_catalog_style(
     style_id: int,
-    context: StyleContext,
+    context: CatalogReadContext,
     engine: CatalogEngine,
     contract_version: int = Query(default=1, ge=1, le=2),
     report_source_scope_id: int | None = Query(default=None, gt=0),
+    ownership: Literal["store", "unassigned"] = "store",
     picker: bool = False,
 ) -> Response:
     try:
         if report_source_scope_id is not None:
+            _require_source(context, report_source_scope_id)
             with engine.connect() as connection:
                 exists = connection.scalar(
                     sa.text(
@@ -232,7 +263,7 @@ def get_catalog_style(
             if exists is None:
                 raise ApiError(404, "catalog_scope_not_found", "店铺不存在或无权访问。")
         if picker:
-            choices = MySqlCatalogQueries(engine).picker_catalog(
+            choices = MySqlCatalogQueries(engine, context=context).picker_catalog(
                 site_id=context.site_id, style_id=style_id
             )
             if not choices["styles"]:
@@ -244,8 +275,10 @@ def get_catalog_style(
                     "variants": choices["variants"],
                 }
             )
-        catalog = MySqlCatalogQueries(engine).current_catalog(
-            site_id=context.site_id, report_source_scope_id=report_source_scope_id
+        catalog = MySqlCatalogQueries(engine, context=context).current_catalog(
+            site_id=context.site_id,
+            report_source_scope_id=report_source_scope_id,
+            ownership=ownership,
         )
         if catalog is None:
             raise ApiError(404, "catalog_style_not_found", "Style was not found.")
@@ -285,11 +318,26 @@ def get_catalog_style(
 
 @router.get("/styles/{style_id}/name-suggestions")
 def list_catalog_name_suggestions(
-    style_id: int, context: CatalogReadContext, engine: CatalogEngine
+    style_id: int,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    ownership: Literal["store", "unassigned"] = "store",
 ) -> Response:
     try:
+        if ownership == "unassigned":
+            from app.catalog.ownership import require_style_ownership
+
+            with engine.connect() as connection:
+                require_style_ownership(
+                    connection,
+                    context.site_id,
+                    style_id,
+                    context.store_id,
+                    unassigned=True,
+                )
+            return catalog_json({"items": [], "limited": False})
         return catalog_json(
-            MySqlCatalogQueries(engine).name_suggestions(
+            MySqlCatalogQueries(engine, context=context).name_suggestions(
                 site_id=context.site_id, style_id=style_id
             )
         )
@@ -299,11 +347,14 @@ def list_catalog_name_suggestions(
 
 @router.get("/styles/{style_id}/pending-items")
 def list_catalog_style_pending_items(
-    style_id: int, context: CatalogReadContext, engine: CatalogEngine
+    style_id: int,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    ownership: Literal["store", "unassigned"] = "store",
 ) -> Response:
     try:
-        queries = MySqlCatalogQueries(engine)
-        catalog = queries.current_catalog(site_id=context.site_id)
+        queries = MySqlCatalogQueries(engine, context=context)
+        catalog = queries.current_catalog(site_id=context.site_id, ownership=ownership)
         if catalog is None or all(item.style_id != style_id for item in catalog.styles):
             raise ApiError(404, "catalog_style_not_found", "Style was not found.")
         return catalog_json(
@@ -332,13 +383,15 @@ def list_catalog_variant_seller_skus(
     engine: CatalogEngine,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
+    ownership: Literal["store", "unassigned"] = "store",
 ) -> Response:
     try:
-        result = MySqlCatalogQueries(engine).variant_seller_skus(
+        result = MySqlCatalogQueries(engine, context=context).variant_seller_skus(
             site_id=context.site_id,
             sku_id=sku_id,
             page=page,
             page_size=page_size,
+            ownership=ownership,
         )
         if result is None:
             raise ApiError(404, "catalog_sku_not_found", "SKU was not found.")
@@ -356,13 +409,15 @@ def list_catalog_variant_evidence(
     engine: CatalogEngine,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
+    ownership: Literal["store", "unassigned"] = "store",
 ) -> Response:
     try:
-        result = MySqlCatalogQueries(engine).variant_evidence(
+        result = MySqlCatalogQueries(engine, context=context).variant_evidence(
             site_id=context.site_id,
             sku_id=sku_id,
             page=page,
             page_size=page_size,
+            ownership=ownership,
         )
         if result is None:
             raise ApiError(404, "catalog_sku_not_found", "SKU was not found.")
@@ -386,6 +441,8 @@ def report_product_matching(
         ) as connection,
         connection.begin(),
     ):
+        _require_source(context)
+        require_report_resource(connection, context, "version", version_id)
         return catalog_json(match_report(connection, context.site_id, version_id))
 
 
@@ -400,9 +457,12 @@ def list_catalog_unmatched(
     return_basis: Literal["report_date", "event_date"] = "event_date",
 ) -> Response:
     require_catalog_manager(context)
+    _require_source(context)
     try:
         return catalog_json(
-            MySqlCatalogUnmatchedRepository(engine).list_unmatched(
+            MySqlCatalogUnmatchedRepository(
+                engine, report_source_scope_id=context.report_source_scope_id
+            ).list_unmatched(
                 site_id=context.site_id,
                 from_date=from_date,
                 to_date=to_date,
@@ -442,6 +502,7 @@ def list_catalog_tasks(
                 page_size=page_size,
                 updated_from=updated_from,
                 updated_to=updated_to,
+                context=context,
             )
         )
     except Exception as error:
@@ -607,6 +668,7 @@ def list_catalog_evidence(
     if export_id is None:
         return catalog_json({"items": [], "page": page, "page_size": page_size})
     with engine.connect() as connection:
+        require_export_access(connection, context, int(export_id))
         rows = (
             connection.execute(
                 sa.text(
@@ -663,6 +725,7 @@ def _reveal(
             404, "catalog_source_ref_not_found", "Source reference was not found."
         ) from error
     with engine.connect() as connection:
+        require_export_access(connection, context, resource_id)
         raw = connection.scalar(
             sa.text(
                 """
@@ -734,6 +797,7 @@ def reveal_draft_source(
     # Role is deliberately checked before revision or membership lookup.
     require_catalog_manager(context)
     with engine.connect() as connection:
+        require_import_access(connection, context, import_id)
         current_revision = connection.scalar(
             sa.text(
                 "SELECT workflow_revision FROM catalog_imports "

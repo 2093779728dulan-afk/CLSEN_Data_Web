@@ -76,14 +76,16 @@ class MySqlSalesReportRepository(MySqlStyleAnalyticsRepository):
         connection = self._begin()
         try:
             queried = connection.scalar(sa.text("SELECT UTC_TIMESTAMP(6)"))
-            readiness = read_readiness(connection, site_id)
+            readiness = read_readiness(
+                connection, site_id, self._report_source_scope_id
+            )
             scopes = (
                 connection.execute(
                     sa.text(
                         "SELECT id FROM report_source_scopes WHERE site_id=:s"
-                        "ite ORDER BY id LIMIT 2"
+                        "ite AND (:scope IS NULL OR id=:scope) ORDER BY id LIMIT 2"
                     ),
-                    {"site": site_id},
+                    {"site": site_id, "scope": self._report_source_scope_id},
                 )
                 .scalars()
                 .all()

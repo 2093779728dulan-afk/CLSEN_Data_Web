@@ -1,3 +1,4 @@
+import { businessStoreBoundary, businessStoreHeaders } from "../../api/businessStore";
 import { ImportIntakeView } from "./ImportIntakeView";
 import surfaceCss from "./ReviewSurfaces.module.css";
 import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
@@ -155,7 +156,8 @@ function existingStageLabel(stage: string | undefined) {
 }
 
 export function ImportReviewFlow({ embedded, onGuardChange, canFinalizePublishedMove = false, canForceRebuild = false, initialBatchId, initialDraft, initialReportType, initialVersionId, onBatchReviewCreated, onPublished, onReportDateChanged, operator, reportDate, siteId = 0, userId = 0 }: Props) {
-  const recoveryIdentity = useMemo(() => ({ reportDate, siteId, userId }), [reportDate, siteId, userId]);
+  const storeId = businessStoreBoundary().storeId;
+  const recoveryIdentity = useMemo(() => ({ reportDate, siteId, userId, storeId }), [reportDate, siteId, userId, storeId]);
   const [restoredFlow] = useState(() => initialBatchId ? undefined : loadReviewRecovery(recoveryIdentity));
   const [reviewState, dispatchReview] = useReducer(
     importReviewReducer,
@@ -278,6 +280,7 @@ export function ImportReviewFlow({ embedded, onGuardChange, canFinalizePublished
     void Promise.all(importQueue.filter(item => item.upload).map(async (item) => {
       const response = await fetch(`/api/imports/${item.upload!.upload.batch_id}/raw-file`, {
         credentials: "same-origin",
+        headers: businessStoreHeaders(),
         method: "HEAD",
         signal: controller.signal,
       });

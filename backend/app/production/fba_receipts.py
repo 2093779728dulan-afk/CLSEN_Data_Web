@@ -71,6 +71,7 @@ def prepare_receipt_decisions(batch: dict[str, Any]) -> list[dict[str, Any]]:
             or row.get("posting_block")
             or row["existing_candidates"]
             or row["same_file_candidates"]
+            or row.get("same_file_candidate_count", 0)
             or row.get("business_candidates")
             or len(row["bindings"]) != 1
             or not row["identity"]
@@ -238,9 +239,12 @@ def parse_receipts(raw: bytes) -> dict[str, Any]:
         similar[row["fingerprint"]].append(index)
         rows.append(row)
     for row in rows:
-        row["same_file_candidates"] = [
-            n for n in similar[row["fingerprint"]] if n != row["source_row"]
-        ]
+        group = similar[row["fingerprint"]]
+        row["same_file_candidate_count"] = len(group) - 1
+        # Large groups are reconstructed from the retained fingerprints by the
+        # existing 50-row reader, rather than repeated in every transport row.
+        if len(group) <= 50:
+            row["same_file_candidates"] = [n for n in group if n != row["source_row"]]
     return {
         "schema": "fba_receipts_csv_v1",
         "rows": rows,

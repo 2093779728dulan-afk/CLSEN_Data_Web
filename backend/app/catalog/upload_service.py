@@ -16,8 +16,10 @@ from sqlalchemy.engine import Engine
 
 from app.catalog.export_service import CATALOG_WORKBOOK_MEDIA_TYPE
 from app.catalog.ooxml import MAX_ARCHIVE_BYTES
+from app.catalog.resource_access import require_export_access
 from app.catalog.workbook import CatalogWorkbookData, parse_catalog_workbook
 from app.imports.storage import StagedContent, StoredContent, UploadTooLargeError
+from app.site_context import CurrentSiteContext
 
 
 class CatalogUploadMetadataError(ValueError):
@@ -219,9 +221,11 @@ class MySqlCatalogUploadRepository:
         engine: Engine,
         *,
         clock: Callable[[], datetime] = _utc_now,
+        context: CurrentSiteContext | None = None,
     ) -> None:
         self._engine = engine
         self._clock = clock
+        self._context = context
 
     def register_upload(
         self,
@@ -248,6 +252,8 @@ class MySqlCatalogUploadRepository:
             raise ValueError("clock must return a timezone-aware datetime")
         timestamp = uploaded_at.astimezone(UTC).replace(tzinfo=None)
         with self._engine.begin() as connection:
+            if self._context is not None:
+                require_export_access(connection, self._context, export_id)
             existing_id = connection.scalar(
                 sa.text(
                     "SELECT id FROM catalog_imports "

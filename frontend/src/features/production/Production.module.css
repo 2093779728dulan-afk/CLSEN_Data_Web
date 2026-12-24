@@ -183,9 +183,6 @@
 .dispatchReview .dispatchReviewTable th[scope="row"] { font-weight:500; background:var(--color-surface); }
 .dispatchReviewTable small { display:block; margin-top:4px; color:var(--color-text-muted); font-size:12px; }
 .panel.dispatchEvidence { padding:12px 0 0; border:0; border-top:1px solid var(--color-border); border-radius:0; }
-.dispatchEvidence summary { cursor:pointer; color:var(--color-text-muted); font-size:13px; padding:6px 0; }
-.dispatchEvidence details[open] > summary { margin-bottom:10px; }
-.dispatchEvidence details > :not(summary) + * { margin-top:12px; }
 .panel.dispatchTablePanel { padding:0; border:0; gap:8px; }
 .dispatchImportSource { display:flex; align-items:center; gap:8px; min-width:0; font-size:13px; color:var(--color-text-muted); }
 .dispatchImportSource > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

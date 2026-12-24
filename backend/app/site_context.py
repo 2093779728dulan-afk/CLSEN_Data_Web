@@ -33,10 +33,25 @@ class CurrentSiteContext:
     source_timezone: str
     reporting_timezone: str
     currency_code: str
+    store_id: int | None = None
+    store_display_name: str | None = None
+    report_source_scope_id: int | None = None
+    store_authorization_stamp: str | None = None
+    legacy_report_source_scope_id: int | None = None
+    is_legacy_store: bool = False
 
     @property
     def is_admin(self) -> bool:
         return "admin" in self.principal_roles
+
+    @property
+    def analytics_principal_binding(self) -> str:
+        identity = f"{self.principal_user_id}:{','.join(sorted(self.principal_roles))}"
+        return (
+            f"{identity}:{self.store_authorization_stamp}"
+            if self.store_authorization_stamp
+            else identity
+        )
 
 
 def _positive_int(value: object) -> int:

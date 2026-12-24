@@ -18,7 +18,7 @@ beforeEach(()=>{
   api.read.mockImplementation((path:string)=>Promise.resolve(path.endsWith("/summary")?{id:"7",scope_id:"1",internal_number:"RCV-7",filename:"SIM receiving",revision:"2",status:"PARTIAL",analysis}:path.includes("/rows?")?{total:"61",items:[]}:path.includes("/receiving-events?")?{total:0,items:[]}:{rows:[]}));
 });
 function answer(value:unknown){api.write.mockImplementation(path=>Promise.resolve(path.endsWith("/analyze")?analysis:typeof value==="object"&&value&&"id" in value?{revision:"2",filename:"SIM",...value}:value));}
-async function reviewed(){await waitFor(()=>expect(api.write.mock.calls.some(([path])=>path.endsWith("/analyze"))).toBe(true));await waitFor(()=>expect(screen.queryByText("正在保存并核对资料，请稍候…")).not.toBeInTheDocument());const button=await screen.findByRole("button",{name:"确认增加 5 / 更正减少 2 件"});await waitFor(()=>expect(button).toBeEnabled());return button;}
+async function reviewed(){await waitFor(()=>expect(api.write.mock.calls.some(([path])=>path.endsWith("/analyze"))).toBe(true));await waitFor(()=>expect(screen.queryByText("正在保存并核对资料，请稍候…")).not.toBeInTheDocument());const button=await screen.findByRole("button",{name:"确认增加 5 件，更正减少 2 件"});await waitFor(()=>expect(button).toBeEnabled());return button;}
 function page(canWrite=true,embedded=false,guard?: (value:{dirty:boolean;busy:boolean;unknown:boolean})=>void){
   const router=createMemoryRouter([{path:"/",element:<FbaReceiving data={data} scope={scope} catalog={[]} canWrite={canWrite} embedded={embedded} onGuardChange={guard} refresh={0} reload={()=>undefined}/>}],{initialEntries:[embedded?"/":"/?fba_batch=7"]});
   render(<AuthzGenerationProvider boundary={{principalId:1,roles:[canWrite?"data_manager":"viewer"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}><RouterProvider router={router}/></AuthzGenerationProvider>);return router;
@@ -36,7 +36,7 @@ it("keeps a processing command locked and queries its original operation before 
   answer({status:"PROCESSING",groups:[]});page();
   await userEvent.click(await reviewed());
   const query=await screen.findByRole("button",{name:"查询原操作结果"});
-  expect(screen.getByRole("button",{name:"确认增加 5 / 更正减少 2 件"})).toBeDisabled();
+  expect(screen.getByRole("button",{name:"确认增加 5 件，更正减少 2 件"})).toBeDisabled();
   const key=api.write.mock.calls.find(([path])=>!path.endsWith("/analyze"))?.[1].operationKey;
   const previous=api.read.getMockImplementation()!;
   api.read.mockImplementation((path:string)=>path===`/api/production/commands/${key}`?Promise.resolve({status:"COMPLETE",inventory_delta:"3",groups:[]}):previous(path));
@@ -45,7 +45,7 @@ it("keeps a processing command locked and queries its original operation before 
 });
 it("preserves read-only access while disabling writes",async()=>{
   page(false);
-  expect(await screen.findByRole("button",{name:"确认增加 5 / 更正减少 2 件"})).toBeDisabled();
+  expect(await screen.findByRole("button",{name:"确认增加 5 件，更正减少 2 件"})).toBeDisabled();
   expect(screen.getByRole("button",{name:"登记或导入收货"})).toBeDisabled();const analyze=screen.getByRole("button",{name:"重新核对"});expect(analyze).toBeDisabled();(analyze as HTMLButtonElement).disabled=false;fireEvent.click(analyze);expect(api.write).not.toHaveBeenCalled();
 });
 
@@ -54,10 +54,10 @@ it("confirms only explicitly selected groups",async()=>{
  const previous=api.read.getMockImplementation()!;
  api.read.mockImplementation((path:string)=>path.endsWith("/summary")?Promise.resolve({id:"7",scope_id:"1",internal_number:"RCV-7",filename:"SIM receiving",revision:"2",status:"PARTIAL",analysis:{...analysis,groups:[...analysis.groups,second]}}):previous(path));
  api.write.mockImplementation(path=>Promise.resolve(path.endsWith("/analyze")?{...analysis,groups:[...analysis.groups,second]}:{status:"COMPLETE",inventory_delta:"3",groups:[]}));page();
- await userEvent.click(await screen.findByText("本次可确认商品（已选 2 / 2）"));
+ await userEvent.click(await screen.findByText("本次可确认商品 · 已选 2 项，共 2 项"));
  await userEvent.click(screen.getByRole("checkbox",{name:"商品 1002 · 4 件"}));
 
- await userEvent.click(screen.getByRole("button",{name:"确认增加 5 / 更正减少 2 件"}));
+ await userEvent.click(screen.getByRole("button",{name:"确认增加 5 件，更正减少 2 件"}));
  await waitFor(()=>expect(api.write.mock.calls.filter(([path])=>!path.endsWith("/analyze"))).toHaveLength(1));
  expect(api.write.mock.calls.find(([path])=>!path.endsWith("/analyze"))?.[1].body.group_ids).toEqual(["sku-1001"]);
  expect(api.write.mock.calls.find(([path])=>!path.endsWith("/analyze"))?.[1].body.select_all_ready).toBeUndefined();
@@ -81,7 +81,7 @@ it("continues one original document at position four without changing its refere
  api.read.mockImplementation(path=>path.includes('/rows?')?Promise.resolve({total:"1",items:[{source_row:"1",sku_id:"1001",reference:"",business_date:"2026-12-15",quality:"QUALIFIED",quantity:"10",source_document:"SIM original line A",processed_units:"3",remaining_units:"7",selected_units:"0",inventory_delta:"0",category:"REVIEW",issue:"",validation:"",segments:[original],candidates:[],bindings:[]}]}):previous(path));answer({id:"7"});page();
  await userEvent.click(await screen.findByRole('button',{name:'处理此行'}));await userEvent.click(screen.getByRole('button',{name:'增加数量段'}));
  expect(screen.getByLabelText('数量段2原收货单及行引用')).toHaveValue('SIM original line A');expect(screen.getByLabelText('数量段2原单总量')).toHaveValue('10');expect(screen.getByLabelText('数量段2原单数量起点')).toHaveValue('4');expect(screen.getByLabelText('数量段2数量')).toHaveValue('7');
- await userEvent.click(screen.getByRole('button',{name:'应用并重新核对'}));await waitFor(()=>expect(api.write.mock.calls.filter(([path])=>!path.endsWith("/analyze"))).toHaveLength(1));const decisions=api.write.mock.calls.find(([path])=>!path.endsWith("/analyze"))![1].body.decisions as {segments:unknown[]}[];expect(decisions[0]!.segments[0]).toEqual({...original,processed:undefined});expect(decisions[0]!.segments[1]).toMatchObject({fact_reference:'SIM original line A',fact_start:'4',fact_total:'10',units:'7',distinct_from_sources:[]});
+ await userEvent.click(screen.getByRole('button',{name:'应用并重新核对'}));await waitFor(()=>expect(api.write.mock.calls.filter(([path])=>!path.endsWith("/analyze"))).toHaveLength(1));expect(api.write.mock.calls.find(([path])=>!path.endsWith("/analyze"))![1].body.response_projection).toBe("receiving-summary");const decisions=api.write.mock.calls.find(([path])=>!path.endsWith("/analyze"))![1].body.decisions as {segments:unknown[]}[];expect(decisions[0]!.segments[0]).toEqual({...original,processed:undefined});expect(decisions[0]!.segments[1]).toMatchObject({fact_reference:'SIM original line A',fact_start:'4',fact_total:'10',units:'7',distinct_from_sources:[]});
 });
 
 it("records explicit comparison to an identical source row for a different original document",async()=>{

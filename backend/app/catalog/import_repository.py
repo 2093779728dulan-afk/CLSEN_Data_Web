@@ -938,6 +938,34 @@ class MySqlCatalogImportRepository:
             lease.size_bytes,
         )
 
+    def require_parse_access(self, lease: CatalogParseLease) -> None:
+        with self._engine.connect() as connection:
+            self._require_parse_access(connection, lease)
+
+    @staticmethod
+    def _require_parse_access(connection: Connection, lease: CatalogParseLease) -> None:
+        from app.catalog.resource_access import require_actor_export_access
+
+        row = (
+            connection.execute(
+                sa.text(
+                    "SELECT owner_user_id,export_id FROM catalog_imports "
+                    "WHERE id=:id AND site_id=:site"
+                ),
+                {"id": lease.import_id, "site": lease.site_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            raise CatalogParseAttemptStale()
+        require_actor_export_access(
+            connection,
+            site_id=lease.site_id,
+            actor_id=int(row["owner_user_id"]),
+            export_id=int(row["export_id"]),
+        )
+
     def complete_parse(
         self,
         lease: CatalogParseLease,
@@ -955,6 +983,7 @@ class MySqlCatalogImportRepository:
             )
         ).digest()
         with self._engine.begin() as connection:
+            self._require_parse_access(connection, lease)
             attempt = connection.execute(
                 sa.text(
                     """

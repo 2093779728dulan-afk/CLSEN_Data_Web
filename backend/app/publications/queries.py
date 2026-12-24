@@ -142,6 +142,12 @@ _UNDOABLE_PUBLISHED_MOVES = sa.text(
     LEFT JOIN dataset_drafts AS target_drafts
         ON target_drafts.dataset_id = event_sets.target_dataset_id
     WHERE commands.operation_kind = 'move'
+      AND (:selected_site IS NULL OR source_datasets.site_id=:selected_site)
+      AND (:selected_scope IS NULL OR EXISTS (
+        SELECT 1 FROM report_dataset_scope_assignments a
+        WHERE a.dataset_id=source_datasets.id
+          AND a.site_id=source_datasets.site_id
+          AND a.report_source_scope_id=:selected_scope))
       AND results.operation_kind = 'move'
       AND results.result_kind = 'moved'
       AND results.result_status = 'published'
@@ -270,6 +276,14 @@ class UndoablePublishedMoveQueryService:
     def __init__(self, database_session: Session) -> None:
         self._database_session = database_session
 
-    def list_moves(self) -> list[UndoablePublishedMove]:
-        rows = self._database_session.execute(_UNDOABLE_PUBLISHED_MOVES).mappings()
+    def list_moves(
+        self, *, site_id: int | None = None, report_source_scope_id: int | None = None
+    ) -> list[UndoablePublishedMove]:
+        rows = self._database_session.execute(
+            _UNDOABLE_PUBLISHED_MOVES,
+            {
+                "selected_site": site_id,
+                "selected_scope": report_source_scope_id,
+            },
+        ).mappings()
         return [candidate for row in rows if (candidate := _candidate(row)) is not None]

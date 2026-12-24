@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setSessionCsrfToken } from "../../api/client";
-import { createCatalogExport, resumeCatalogExport, uploadCatalogWorkbook } from "./catalogApi";
+import { createCatalogExport, resumeCatalogExport, uploadCatalogWorkbook, getCatalogVariantSellerSkus, getCatalogVariantEvidence } from "./catalogApi";
 
 describe("catalog API", () => {
   beforeEach(() => setSessionCsrfToken("csrf"));
@@ -60,4 +60,21 @@ describe("catalog API", () => {
     expect(requests[0]?.body?.expected_job_revision).toBe(4);
     expect(requests[0]?.body?.operation_token).toBeDefined();
   });
+});
+
+
+it('retains explicit no-store ownership when expanding variant aliases and evidence', async () => {
+  const previous = window.location.href;
+  window.history.replaceState(null, '', '/catalog/styles/4?store_id=1&ownership=unassigned');
+  const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ items: [], page: 2, page_size: 50, total_items: 0 }), { status: 200 })));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    await getCatalogVariantSellerSkus(4, 2);
+    await getCatalogVariantEvidence(4, 2);
+    for (const [path] of fetchMock.mock.calls as unknown as [string][]) {
+      const query = new URL(path, 'http://localhost').searchParams;
+      expect(query.get('ownership')).toBe('unassigned');
+      expect(query.get('page')).toBe('2');
+    }
+  } finally { window.history.replaceState(null, '', previous); vi.unstubAllGlobals(); }
 });

@@ -1214,3 +1214,90 @@ def test_report_projections_keep_and_verify_source_reference(view: str) -> None:
                 assert calls == ["/api/auth/me"]
 
     asyncio.run(run())
+
+
+def test_store_selection_binds_sdk_budget_snapshot_and_concurrent_headers() -> None:
+    seen: list[tuple[str, str]] = []
+
+    async def scoped(request: httpx.Request) -> httpx.Response:
+        store = request.headers.get("X-Store-Id", "10")
+        seen.append((request.url.path, store))
+        await asyncio.sleep(0)
+        if store not in {"10", "20"}:
+            return httpx.Response(403, json={"error": {"code": "forbidden"}})
+        if request.url.path == "/api/auth/me":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 1,
+                    "roles": ["viewer"],
+                    "store_id": int(store),
+                    "report_source_scope_id": int(store) + 100,
+                    "credential_store_ids": [10, 20],
+                    "authorization_binding": "synthetic-grant:" + store,
+                },
+            )
+        return source(request)
+
+    async def run() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(scoped), base_url="http://synthetic"
+        ) as http:
+            client = AnalyticsClient(http, expected_site_id="1")
+            both = await asyncio.gather(
+                client.for_store("10").fields(), client.for_store("20").fields()
+            )
+            assert [value["access_context"]["store_id"] for value in both] == [10, 20]
+            assert both[0]["snapshot"] != both[1]["snapshot"]
+            assert client.store_id is None
+            async with create_connected_server_and_client_session(
+                create_server(client)
+            ) as session:
+                tools = (await session.list_tools()).tools
+                assert len(tools) == 9
+                assert all(
+                    "store_id" in tool.inputSchema["properties"] for tool in tools
+                )
+                args = {
+                    "style_id": "1",
+                    "from_date": "2026-11-23",
+                    "to_date": "2026-11-23",
+                }
+                first = await session.call_tool(
+                    "get_sales_analysis",
+                    args | {"store_id": "10", "start_read_budget": True},
+                )
+                assert not first.isError
+                assert first.structuredContent is not None
+                reference = first.structuredContent["read_budget"]["reference"]
+                switched = await session.call_tool(
+                    "get_sales_analysis",
+                    args | {"store_id": "20", "read_budget_reference": reference},
+                )
+                assert switched.isError
+                assert switched.structuredContent is not None
+                assert switched.structuredContent["error"]["code"] == "scope_mismatch"
+                fields = await session.call_tool(
+                    "get_sales_field_directory", {"store_id": "10"}
+                )
+                assert fields.structuredContent is not None
+                changed = await session.call_tool(
+                    "get_sales_field_directory",
+                    {
+                        "store_id": "20",
+                        "expected_snapshot": fields.structuredContent["snapshot"],
+                    },
+                )
+                assert changed.isError
+                denied = await session.call_tool(
+                    "get_sales_field_directory", {"store_id": "30"}
+                )
+                assert denied.isError
+                assert denied.structuredContent is not None
+                assert (
+                    denied.structuredContent["error"]["next_action"]
+                    == "stop_source_queries"
+                )
+        assert {store for _, store in seen} == {"10", "20", "30"}
+
+    asyncio.run(run())

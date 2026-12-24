@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from app.api import production_fba, publications
+from app.site_context import CurrentSiteContext
 from fastapi import BackgroundTasks
 
 
@@ -101,7 +102,18 @@ def test_legacy_daily_upload_returns_review_handoff_when_dedup_staging_is_requir
     result = asyncio.run(
         production_fba.upload_daily(
             cast(Any, object()),
-            cast(Any, SimpleNamespace(site_id=1)),
+            CurrentSiteContext(
+                principal_user_id=1,
+                principal_roles=frozenset({"admin"}),
+                site_id=1,
+                site_code="SIM",
+                site_display_name="Synthetic",
+                site_config_version_id=1,
+                site_config_revision=1,
+                source_timezone="UTC",
+                reporting_timezone="UTC",
+                currency_code="USD",
+            ),
             cast(Any, SimpleNamespace(connect=connect)),
             cast(Any, SimpleNamespace(user_id=1)),
             1,
@@ -201,14 +213,15 @@ def test_published_inventory_status_respects_site_report_and_warehouse_scope(
 
     monkeypatch.setattr(production_fba, "read", read)
     issues: list[Any] = []
-    monkeypatch.setattr(
-        production_fba,
-        "state",
-        lambda *args: {
+
+    def status_state(*args: Any, stock_projection: str = "full") -> Any:
+        assert stock_projection == "balances"
+        return {
             "daily": {"1": {"issues": issues}},
             "stock": {"scopes": [{"warehouse_id": "3", "warehouse_name": "美国FBA"}]},
-        },
-    )
+        }
+
+    monkeypatch.setattr(production_fba, "state", status_state)
     request: Any = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
@@ -249,7 +262,7 @@ def test_published_inventory_status_respects_site_report_and_warehouse_scope(
     monkeypatch.setattr(
         production_fba,
         "state",
-        lambda *args: {"daily": {"1": {"issues": []}, "3": {"issues": []}}},
+        lambda *args, **kwargs: {"daily": {"1": {"issues": []}, "3": {"issues": []}}},
     )
     assert all(
         not item["can_retry"] and item["status"] == "pending" for item in status()

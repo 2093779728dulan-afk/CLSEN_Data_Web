@@ -17,7 +17,11 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database_session, require_roles
+from app.api.dependencies import (
+    get_database_session,
+    require_report_path_scope,
+    require_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.imports.types import ReportType
@@ -32,7 +36,11 @@ from app.validation.fields import (
     validate_field_value,
 )
 
-router = APIRouter(prefix="/api/drafts", tags=["review"])
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/drafts",
+    tags=["review"],
+)
 _Manager = Annotated[Principal, Depends(require_roles("admin", "data_manager"))]
 _DatabaseSession = Annotated[
     Session,

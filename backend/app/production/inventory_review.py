@@ -40,6 +40,12 @@ reviews = sa.Table(
     metadata,
     sa.Column("review_id", mysql.BINARY(16), primary_key=True),
     sa.Column("site_id", mysql.BIGINT(unsigned=True), nullable=False),
+    sa.Column("store_id", mysql.BIGINT(unsigned=True), nullable=True),
+    sa.Column(
+        "store_partition",
+        mysql.BIGINT(unsigned=True),
+        sa.Computed("COALESCE(store_id,0)", persisted=True),
+    ),
     sa.Column("source_identity", sa.String(64, collation="ascii_bin"), nullable=False),
     sa.Column("source_digest", sa.String(64, collation="ascii_bin"), nullable=False),
     sa.Column(
@@ -67,7 +73,10 @@ reviews = sa.Table(
     sa.Column("updated_at", mysql.DATETIME(fsp=6), nullable=False),
     sa.ForeignKeyConstraint(["site_id"], ["sites.id"], ondelete="RESTRICT"),
     sa.UniqueConstraint(
-        "site_id", "source_identity", name="uq_inventory_review_source"
+        "site_id",
+        "store_partition",
+        "source_identity",
+        name="uq_inventory_review_store_source",
     ),
     sa.UniqueConstraint("site_id", "review_id", name="uq_inventory_review_site"),
     mysql_engine="InnoDB",
@@ -528,6 +537,32 @@ def calculate(
     return overrides, preview
 
 
+def store_filter(context: CurrentSiteContext) -> Any:
+    if context.store_id is None:
+        return reviews.c.store_id.is_(None)
+    selected = reviews.c.store_id == context.store_id
+    return (
+        sa.or_(selected, reviews.c.store_id.is_(None))
+        if context.is_legacy_store
+        else selected
+    )
+
+
+def source_review_id(
+    connection: Connection, context: CurrentSiteContext, identity: str
+) -> bytes | None:
+    return connection.execute(
+        sa.select(reviews.c.review_id)
+        .where(
+            reviews.c.site_id == context.site_id,
+            reviews.c.source_identity == identity,
+            store_filter(context),
+        )
+        .order_by(reviews.c.store_id.is_(None).desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
 def header_for(
     connection: Connection,
     context: CurrentSiteContext,
@@ -535,7 +570,9 @@ def header_for(
     lock: bool = False,
 ) -> dict[str, Any]:
     statement = sa.select(reviews).where(
-        reviews.c.site_id == context.site_id, reviews.c.review_id == review_id.bytes
+        reviews.c.site_id == context.site_id,
+        reviews.c.review_id == review_id.bytes,
+        store_filter(context),
     )
     if lock:
         statement = statement.with_for_update()
@@ -588,12 +625,7 @@ def current(
     snapshot = inventory_snapshot(settings, context)
     identity = source_identity(snapshot)
     with engine.connect() as connection:
-        review_id = connection.execute(
-            sa.select(reviews.c.review_id).where(
-                reviews.c.site_id == context.site_id,
-                reviews.c.source_identity == identity,
-            )
-        ).scalar_one_or_none()
+        review_id = source_review_id(connection, context, identity)
     return {
         "source_identity": identity,
         "source": snapshot,
@@ -616,6 +648,10 @@ def start(
             409,
         )
     identity = source_identity(snapshot)
+    with engine.connect() as connection:
+        existing = source_review_id(connection, context, identity)
+    if existing is not None:
+        return detail(engine, context, UUID(bytes=existing)), False
     now = datetime.now(UTC).replace(tzinfo=None)
     review_id = uuid4()
     try:
@@ -624,6 +660,7 @@ def start(
                 reviews.insert().values(
                     review_id=review_id.bytes,
                     site_id=context.site_id,
+                    store_id=context.store_id,
                     source_identity=identity,
                     source_digest=snapshot["source_digest"],
                     source_manifest_digest=snapshot["source_manifest_digest"],
@@ -642,12 +679,7 @@ def start(
         created = True
     except IntegrityError:
         with engine.connect() as connection:
-            existing = connection.execute(
-                sa.select(reviews.c.review_id).where(
-                    reviews.c.site_id == context.site_id,
-                    reviews.c.source_identity == identity,
-                )
-            ).scalar_one_or_none()
+            existing = source_review_id(connection, context, identity)
         if existing is None:
             raise
         review_id = UUID(bytes=existing)
@@ -662,6 +694,10 @@ def start_from_manual_snapshot(
     if not capability(context) or snapshot.get("source_kind") != "MANUAL":
         fail("manual_inventory_forbidden", "当前来源或账号不能创建人工库存核对。", 403)
     identity = source_identity(snapshot)
+    with engine.connect() as connection:
+        existing = source_review_id(connection, context, identity)
+    if existing is not None:
+        return detail(engine, context, UUID(bytes=existing))
     stamp = datetime.now(UTC).replace(tzinfo=None)
     review_id = uuid4()
     try:
@@ -670,6 +706,7 @@ def start_from_manual_snapshot(
                 reviews.insert().values(
                     review_id=review_id.bytes,
                     site_id=context.site_id,
+                    store_id=context.store_id,
                     source_identity=identity,
                     source_digest=snapshot["source_digest"],
                     source_manifest_digest=snapshot["source_manifest_digest"],
@@ -687,12 +724,9 @@ def start_from_manual_snapshot(
             )
     except IntegrityError:
         with engine.connect() as connection:
-            value = connection.execute(
-                sa.select(reviews.c.review_id).where(
-                    reviews.c.site_id == context.site_id,
-                    reviews.c.source_identity == identity,
-                )
-            ).scalar_one()
+            value = source_review_id(connection, context, identity)
+            if value is None:
+                raise
         review_id = UUID(bytes=value)
     return detail(engine, context, review_id)
 

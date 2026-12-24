@@ -25,6 +25,8 @@ from app.analytics.models import (
 )
 from app.analytics.product_identity import parse_seller_sku
 from app.analytics.service import PublishedAnalyticsQueryService, _date_range
+from app.report_access import dataset_scope_predicate, report_scope_parameters
+from app.site_context import CurrentSiteContext
 
 
 @dataclass(slots=True)
@@ -83,9 +85,14 @@ class _ProductAccumulator:
 class ProductLedgerQueryService:
     """Aggregate product styles from current business and return publications."""
 
-    def __init__(self, database_session: Session) -> None:
+    def __init__(
+        self, database_session: Session, *, context: CurrentSiteContext | None = None
+    ) -> None:
         self._database_session = database_session
-        self._published = PublishedAnalyticsQueryService(database_session)
+        self._context = context
+        self._published = PublishedAnalyticsQueryService(
+            database_session, context=context
+        )
 
     def ledger(
         self,
@@ -205,10 +212,13 @@ class ProductLedgerQueryService:
         to_date: date,
     ) -> dict[tuple[str, str], _ProductAccumulator]:
         products: dict[tuple[str, str], _ProductAccumulator] = {}
-        parameters = {"from_date": from_date, "to_date": to_date}
+        parameters = {
+            "from_date": from_date,
+            **report_scope_parameters(self._context),
+            "to_date": to_date,
+        }
         business_rows = self._database_session.execute(
-            sa.text(
-                """
+            sa.text(f"""
                 SELECT datasets.report_date, publications.published_at,
                        report_rows.sku, report_rows.child_asin AS asin,
                        report_rows.title AS product_name,
@@ -223,10 +233,10 @@ class ProductLedgerQueryService:
                 INNER JOIN business_report_rows AS report_rows
                     ON report_rows.version_row_id = version_rows.id
                    AND report_rows.version_id = publications.version_id
-                WHERE datasets.report_type = 'business_report'
+                WHERE {dataset_scope_predicate("datasets", self._context)}
+                  AND datasets.report_type = 'business_report'
                   AND datasets.report_date BETWEEN :from_date AND :to_date
-                """
-            ),
+                """),
             parameters,
         ).mappings()
         for row in business_rows:
@@ -249,8 +259,7 @@ class ProductLedgerQueryService:
                 )
 
         return_rows = self._database_session.execute(
-            sa.text(
-                """
+            sa.text(f"""
                 SELECT datasets.report_date, publications.published_at,
                        report_rows.sku, report_rows.asin, report_rows.fnsku,
                        report_rows.product_name, report_rows.quantity
@@ -263,10 +272,10 @@ class ProductLedgerQueryService:
                 INNER JOIN return_report_rows AS report_rows
                     ON report_rows.version_row_id = version_rows.id
                    AND report_rows.version_id = publications.version_id
-                WHERE datasets.report_type = 'return_report'
+                WHERE {dataset_scope_predicate("datasets", self._context)}
+                  AND datasets.report_type = 'return_report'
                   AND datasets.report_date BETWEEN :from_date AND :to_date
-                """
-            ),
+                """),
             parameters,
         ).mappings()
         for row in return_rows:

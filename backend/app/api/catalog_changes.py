@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Depends
 from pydantic import BeforeValidator, Field
 from starlette.responses import Response
@@ -147,6 +148,7 @@ def create_style_change(
     idempotency_key: CatalogIdempotencyKey,
     context: CatalogWriteContext,
     engine: CatalogEngine,
+    ownership: Literal["store", "unassigned"] = "store",
 ) -> Response:
     require_catalog_manager(context)
     require_matching_token(idempotency_key, request.operation_token)
@@ -161,6 +163,8 @@ def create_style_change(
             standard_name=request.standard_name,
             category_action=request.category_action,
             category_id=request.category_id,
+            store_id=context.store_id,
+            unassigned=ownership == "unassigned",
         )
         return catalog_json(result, status_code=201)
     except Exception as error:
@@ -169,12 +173,18 @@ def create_style_change(
 
 @router.get("/style-change-drafts/{draft_id}")
 def preview_style_change(
-    draft_id: int, context: CatalogReadContext, engine: CatalogEngine
+    draft_id: int,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    ownership: Literal["store", "unassigned"] = "store",
 ) -> Response:
     try:
         return catalog_json(
             MySqlCatalogStyleChangeService(engine).preview(
-                site_id=context.site_id, draft_id=draft_id
+                site_id=context.site_id,
+                draft_id=draft_id,
+                store_id=context.store_id,
+                unassigned=ownership == "unassigned",
             )
         )
     except Exception as error:
@@ -188,6 +198,7 @@ def approve_style_change(
     idempotency_key: CatalogIdempotencyKey,
     context: CatalogWriteContext,
     engine: CatalogEngine,
+    ownership: Literal["store", "unassigned"] = "store",
 ) -> Response:
     require_catalog_manager(context)
     require_matching_token(idempotency_key, request.operation_token)
@@ -201,7 +212,111 @@ def approve_style_change(
                 expected_draft_revision=request.expected_draft_revision,
                 expected_catalog_publication_revision=request.expected_catalog_publication_revision,
                 reason=request.reason,
+                store_id=context.store_id,
+                unassigned=ownership == "unassigned",
             )
         )
     except Exception as error:
         raise_catalog_error(error)
+
+
+class OwnershipTarget(StrictCatalogModel):
+    store_id: int | None = Field(default=None, ge=1)
+
+
+class OwnershipConfirm(OwnershipTarget):
+    operation_token: CatalogWireUuid
+    expected_revision: int = Field(ge=0)
+    catalog_publication_revision: int = Field(ge=0)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.get("/product-ownership")
+def product_ownership(
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    group: Literal["pending", "unassigned"] = "pending",
+    page: int = 1,
+) -> Response:
+    from app.api.errors import ApiError
+    from app.catalog.ownership import ownership_rows
+
+    require_catalog_manager(context)
+    if page < 1 or page > 1000000:
+        raise ApiError(422, "invalid_page", "分页参数无效。")
+    with engine.connect() as connection:
+        owners = ownership_rows(connection, context.site_id)
+        styles = connection.execute(
+            sa.text(
+                "SELECT r.style_id,r.style_code,r.standard_name "
+                "FROM product_catalog_publications p "
+                "JOIN product_catalog_style_members m ON m.site_id=p.site_id "
+                "AND m.catalog_version_id=p.current_catalog_version_id "
+                "JOIN product_style_revisions r ON r.site_id=m.site_id "
+                "AND r.id=m.style_revision_id "
+                "WHERE p.site_id=:site ORDER BY r.style_id"
+            ),
+            {"site": context.site_id},
+        ).mappings()
+        items = [
+            dict(style)
+            | {
+                "attribution": owners.get(int(style["style_id"]), {}).get(
+                    "attribution", "PENDING"
+                )
+            }
+            for style in styles
+            if (
+                int(style["style_id"]) not in owners
+                if group == "pending"
+                else owners.get(int(style["style_id"]), {}).get("attribution")
+                == "UNASSIGNED"
+            )
+        ]
+    return catalog_json(
+        {
+            "items": items[(page - 1) * 50 : page * 50],
+            "total": len(items),
+            "page": page,
+            "page_size": 50,
+        }
+    )
+
+
+@router.post("/styles/{style_id}/ownership-preview")
+def preview_product_ownership(
+    style_id: int,
+    body: OwnershipTarget,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+) -> Response:
+    from app.catalog.ownership import ProductOwnershipService
+
+    return catalog_json(
+        ProductOwnershipService(engine).preview(context, style_id, body.store_id)
+    )
+
+
+@router.post("/styles/{style_id}/ownership")
+def confirm_product_ownership(
+    style_id: int,
+    body: OwnershipConfirm,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    idempotency_key: CatalogIdempotencyKey,
+) -> Response:
+    from app.catalog.ownership import ProductOwnershipService
+
+    require_catalog_manager(context)
+    require_matching_token(idempotency_key, body.operation_token)
+    return catalog_json(
+        ProductOwnershipService(engine).confirm(
+            context,
+            style_id,
+            body.store_id,
+            body.expected_revision,
+            body.catalog_publication_revision,
+            body.reason,
+            UUID(str(body.operation_token)),
+        )
+    )

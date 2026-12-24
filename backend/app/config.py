@@ -255,6 +255,16 @@ class Settings:
         default_factory=lambda: os.getenv("APP_PRODUCTION_SERVICE_TOKEN", ""),
         repr=False,
     )
+    production_inventory_default_owner_id: str = field(
+        default_factory=lambda: os.getenv(
+            "APP_PRODUCTION_INVENTORY_DEFAULT_OWNER_ID", ""
+        )
+    )
+    production_inventory_default_owner_name: str = field(
+        default_factory=lambda: os.getenv(
+            "APP_PRODUCTION_INVENTORY_DEFAULT_OWNER_NAME", ""
+        )
+    )
     catalog_production_sources_enabled: bool = field(
         default_factory=lambda: (
             os.getenv("APP_CATALOG_PRODUCTION_SOURCES_ENABLED") == "true"

@@ -19,6 +19,46 @@ CATALOG = {
 }
 
 
+def test_hidden_packing_quantity_is_not_silently_applied(order: dict[str, Any]) -> None:
+    book = openpyxl.load_workbook(
+        BytesIO(filled(order, "packing", [["BOX-A", "1001", "2301-Blue-M", "7"]]))
+    )
+    book.worksheets[0].row_dimensions[2].hidden = True
+    raw = BytesIO()
+    book.save(raw)
+    book.close()
+    result = preview_operation(raw.getvalue(), "packing.xlsx", order, "packing")
+    assert result["issues"] and "隐藏" in result["issues"][0]["message"]
+    assert result["rows"] == [] and result["total_units"] == "0"
+
+
+def test_original_two_box_packing_preserves_box_totals_and_unmapped_rows() -> None:
+    from app.production.workbench_tables import preview_dispatch
+
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Sheet1"
+    sheet.append(["SKU", "ASIN", "FNSKU", None, "箱1", "箱2", None, "差异"])
+    sheet.append(["2301-Blue-M", "SIM-ASIN", "SIM-FNSKU", 5, 2, 3, "=SUM(E2:F2)", 0])
+    sheet.append([None, None, None, "=SUM(D2:D2)", "=SUM(E2:E2)", "=SUM(F2:F2)"])
+    sheet.append(["重量KG", None, None, None, 1.2, 2.4])
+    book.create_sheet("Sheet2")
+    raw = BytesIO()
+    book.save(raw)
+    book.close()
+    scope = {"warehouse_id": "1", "owner_id": "1"}
+    result = preview_dispatch(raw.getvalue(), "packing.xlsx", scope, CATALOG, "packing_totals")
+    assert result["issues"] == [] and result["total_units"] == "5"
+    assert result["cartons"] == [
+        {"number": "箱1", "items": [{"sku_id": "1001", "units": "2"}]},
+        {"number": "箱2", "items": [{"sku_id": "1001", "units": "3"}]},
+    ]
+    unmatched = preview_dispatch(raw.getvalue(), "packing.xlsx", scope, {}, "packing_totals")
+    assert unmatched["source_total_units"] == "5"
+    assert len(unmatched["source_rows"]) == 1
+    assert unmatched["issues"][0]["stage"] == "business"
+
+
 @pytest.fixture
 def order() -> dict[str, Any]:
     return {
@@ -568,7 +608,14 @@ def test_dispatch_template_centers_real_codes_and_round_trips_after_filling() ->
     )
     assert [cell.value for cell in sheet[1]] == ["款号", "SKU", "本次出货数量"]
     sheet["C2"] = 1
+    info = book["填写说明"]
+    assert info["A3"].value == "货主ID" and info["B3"].value == "7"
+    assert info.row_dimensions[3].hidden
     output = BytesIO()
     book.save(output)
+    info.row_dimensions[3].hidden = False
+    legacy = BytesIO()
+    book.save(legacy)
     book.close()
     assert dispatch_preview(output.getvalue())["issues"] == []
+    assert dispatch_preview(legacy.getvalue())["issues"] == []

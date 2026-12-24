@@ -8,7 +8,7 @@ export function CatalogVersionsView({ versions, onReload }: { versions?: Array<R
   if (!versions) return <section className={styles.loading} aria-label="目录版本记录" aria-busy="true"><div className={styles.loadingTitle}><FileCheck2 aria-hidden="true" /><h2>目录版本</h2></div><p role="status">正在读取目录版本…</p><Skeleton lines={4} /></section>;
   return <section className={styles.panel} aria-label="目录版本记录">
     <header className={styles.heading}>
-      <div><span className={styles.eyebrow}>商品主档 · 批准记录</span><h2>目录版本</h2><p>这里只列出已批准版本；审核草稿不会出现在这里。</p></div>
+      <div><span className={styles.eyebrow}>商品主档 · 批准记录</span><h2>目录版本</h2><p>目录版本由本站点各店铺共用，仅列已批准记录。</p></div>
       <Button icon={<RefreshCw />} onClick={onReload}>重新读取版本</Button>
     </header>
     <div className={styles.body}>{versions.length === 0 ? <EmptyState icon={<FileCheck2 />} title="尚无已批准目录版本" description="完成候选校验与批准后，新的目录版本会出现在这里。" action={<LinkButton to="/catalog/maintenance">前往批量维护完成初始化</LinkButton>} /> : <>

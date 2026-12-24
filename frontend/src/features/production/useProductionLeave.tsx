@@ -3,6 +3,7 @@ import { useBlocker } from "react-router-dom";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
 import { Button } from "../../design-system";
 import { ProductionConfirmDialog } from "./ProductionConfirmDialog";
+import { businessStoreBoundary } from "../../api/businessStore";
 
 export function useProductionLeave(dirty: boolean, busy: boolean, unknown = false, preservedSearchParams: readonly string[] = []) {
   const { generation } = useAuthzGeneration();
@@ -11,8 +12,9 @@ export function useProductionLeave(dirty: boolean, busy: boolean, unknown = fals
   const guarded = generation === startGeneration.current && !bypass.current && (dirty || busy || unknown);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     const searchFor = (search: string) => {
-      if (!preservedSearchParams.length) return search;
       const params = new URLSearchParams(search);
+      const store = businessStoreBoundary().storeId;
+      if (!params.has("store_id") && store !== undefined) params.set("store_id", String(store));
       for (const key of preservedSearchParams) params.delete(key);
       return params.toString();
     };

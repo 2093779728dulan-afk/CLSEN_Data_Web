@@ -20,14 +20,31 @@ HEADERS = ("SKU", "合格数量", "待检数量", "次品数量")
 QUALITIES = ("QUALIFIED", "PENDING", "DEFECTIVE")
 
 
-def source_path(root: str, site: int, actor: int, digest: str) -> Path:
+def source_path(
+    root: str, site: int, actor: int, digest: str, *, store_id: int | None = None
+) -> Path:
     if not root or not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise ApiError(422, "opening_source", "期初来源标识无效。")
-    return Path(root) / "opening-uploads" / str(site) / str(actor) / f"{digest}.xlsx"
+    area = Path(root) / "opening-uploads" / str(site) / str(actor)
+    if store_id is not None:
+        area = area / "stores" / str(store_id)
+    return area / f"{digest}.xlsx"
 
 
-def read_source(root: str, site: int, actor: int, digest: str) -> bytes:
-    path = source_path(root, site, actor, digest)
+def read_source(
+    root: str,
+    site: int,
+    actor: int,
+    digest: str,
+    *,
+    store_id: int | None = None,
+    legacy_store: bool = False,
+) -> bytes:
+    path = source_path(root, site, actor, digest, store_id=store_id)
+    if store_id is not None and legacy_store and not path.is_file():
+        historical = source_path(root, site, actor, digest)
+        if historical.is_file():
+            path = historical
     if not path.is_file():
         raise ApiError(404, "opening_source", "本账号没有这份期初来源。")
     raw = path.read_bytes()
@@ -38,15 +55,17 @@ def read_source(root: str, site: int, actor: int, digest: str) -> bytes:
     return raw
 
 
-def retain_source(root: str, site: int, actor: int, raw: bytes) -> str:
+def retain_source(
+    root: str, site: int, actor: int, raw: bytes, *, store_id: int | None = None
+) -> str:
     digest = hashlib.sha256(raw).hexdigest()
-    path = source_path(root, site, actor, digest)
+    path = source_path(root, site, actor, digest, store_id=store_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with path.open("xb") as target:
             target.write(raw)
     except FileExistsError:
-        read_source(root, site, actor, digest)
+        read_source(root, site, actor, digest, store_id=store_id)
     return digest
 
 

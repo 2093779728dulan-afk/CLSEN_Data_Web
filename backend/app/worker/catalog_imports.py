@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from app.api.errors import ApiError
 from app.catalog.import_repository import MySqlCatalogImportRepository
 from app.catalog.import_service import project_catalog_workbook
 from app.catalog.ooxml import CatalogWorkbookUnsafeError
@@ -63,6 +64,7 @@ class CatalogImportWorker:
         if lease is None:
             return None
         try:
+            self._repository.require_parse_access(lease)
             content = self._store.read_bytes(
                 lease.storage_key,
                 lease.sha256_hex,
@@ -80,6 +82,18 @@ class CatalogImportWorker:
                 projection.initial_status,
                 revision,
                 lease.parse_attempt_revision,
+            )
+        except ApiError as error:
+            if error.status_code != 403:
+                raise
+            revision = self._repository.fail_parse(
+                lease,
+                completed_at=self._clock(),
+                recoverable=True,
+                reason="catalog_store_access_changed",
+            )
+            return CatalogImportWorkerResult(
+                lease.import_id, "parse_failed", revision, lease.parse_attempt_revision
             )
         except CatalogWorkbookUnsafeError:
             revision = self._repository.fail_parse(

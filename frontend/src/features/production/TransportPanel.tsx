@@ -74,10 +74,10 @@ export function TransportPanel({ shipmentId, canWrite, onSaved, onGuardChange, o
   const complete = remaining === 0n && shipped > 0n;
 
   return <section ref={panel} className={styles.panel} data-embedded={!!onGuardChange||undefined} id="transport" aria-label="运输跟踪">
-    <header className={`${styles.header} ${compact ? styles.compactHeader : ""}`}>{!compact && <div><h2>运输跟踪</h2></div>}<Menu label="更多运输操作" items={[...(complete&&editable&&!mode?[{id:"supplement",label:"补充运输记录",disabled:actionLocked,onSelect:()=>edit(value?.registered?"event":"record")}]:[]),...(editable&&value?.registered?[{id:"correct",label:"更正运输资料",disabled:actionLocked||!!mode,onSelect:()=>edit("record")}]:[]),{id:"refresh",label:"刷新运输资料",disabled:actionLocked||dirty,onSelect:()=>setRefresh(v=>v+1)},{id:"export",label:"导出运输记录",disabled:!value,onSelect:()=>{if(!value)return;const url=URL.createObjectURL(new Blob([transportCsv(value)],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=`运输记录-${shipmentId}.csv`;link.click();URL.revokeObjectURL(url);}}]}/></header>
+    <header className={`${styles.header} ${compact ? styles.compactHeader : ""}`}>{!compact && <div><h2>运输跟踪</h2></div>}<Menu label="更多运输操作" items={[...(complete&&editable&&!mode?[{id:"supplement",label:"补充运输记录",disabled:actionLocked,onSelect:()=>edit(value?.registered?"event":"record")}]:[]),...(editable&&value?.registered?[{id:"correct",label:"更正运输资料",disabled:actionLocked||!!mode,onSelect:()=>edit("record")}]:[]),{id:"refresh",label:"刷新运输资料",disabled:actionLocked||dirty,onSelect:()=>setRefresh(v=>v+1)},{id:"export",label:"导出运输记录",disabled:!value||value.shipment_status==="DRAFT",onSelect:()=>{if(!value)return;const url=URL.createObjectURL(new Blob([transportCsv(value)],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=`运输记录-${shipmentId}.csv`;link.click();URL.revokeObjectURL(url);}}]}/></header>
     {data.error && <StatusMessage kind="danger" title="运输资料读取未完成">{data.error}</StatusMessage>}
     {!value && !data.error && <p role="status">正在读取运输资料…</p>}
-    {value && <>
+    {value?.shipment_status === "DRAFT" ? <StatusMessage kind="info" title="出货草稿尚未发运">草稿数量不计入已发或待收。确认出货后再登记运输和核对接收。</StatusMessage> : value && <>
       <div className={styles.receiving}>
         <dl className={styles.quantities} aria-label="本批收货进度">
           <div><dt>已发</dt><dd>{shipped.toString()}<small>件</small></dd></div>
@@ -110,7 +110,7 @@ export function TransportPanel({ shipmentId, canWrite, onSaved, onGuardChange, o
       </Disclosure>
       {!!value.history.length && <Disclosure className={styles.history}><summary>运输修订历史（{value.history.length} 条）</summary><ul>{value.history.map(h => <li key={`${h.document_kind}-${h.document_id}-${h.revision}`}><strong>{h.document_kind === "transport" ? "运输资料" : `运输节点 ${h.document_id}`} · 修订 {h.revision}</strong><p className={styles.note}>{h.actor_name} · {h.created_at} · {h.reason}</p><div className={styles.changes}>{changes(h.before_value, h.after_value)}</div></li>)}</ul></Disclosure>}
     </>}
-    {value?.destination_type==="FBA"&&<FbaShipmentPlan shipmentId={shipmentId} onReviewSources={onReceive} canWrite={editable&&!mode} onSaved={()=>{setRefresh(v=>v+1);onSaved?.();}} onGuardChange={setReferenceGuard}/>}
+    {value?.shipment_status!=="DRAFT"&&value?.destination_type==="FBA"&&<FbaShipmentPlan shipmentId={shipmentId} onReviewSources={onReceive} canWrite={editable&&!mode} onSaved={()=>{setRefresh(v=>v+1);onSaved?.();}} onGuardChange={setReferenceGuard}/>}
     <ProductionConfirmDialog open={discard} onOpenChange={setDiscard} title="放弃本次运输填写？" description="尚未保存的输入会被放弃，已登记记录及历史保留。"><Button onClick={() => setDiscard(false)}>继续填写</Button><Button variant="danger" onClick={() => { setDiscard(false); setMode(undefined); }}>放弃填写</Button></ProductionConfirmDialog>{!onGuardChange&&<TransportLeaveGuard dirty={dirty||referenceGuard.dirty} busy={locked} unknown={command.unknown||referenceGuard.unknown}/>}
   </section>;
 }

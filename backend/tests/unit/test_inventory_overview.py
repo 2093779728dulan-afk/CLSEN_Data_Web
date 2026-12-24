@@ -24,11 +24,12 @@ from app.production.inventory_overview import (
 from openpyxl import load_workbook  # type: ignore[import-untyped]
 
 
+@pytest.mark.parametrize("store_id", [None, 11])
 @pytest.mark.parametrize(
     "as_of", ["2026-11-01", "2026-11-08", date.today().isoformat()]
 )
 def test_summary_read_preserves_history_version_and_details_contract(
-    monkeypatch: pytest.MonkeyPatch, as_of: str
+    monkeypatch: pytest.MonkeyPatch, as_of: str, store_id: int | None
 ) -> None:
     from copy import deepcopy
     from types import SimpleNamespace
@@ -112,6 +113,8 @@ def test_summary_read_preserves_history_version_and_details_contract(
             "code": "FICTIONAL-Blue-M",
             "status": "active",
             "catalog_version": "1:1",
+            "store_id": "11",
+            "store_attribution": "BOUND",
         }
     }
     reports = {
@@ -146,7 +149,19 @@ def test_summary_read_preserves_history_version_and_details_contract(
     ]
     monkeypatch.setattr(overview, "load_sheet_source", lambda *_: None)
     monkeypatch.setattr(overview, "production_skus", lambda *_: catalog)
-    monkeypatch.setattr(overview, "catalog_for_report_scope", lambda *_: catalog)
+    if store_id is not None:
+        catalog["21"] = {
+            **catalog["20"],
+            "sku_id": "21",
+            "style_id": "3",
+            "store_id": "12",
+        }
+
+    def scope_catalog(_engine: Any, _context: Any, selected: Any, _scope: int) -> Any:
+        assert "21" not in selected
+        return selected
+
+    monkeypatch.setattr(overview, "catalog_for_report_scope", scope_catalog)
     monkeypatch.setattr(
         overview, "production_request", lambda *_, **__: deepcopy(facts)
     )
@@ -159,7 +174,7 @@ def test_summary_read_preserves_history_version_and_details_contract(
     )
     settings = SimpleNamespace(production_inventory_source_root="")
     context = SimpleNamespace(
-        reporting_timezone="UTC", site_id=1, site_config_version_id=1
+        reporting_timezone="UTC", site_id=1, site_config_version_id=1, store_id=store_id
     )
     query = {
         "as_of": as_of,
@@ -880,10 +895,14 @@ def test_explicit_fba_zero_history_and_other_warehouse_gap_are_separate() -> Non
     assert values["on_hand_units"]["state"] == "ready"
 
 
-def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers() -> None:
+@pytest.mark.parametrize("warehouse_name", ["合成武汉共用仓", None])
+def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers(
+    warehouse_name: str | None,
+) -> None:
     values: dict[str, Any] = {
         "production.pending": quantity("9007199254740993"),
         "available": quantity("0"),
+        "domestic": quantity("42"),
         "removed": quantity(state="not_connected", reason="无可靠来源"),
         "week.units": quantity(state="missing_report"),
         "week.previous.units": quantity("0"),
@@ -916,7 +935,7 @@ def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers() -
         "version": "source-version",
         "reporting_timezone": "America/Los_Angeles",
         "filter": {},
-        "resolved_scope": {},
+        "resolved_scope": {"domestic": {"warehouse_name": warehouse_name}},
         "catalog_version": ["8:8"],
         "report_provenance": {},
         "coverage": [],
@@ -927,7 +946,7 @@ def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers() -
         {
             "columns": (
                 "production.pending,available,sku,removed,week.unitsMom,"
-                "transit,dispatched"
+                "transit,dispatched,domestic"
             ),
             "expanded_styles": "2",
         },
@@ -946,6 +965,9 @@ def test_xlsx_preserves_large_integers_missing_state_and_literal_identifiers() -
     assert ws.cell(5, 7).value == 601 and ws.cell(5, 7).data_type == "n"
     assert ws.cell(5, 6).comment and "待补" in ws.cell(5, 6).comment.text
     assert ws.cell(5, 2).value == 0 and "售罄" not in ws.cell(5, 2).number_format
+
+    assert ws.cell(3, 8).value == (warehouse_name or "国内仓")
+    assert ws.cell(5, 8).value == 42
 
 
 def test_catalog_missing_stock_defaults_zero_but_not_unavailable_history() -> None:

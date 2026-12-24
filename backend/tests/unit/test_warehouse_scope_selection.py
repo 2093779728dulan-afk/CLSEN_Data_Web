@@ -8,6 +8,32 @@ from app.api.production import _directory_payload
 from app.site_context import CurrentSiteContext
 
 
+def test_standard_codes_resolve_only_the_explicit_seller_scope() -> None:
+    from dataclasses import replace
+
+    from app.production.identity import resolve_standard_codes
+
+    engine = MagicMock()
+    connection = engine.connect.return_value.__enter__.return_value
+    connection.scalars.return_value = [9]
+    connection.execute.return_value.mappings.return_value.all.return_value = [
+        {"seller_sku_match_bytes": b"External-A", "sku_id": 3}
+    ]
+    catalog = {
+        "3": {"catalog_version": "17:1", "code": "Internal-A", "status": "active"}
+    }
+    selected = replace(context(), store_id=2, report_source_scope_id=9)
+    assert resolve_standard_codes(engine, selected, catalog, ["External-A"]) == {
+        "External-A": catalog["3"]
+    }
+    assert connection.scalars.call_args.args[1]["scope"] == 9
+    assert connection.execute.call_args.args[1]["scope"] == 9
+    connection.scalars.return_value = [9, 10]
+    with pytest.raises(ApiError) as error:
+        resolve_standard_codes(engine, context(), catalog, ["External-A"])
+    assert error.value.detail["code"] == "source_scope_ambiguous"
+
+
 def context(role: str = "data_manager") -> Any:
     return CurrentSiteContext(
         principal_user_id=7,
@@ -83,3 +109,54 @@ def test_directory_scope_cannot_be_written_by_viewer_or_wrong_market() -> None:
             context(),
             engine,
         )
+
+
+def test_warehouse_store_eligibility_reaches_java_without_dropping_selection() -> None:
+    from unittest.mock import MagicMock
+    from uuid import uuid4
+
+    token = uuid4()
+    ctx = context()
+    result = _directory_payload(
+        {"operation_token": str(token), "store_use_mode": "SELECTED", "store_ids": []},
+        token,
+        ctx,
+        MagicMock(),
+    )
+    assert result["store_use_mode"] == "SELECTED"
+    assert result["store_ids"] == []
+
+
+def test_standard_code_normalization_is_linear_and_ambiguities_still_reject(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from app.catalog import normalization
+    from app.production.identity import resolve_standard_codes
+
+    engine = MagicMock()
+    connection = engine.connect.return_value.__enter__.return_value
+    connection.scalars.return_value = [9]
+    connection.execute.return_value.mappings.return_value.all.return_value = []
+    catalog = {
+        str(i): {"catalog_version": "17:1", "code": f"CODE-{i}", "status": "active"}
+        for i in range(500)
+    }
+    counter = Mock(wraps=normalization.seller_sku_match_v1)
+    monkeypatch.setattr(normalization, "seller_sku_match_v1", counter)
+    selected = replace(context(), store_id=2, report_source_scope_id=9)
+    assert (
+        len(
+            resolve_standard_codes(
+                engine, selected, catalog, [f"CODE-{i}" for i in range(500)]
+            )
+        )
+        == 500
+    )
+    assert counter.call_count == 1000
+    connection.execute.return_value.mappings.return_value.all.return_value = [
+        {"seller_sku_match_bytes": b"CODE-1", "sku_id": 2}
+    ]
+    assert resolve_standard_codes(engine, selected, catalog, ["CODE-1"]) == {}

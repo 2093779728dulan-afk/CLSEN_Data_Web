@@ -58,7 +58,8 @@
   },
   "mysql_suites": {
     "mysql-migrations": [
-      "backend/tests/integration/test_migrations.py"
+      "backend/tests/integration/test_migrations.py",
+      "backend/tests/integration/test_store_upgrade_preservation.py"
     ],
     "mysql-legacy": [
       "backend/tests/integration/test_database_constraints.py",
@@ -109,7 +110,8 @@
       "backend/tests/integration/test_catalog_shop_membership_backfill.py",
       "backend/tests/integration/test_fba_daily_import.py",
       "backend/tests/integration/test_sales_analysis.py",
-      "backend/tests/integration/test_analytics_mcp_access.py"
+      "backend/tests/integration/test_analytics_mcp_access.py",
+      "backend/tests/integration/test_business_stores.py"
     ],
     "mysql-schema-startup": [
       "backend/tests/integration/test_schema_compatibility.py",

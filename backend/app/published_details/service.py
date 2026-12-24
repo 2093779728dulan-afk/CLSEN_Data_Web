@@ -32,6 +32,8 @@ from app.published_details.query_builder import (
     VisibleColumnResolver,
 )
 from app.published_details.scope import PublishedScopeCodec
+from app.report_access import dataset_scope_predicate, report_scope_parameters
+from app.site_context import CurrentSiteContext
 
 _REPORT_TYPES: Final[frozenset[str]] = frozenset({"business_report", "return_report"})
 
@@ -121,9 +123,12 @@ class PublishedDetailQueryService:
         self,
         database_session: Session,
         scope_codec: PublishedScopeCodec,
+        *,
+        context: CurrentSiteContext | None = None,
     ) -> None:
         self._database_session = database_session
         self._scope_codec = scope_codec
+        self._context = context
 
     def resolve_publication_scope(
         self,
@@ -156,6 +161,13 @@ class PublishedDetailQueryService:
             issued_at=issued_at,
             expires_at=expires_at,
             publications=tuple(publications),
+            store_id=self._context.store_id if self._context else None,
+            report_source_scope_id=self._context.report_source_scope_id
+            if self._context
+            else None,
+            store_authorization_stamp=self._context.store_authorization_stamp
+            if self._context
+            else None,
         )
 
     def resolve_full_range(
@@ -174,8 +186,7 @@ class PublishedDetailQueryService:
         site_id = self._current_site_id()
         rows = (
             self._database_session.execute(
-                sa.text(
-                    """
+                sa.text(f"""
                     SELECT MIN(datasets.report_date) AS from_date
                     FROM daily_datasets AS datasets
                     INNER JOIN dataset_publications AS publications
@@ -185,12 +196,13 @@ class PublishedDetailQueryService:
                        AND versions.id = publications.version_id
                        AND versions.status = 'published'
                     WHERE datasets.site_id = :site_id
+                      AND {dataset_scope_predicate("datasets", self._context)}
                       AND datasets.report_type = :report_type
                       AND datasets.report_date <= :today
-                    """
-                ),
+                    """),
                 {
                     "site_id": site_id,
+                    **report_scope_parameters(self._context),
                     "report_type": report_type,
                     "today": today,
                 },
@@ -205,6 +217,15 @@ class PublishedDetailQueryService:
             raise RuntimeError("database returned an invalid publication date")
         return PublishedRangeResponse(from_date=earliest, to_date=today)
 
+    def _assert_store_scope(self, scope: PublishedDetailScope) -> None:
+        context = self._context
+        if context is not None and (
+            scope.store_id != context.store_id
+            or scope.report_source_scope_id != context.report_source_scope_id
+            or scope.store_authorization_stamp != context.store_authorization_stamp
+        ):
+            raise PublicationScopeChanged()
+
     def compose_published_schema(
         self,
         scope: PublishedDetailScope,
@@ -213,6 +234,7 @@ class PublishedDetailQueryService:
 
         if not isinstance(scope, PublishedDetailScope):
             raise TypeError("scope must be a PublishedDetailScope")
+        self._assert_store_scope(scope)
         if not scope.publications:
             return []
         publications_by_version = {
@@ -284,6 +306,7 @@ class PublishedDetailQueryService:
 
         if not isinstance(scope, PublishedDetailScope):
             raise TypeError("scope must be a PublishedDetailScope")
+        self._assert_store_scope(scope)
         try:
             current_site_id = self._current_site_id()
         except PublishedSiteConfigurationError as error:
@@ -778,8 +801,7 @@ class PublishedDetailQueryService:
     ) -> list[PublicationReference]:
         rows = (
             self._database_session.execute(
-                sa.text(
-                    """
+                sa.text(f"""
                     SELECT datasets.id AS dataset_id, datasets.site_id,
                            datasets.report_date, datasets.report_type,
                            publications.version_id, publications.published_at
@@ -791,13 +813,14 @@ class PublishedDetailQueryService:
                        AND versions.id = publications.version_id
                        AND versions.status = 'published'
                     WHERE datasets.site_id = :site_id
+                      AND {dataset_scope_predicate("datasets", self._context)}
                       AND datasets.report_type = :report_type
                       AND datasets.report_date BETWEEN :from_date AND :to_date
                     ORDER BY datasets.report_date
-                    """
-                ),
+                    """),
                 {
                     "site_id": site_id,
+                    **report_scope_parameters(self._context),
                     "report_type": report_type,
                     "from_date": from_date,
                     "to_date": to_date,

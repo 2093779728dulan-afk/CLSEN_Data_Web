@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { useEffect, useState } from "react";
 import { Button, Disclosure, FormField, Input, LinkButton, Pagination, StatusMessage, Table } from "../../design-system";
 import { FbaFileUpload } from "./FbaFileUpload";
@@ -34,7 +35,7 @@ export function FbaCurrentInventory({scopeId, canWrite, saved, onGuard}: {scopeI
     {data.error && <StatusMessage kind="danger" title="库存报告读取失败">{data.error}<Button variant="secondary" disabled={locked} onClick={() => setRevision(value => value + 1)}>重试读取报告</Button></StatusMessage>}
     {command.feedback}
     {!latest && data.value && <StatusMessage kind="info" title="尚未提供当前库存报告">请读取亚马逊物流库存CSV；系统账面库存可在本仓“库存”页查看。</StatusMessage>}
-    {latest && <p>最新报告截至 {latest.report_on} · {latest.rows.length} 个规格 · 可售 {number(latest.rows.reduce((sum, row) => sum + BigInt(row.available), 0n).toString())} 件 <LinkButton variant="quiet" reloadDocument to={`/api/production/fba/inventory-reports/${scopeId}/${latest.id}/original`}>下载原报告</LinkButton></p>}
+    {latest && <p>最新报告截至 {latest.report_on} · {latest.rows.length} 个规格 · 可售 {number(latest.rows.reduce((sum, row) => sum + BigInt(row.available), 0n).toString())} 件 <LinkButton variant="quiet" reloadDocument to={businessStoreUrl(`/api/production/fba/inventory-reports/${scopeId}/${latest.id}/original`)}>下载原报告</LinkButton></p>}
     {canWrite && <FbaFileUpload key={revision} identity compact disabled={locked || !!preview} path={`/api/production/fba/inventory-report-preview?scope_id=${scopeId}`} label="亚马逊物流库存CSV" onGuardChange={setUploadGuard} saved={value => {setPreview(value as unknown as Preview); setExpectedLatest(latest?.id || "0"); setConfirmed(false);}} />}
     {preview && <>
       <h3>报告预览 · {preview.snapshot_on}</h3>
@@ -48,6 +49,6 @@ export function FbaCurrentInventory({scopeId, canWrite, saved, onGuard}: {scopeI
       <div className={styles.scroll}><Table aria-label={preview ? "库存报告预览" : "最新库存报告明细"}><thead><tr><th>SKU</th><th>可售</th><th>实际在库</th><th>预留</th><th>不可售</th></tr></thead><tbody>{matching.slice((Math.min(page,Math.max(1,Math.ceil(matching.length/20)))-1)*20,Math.min(page,Math.max(1,Math.ceil(matching.length/20)))*20).map(row => <tr key={row.sku_id}><th scope="row">{row.seller_sku}</th><td>{number(row.available)}</td><td>{number(row.on_hand)}</td><td>{number(row.reserved)}</td><td>{number(row.unsellable)}</td></tr>)}</tbody></Table></div>
       <Pagination page={Math.min(page,Math.max(1,Math.ceil(matching.length/20)))} totalItems={matching.length} totalPages={Math.max(1,Math.ceil(matching.length/20))} onPageChange={setPage} itemLabel="规格"/>
     </>}
-    {!!data.value?.history.length && <Disclosure><summary>历史库存报告</summary>{data.value.history.map(report => <p key={report.id}>{report.report_on} · {report.reason} <LinkButton variant="quiet" reloadDocument to={`/api/production/fba/inventory-reports/${scopeId}/${report.id}/original`}>下载原报告 #{report.id}</LinkButton></p>)}</Disclosure>}
+    {!!data.value?.history.length && <Disclosure><summary>历史库存报告</summary>{data.value.history.map(report => <p key={report.id}>{report.report_on} · {report.reason} <LinkButton variant="quiet" reloadDocument to={businessStoreUrl(`/api/production/fba/inventory-reports/${scopeId}/${report.id}/original`)}>下载原报告 #{report.id}</LinkButton></p>)}</Disclosure>}
   </section>;
 }

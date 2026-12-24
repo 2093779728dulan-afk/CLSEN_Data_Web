@@ -330,6 +330,8 @@ def test_all_write_operations_expose_csrf_and_expected_idempotency(
         ("/api/catalog/listing-sources/{import_id}/compare", "post"),
         ("/api/catalog/unmatched/selection-context", "post"),
         ("/api/catalog/unmatched/selection-preview", "post"),
+        # Ownership preview only reads locked revisions; confirmation remains keyed.
+        ("/api/catalog/styles/{style_id}/ownership-preview", "post"),
     }
     write_methods = {"delete", "patch", "post", "put"}
     writes = {
@@ -367,7 +369,16 @@ def test_dispatch_batch_is_a_bounded_authenticated_read(schema: dict[str, Any]) 
         schema, "/api/production/inventory/availability-batch", "post"
     )
     assert operation["security"] == _SESSION_SECURITY
-    assert not operation.get("parameters")
+    assert {
+        (parameter["name"], parameter["in"]) for parameter in operation["parameters"]
+    } == {("store_id", "query"), ("X-Store-Id", "header")}
+    for name, location in (("store_id", "query"), ("X-Store-Id", "header")):
+        parameter = _parameter(operation, name, location)
+        assert parameter["required"] is False
+        assert parameter["schema"]["anyOf"] == [
+            {"type": "integer", "minimum": 1},
+            {"type": "null"},
+        ]
     assert _request_schema(operation) == {
         "$ref": "#/components/schemas/DispatchAvailabilityInput"
     }
@@ -576,6 +587,13 @@ def test_server_side_permission_dependencies_are_part_of_route_contract(
         )
 
     admin_routes = {
+        ("/api/admin/stores", "get"),
+        ("/api/admin/stores", "post"),
+        ("/api/admin/stores/{store_id}", "put"),
+        ("/api/admin/store-report-sources", "get"),
+        ("/api/admin/stores/{store_id}/users", "get"),
+        ("/api/admin/stores/{store_id}/users/{user_id}", "put"),
+        ("/api/admin/stores/{store_id}/report-scope", "post"),
         ("/api/admin/roles", "get"),
         ("/api/admin/maintenance", "get"),
         ("/api/admin/users", "get"),
@@ -657,6 +675,8 @@ def test_server_side_permission_dependencies_are_part_of_route_contract(
         ("/api/workbench/versions/{version_id}/changes", "get"),
     }
     viewer_safe_routes = {
+        ("/api/dashboard/store-inventory-summary", "get"),
+        ("/api/dashboard/store-sales-summary", "get"),
         ("/api/dashboard/return-comments", "get"),
         ("/api/dashboard/sales-records", "get"),
         ("/api/dashboard/analysis-fields", "get"),
@@ -729,6 +749,7 @@ def test_style_analytics_openapi_keeps_new_and_legacy_resources_separate(
         "catalog_version",
         "fact_basis",
         "return_basis",
+        "X-Store-Id",
     ]
     assert [parameter["name"] for parameter in card["parameters"]] == [
         "style_id",
@@ -742,6 +763,7 @@ def test_style_analytics_openapi_keeps_new_and_legacy_resources_separate(
         "catalog_version",
         "fact_basis",
         "return_basis",
+        "X-Store-Id",
     ]
     assert _parameter(card, "contract_version", "query")["schema"] == {
         "type": "integer",
@@ -757,6 +779,12 @@ def test_style_analytics_openapi_keeps_new_and_legacy_resources_separate(
         "$ref": "#/components/schemas/StyleCardResponse"
     }
     for operation in (ledger, card):
+        store = _parameter(operation, "X-Store-Id", "header")
+        assert store["required"] is False
+        assert store["schema"]["anyOf"] == [
+            {"type": "integer", "minimum": 1},
+            {"type": "null"},
+        ]
         headers = operation["responses"]["200"]["headers"]
         assert headers["X-Identity-Source"]["schema"] == {
             "type": "string",

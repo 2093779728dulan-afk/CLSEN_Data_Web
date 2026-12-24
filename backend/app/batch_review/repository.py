@@ -30,7 +30,13 @@ from app.batch_review.types import (
 )
 from app.imports.types import ReportType
 from app.parsers.types import SupportedEncoding
+from app.report_access import (
+    batch_scope_predicate,
+    report_scope_parameters,
+    require_report_resource,
+)
 from app.review.types import DraftHeadExpectation
+from app.site_context import CurrentSiteContext
 
 _LEASE_DURATION = timedelta(minutes=5)
 
@@ -40,7 +46,8 @@ _CANDIDATE_SQL = sa.text(
            batches.report_date, batches.candidate_report_date,
            batches.detected_report_date, batches.detected_report_type,
            batches.confirmed_report_type, batches.detection_summary,
-           files.original_filename, HEX(files.sha256) AS sha256_hex,
+           COALESCE(batches.source_original_filename,files.original_filename)
+               AS original_filename, HEX(files.sha256) AS sha256_hex,
            integrity.status AS integrity_status, attempts.encoding,
            EXISTS(
                SELECT 1 FROM version_input_batches AS inputs
@@ -52,6 +59,8 @@ _CANDIDATE_SQL = sa.text(
                INNER JOIN dataset_drafts AS drafts
                    ON drafts.dataset_id = target_datasets.id
                WHERE target_datasets.site_id = batches.site_id
+                 AND target_datasets.report_source_partition
+                     = batches.report_source_partition
                  AND target_datasets.report_date = COALESCE(
                      batches.detected_report_date,
                      batches.candidate_report_date,
@@ -69,6 +78,8 @@ _CANDIDATE_SQL = sa.text(
                INNER JOIN dataset_publications AS publications
                    ON publications.dataset_id = target_datasets.id
                WHERE target_datasets.site_id = batches.site_id
+                 AND target_datasets.report_source_partition
+                     = batches.report_source_partition
                  AND target_datasets.report_date = COALESCE(
                      batches.detected_report_date,
                      batches.candidate_report_date,
@@ -203,8 +214,11 @@ class DraftState:
 class MySqlBatchReviewRepository:
     """Use short transactions, stable locks and durable command identities."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self, engine: Engine, *, context: CurrentSiteContext | None = None
+    ) -> None:
         self._engine = engine
+        self._context = context
 
     def load_candidates(
         self,
@@ -217,8 +231,18 @@ class MySqlBatchReviewRepository:
         with self._engine.connect() as connection:
             rows = tuple(
                 connection.execute(
-                    _CANDIDATE_SQL,
-                    {"site_id": site_id, "batch_ids": batch_ids},
+                    sa.text(
+                        _CANDIDATE_SQL.text.replace(
+                            "AND batches.id IN :batch_ids",
+                            "AND batches.id IN :batch_ids AND "
+                            + batch_scope_predicate("batches", self._context),
+                        )
+                    ).bindparams(sa.bindparam("batch_ids", expanding=True)),
+                    {
+                        "site_id": site_id,
+                        "batch_ids": batch_ids,
+                        **report_scope_parameters(self._context),
+                    },
                 )
                 .mappings()
                 .all()
@@ -593,6 +617,7 @@ class MySqlBatchReviewRepository:
         now = _mysql_time(now_value)
         expires = _mysql_time(now_value + _LEASE_DURATION)
         with self._engine.begin() as connection:
+            self._require_run_scope(connection, run_id, site_id)
             run_row = (
                 connection.execute(
                     sa.text(
@@ -1101,6 +1126,21 @@ class MySqlBatchReviewRepository:
             },
         )
 
+    def _require_run_scope(
+        self, connection: Connection, run_id: int, site_id: int
+    ) -> None:
+        if self._context is None:
+            return
+        batches = connection.scalars(
+            sa.text(
+                "SELECT batch_id FROM batch_review_items "
+                "WHERE run_id=:run AND site_id=:site"
+            ),
+            {"run": run_id, "site": site_id},
+        ).all()
+        for batch_id in batches:
+            require_report_resource(connection, self._context, "batch", int(batch_id))
+
     def _get_run(
         self,
         connection: Connection,
@@ -1109,6 +1149,7 @@ class MySqlBatchReviewRepository:
         *,
         lock: bool,
     ) -> BatchReviewRunRecord:
+        self._require_run_scope(connection, run_id, site_id)
         suffix = " FOR UPDATE" if lock else ""
         row = (
             connection.execute(

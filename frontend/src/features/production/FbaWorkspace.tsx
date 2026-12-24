@@ -1,3 +1,4 @@
+import { inventoryScope } from "./inventoryScope";
 import { Disclosure } from "../../design-system";
 import { useState } from "react";
 
@@ -27,7 +28,7 @@ export function FbaWorkspace({ record, canWrite, owner, refresh, reload }: { rec
   const [manualOpen, setManualOpen] = useState(view === "fulfillment" || view === "returns");
   const state = useLoad<FbaState>(`${api}/state?warehouse_id=${record.id}&stock_projection=balances${view==="balance"?"&projection=overview":""}`,refresh,true,true,true);
   const source = useLoad<{report_source_scope_id: number | null; seller_account_display_name: string | null}>("/api/catalog/source-scope",refresh,true,true,true);
-  const selectedScope = state.value?.scopes.find(scope => scope.owner_id === owner) || (!owner ? state.value?.scopes[0] : undefined);
+  const selectedScope = inventoryScope(state.value?.scopes, owner || undefined, record.id);
   const reportScope = selectedScope?.report_source_scope_id ?? source.value?.report_source_scope_id;
   const catalog = useLoad<{items: Sku[]}>(`/api/production/skus?contract_version=2${reportScope ? `&report_source_scope_id=${reportScope}` : ""}`,refresh,!!state.value && !!source.value,true);
   if (!state.value || !catalog.value || !source.value) return <ReadState error={state.error || catalog.error || source.error} />;
@@ -35,8 +36,8 @@ export function FbaWorkspace({ record, canWrite, owner, refresh, reload }: { rec
   if (!data.enabled) return <StatusMessage kind="info" title="FBA库存适配未启用">当前仅保留平台档案；普通收发入口不允许向FBA记账。</StatusMessage>;
   if (!data.initialized && record.source_evidence?.kind === "fba") return <WarehouseSourceEvidence source={record.source_evidence} />;
   if (!data.initialized) return canWrite ? <FbaOpening record={record} catalog={catalog.value.items} sourceId={source.value.report_source_scope_id} sourceName={source.value.seller_account_display_name} saved={()=>{const query=new URLSearchParams(params);query.set("fba_view","balance");setParams(query);reload();}} /> : <StatusMessage kind="info" title="FBA期初与身份尚未确认">当前账号只读；未建立期初不代表库存为零。</StatusMessage>;
-  const scope=data.scopes.find(s=>s.owner_id===owner) || (!owner ? data.scopes[0] : undefined);
-  if (!scope) return <StatusMessage kind="warning" title="货权范围待核">请选择已确认的FBA账号与货权，不能合并其他货主余额。</StatusMessage>;
+  const scope=inventoryScope(data.scopes, owner || undefined, record.id);
+  if (!scope) return <StatusMessage kind="warning" title="库存范围需确认">请核对FBA账号与库存范围配置，当前暂不可办理。</StatusMessage>;
   const identities=data.identities.filter(i=>i.scope_id===scope.id);
   const writable=canWrite && record.status === "ACTIVE";
   const navigate=(next:string)=>{const query=new URLSearchParams(params);query.set("fba_view",next);setParams(query);};

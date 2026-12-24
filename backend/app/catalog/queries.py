@@ -12,8 +12,10 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.engine import Connection, Engine, RowMapping
 
+from app.api.errors import ApiError
 from app.catalog.normalization import safe_source_projection_v1
 from app.catalog.scope_projection import SCOPES_WITH_DISPLAY_NAMES
+from app.site_context import CurrentSiteContext
 
 
 def _source_event_timestamp(payload: object, report_type: str) -> str | None:
@@ -155,8 +157,32 @@ def _safe_source_ref(
 
 
 class MySqlCatalogQueries:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self, engine: Engine, *, context: CurrentSiteContext | None = None
+    ) -> None:
         self._engine = engine
+        self._context = context
+
+    def _platform_scope(self, site_id: int, requested: int | None = None) -> int | None:
+        context = self._context
+        if context is None:
+            return requested
+        if context.site_id != site_id or (
+            requested is not None
+            and (
+                context.store_id is not None
+                or context.report_source_scope_id is not None
+            )
+            and requested != context.report_source_scope_id
+        ):
+            raise ApiError(
+                403, "catalog_scope_forbidden", "平台来源不属于当前有权店铺。"
+            )
+        # No source means no platform aliases, while the shared internal master
+        # stays available. Zero is only a SQL exclusion parameter, never an ID.
+        if context.store_id is not None and context.report_source_scope_id is None:
+            return 0
+        return context.report_source_scope_id or requested
 
     def name_suggestions(self, *, site_id: int, style_id: int) -> dict[str, object]:
         """Read titles through current, scoped SKU mappings, without changing names."""
@@ -164,6 +190,12 @@ class MySqlCatalogQueries:
         seen: set[tuple[str, str, int]] = set()
         limited = False
         with self._engine.connect() as connection:
+            if self._context and self._context.store_id is not None:
+                from app.catalog.ownership import require_style_ownership
+
+                require_style_ownership(
+                    connection, site_id, style_id, self._context.store_id
+                )
             for kind, table, field, label in (
                 ("business_report", "business_report_rows", "title", "经营报告"),
                 ("return_report", "return_report_rows", "product_name", "退货报告"),
@@ -203,9 +235,15 @@ class MySqlCatalogQueries:
                         JOIN {table} f ON f.version_row_id=vr.id
                          AND f.version_id=vr.version_id
                         WHERE cp.site_id=:site AND k.report_type=:kind
+                          AND (:scope IS NULL OR k.report_source_scope_id=:scope)
                         ORDER BY d.report_date DESC,k.source_row_id DESC LIMIT 51
                     """),
-                        {"site": site_id, "style": style_id, "kind": kind},
+                        {
+                            "site": site_id,
+                            "style": style_id,
+                            "kind": kind,
+                            "scope": self._platform_scope(site_id),
+                        },
                     )
                     .mappings()
                     .all()
@@ -281,6 +319,18 @@ class MySqlCatalogQueries:
                 if style_id is not None
                 else []
             )
+            if self._context and self._context.store_id is not None:
+                from app.catalog.ownership import ownership_rows
+
+                owners = ownership_rows(connection, site_id)
+                styles = [
+                    s
+                    for s in styles
+                    if owners.get(int(s["style_id"]), {}).get("store_id")
+                    == self._context.store_id
+                ]
+                if style_id is not None and not styles:
+                    variants = []
             for item in styles:
                 item["style_id"] = str(item["style_id"])
             for item in variants:
@@ -297,7 +347,9 @@ class MySqlCatalogQueries:
         site_id: int,
         connection: Connection | None = None,
         report_source_scope_id: int | None = None,
+        ownership: str = "store",
     ) -> CatalogVersionSummary | None:
+        mapping_scope = self._platform_scope(site_id, report_source_scope_id)
         scope = (
             self._engine.connect() if connection is None else nullcontext(connection)
         )
@@ -341,7 +393,7 @@ class MySqlCatalogQueries:
                     ORDER BY revisions.style_id
                     """
                     ),
-                    {"version_id": version_id, "scope_id": report_source_scope_id},
+                    {"version_id": version_id, "scope_id": mapping_scope},
                 )
                 .mappings()
                 .all()
@@ -359,7 +411,7 @@ class MySqlCatalogQueries:
                     INNER JOIN product_sku_revisions AS revisions
                       ON revisions.id = members.sku_revision_id
                     WHERE members.catalog_version_id = :version_id
-                      AND (:scope_id IS NULL OR EXISTS (
+                      AND (:owned=1 OR :scope_id IS NULL OR EXISTS (
                         SELECT 1 FROM product_catalog_shop_memberships scope_mapping
                         WHERE scope_mapping.site_id=members.site_id
                           AND scope_mapping.catalog_version_id
@@ -370,11 +422,33 @@ class MySqlCatalogQueries:
                     ORDER BY revisions.sku_id
                     """
                     ),
-                    {"version_id": version_id, "scope_id": report_source_scope_id},
+                    {
+                        "version_id": version_id,
+                        "scope_id": mapping_scope,
+                        "owned": bool(self._context and self._context.store_id),
+                    },
                 )
                 .mappings()
                 .all()
             )
+            if self._context and self._context.store_id is not None:
+                from app.catalog.ownership import ownership_rows
+
+                owners = ownership_rows(connection, site_id)
+                selected = {
+                    identity
+                    for identity, owner in owners.items()
+                    if (
+                        owner["attribution"] == "UNASSIGNED"
+                        if ownership == "unassigned"
+                        else owner["attribution"] == "BOUND"
+                        and owner["store_id"] == self._context.store_id
+                    )
+                }
+                style_rows = [
+                    row for row in style_rows if int(row["style_id"]) in selected
+                ]
+                sku_rows = [row for row in sku_rows if int(row["style_id"]) in selected]
             sku_stats = {
                 int(row["sku_id"]): row
                 for row in connection.execute(
@@ -406,7 +480,7 @@ class MySqlCatalogQueries:
                         GROUP BY mappings.sku_id
                         """
                     ),
-                    {"version_id": version_id, "scope_id": report_source_scope_id},
+                    {"version_id": version_id, "scope_id": mapping_scope},
                 )
                 .mappings()
                 .all()
@@ -448,7 +522,7 @@ class MySqlCatalogQueries:
                         GROUP BY sku_members.style_id
                         """
                     ),
-                    {"version_id": version_id, "scope_id": report_source_scope_id},
+                    {"version_id": version_id, "scope_id": mapping_scope},
                 )
                 .mappings()
                 .all()
@@ -662,10 +736,32 @@ class MySqlCatalogQueries:
         )
         return None if value is None else int(value)
 
-    @staticmethod
     def _variant_is_current(
-        connection: Any, *, site_id: int, version_id: int, sku_id: int
+        self,
+        connection: Any,
+        *,
+        site_id: int,
+        version_id: int,
+        sku_id: int,
+        ownership: str = "store",
     ) -> bool:
+        if self._context and self._context.store_id is not None:
+            from app.catalog.ownership import require_style_ownership
+
+            style = connection.scalar(
+                sa.text(
+                    "SELECT style_id FROM product_skus WHERE site_id=:site AND id=:sku"
+                ),
+                {"site": site_id, "sku": sku_id},
+            )
+            if style is not None:
+                require_style_ownership(
+                    connection,
+                    site_id,
+                    int(style),
+                    self._context.store_id,
+                    unassigned=ownership == "unassigned",
+                )
         value = connection.scalar(
             sa.text(
                 "SELECT 1 FROM product_catalog_sku_members "
@@ -677,13 +773,23 @@ class MySqlCatalogQueries:
         return value is not None
 
     def variant_seller_skus(
-        self, *, site_id: int, sku_id: int, page: int, page_size: int
+        self,
+        *,
+        site_id: int,
+        sku_id: int,
+        page: int,
+        page_size: int,
+        ownership: str = "store",
     ) -> CatalogSellerSkuPage | None:
         offset = (page - 1) * page_size
         with self._engine.connect() as connection:
             version_id = self._current_version_id(connection, site_id=site_id)
             if version_id is None or not self._variant_is_current(
-                connection, site_id=site_id, version_id=version_id, sku_id=sku_id
+                connection,
+                site_id=site_id,
+                version_id=version_id,
+                sku_id=sku_id,
+                ownership=ownership,
             ):
                 return None
             total_items = int(
@@ -691,12 +797,14 @@ class MySqlCatalogQueries:
                     sa.text(
                         "SELECT COUNT(*) FROM product_catalog_mappings "
                         "WHERE catalog_version_id = :version_id "
-                        "AND site_id = :site_id AND sku_id = :sku_id"
+                        "AND site_id = :site_id AND sku_id = :sku_id "
+                        "AND (:scope IS NULL OR report_source_scope_id=:scope)"
                     ),
                     {
                         "version_id": version_id,
                         "site_id": site_id,
                         "sku_id": sku_id,
+                        "scope": self._platform_scope(site_id),
                     },
                 )
                 or 0
@@ -738,6 +846,7 @@ class MySqlCatalogQueries:
                           ON refs.id = evidence.seller_sku_ref_id
                         WHERE mappings.catalog_version_id = :version_id
                           AND mappings.site_id = :site_id
+                          AND (:scope IS NULL OR mappings.report_source_scope_id=:scope)
                           AND mappings.sku_id = :sku_id
                         GROUP BY mappings.id,
                                  mappings.seller_sku_match_sha256,
@@ -752,6 +861,7 @@ class MySqlCatalogQueries:
                         "version_id": version_id,
                         "site_id": site_id,
                         "sku_id": sku_id,
+                        "scope": self._platform_scope(site_id),
                         "limit": page_size,
                         "offset": offset,
                     },
@@ -773,7 +883,13 @@ class MySqlCatalogQueries:
         return CatalogSellerSkuPage(page, page_size, total_items, items)
 
     def variant_evidence(
-        self, *, site_id: int, sku_id: int, page: int, page_size: int
+        self,
+        *,
+        site_id: int,
+        sku_id: int,
+        page: int,
+        page_size: int,
+        ownership: str = "store",
     ) -> CatalogEvidencePage | None:
         offset = (page - 1) * page_size
         joins = """
@@ -813,12 +929,21 @@ class MySqlCatalogQueries:
             WHERE mappings.catalog_version_id = :version_id
               AND mappings.site_id = :site_id
               AND mappings.sku_id = :sku_id
+              AND (:scope IS NULL OR mappings.report_source_scope_id=:scope)
         """
-        parameters = {"site_id": site_id, "sku_id": sku_id}
+        parameters = {
+            "site_id": site_id,
+            "sku_id": sku_id,
+            "scope": self._platform_scope(site_id),
+        }
         with self._engine.connect() as connection:
             version_id = self._current_version_id(connection, site_id=site_id)
             if version_id is None or not self._variant_is_current(
-                connection, site_id=site_id, version_id=version_id, sku_id=sku_id
+                connection,
+                site_id=site_id,
+                version_id=version_id,
+                sku_id=sku_id,
+                ownership=ownership,
             ):
                 return None
             parameters["version_id"] = version_id
@@ -838,7 +963,8 @@ class MySqlCatalogQueries:
                                evidence.event_date, evidence.dataset_id,
                                evidence.published_version_id,
                                evidence.source_row_id,
-                               file.original_filename AS source_filename,
+                               COALESCE(batch.source_original_filename,file.original_filename)
+                                   AS source_filename,
                                CASE WHEN batch.id IS NOT NULL
                                     THEN parsed.source_row_number
                                END AS source_record_number,

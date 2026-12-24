@@ -193,14 +193,16 @@ function resultPayload(value: unknown): CommandResult {
   const payload = record.safe_result;
   return payload && typeof payload === "object" ? payload as CommandResult : record;
 }
+const ownershipQuery = () => new URLSearchParams(window.location.search).get("ownership")==="unassigned" ? "&ownership=unassigned" : "";
+const ownershipCommand = () => ownershipQuery() ? "?ownership=unassigned" : "";
 export async function getCurrentCatalog(scopeId?: number): Promise<CurrentCatalog | null> {
-  const response = await requestApi<{ catalog: CurrentCatalog | null }>(`/api/catalog/styles?contract_version=2${scopeId ? `&report_source_scope_id=${scopeId}` : ""}`);
+  const response = await requestApi<{ catalog: CurrentCatalog | null }>(`/api/catalog/styles?contract_version=2${ownershipQuery()}${scopeId ? `&report_source_scope_id=${scopeId}` : ""}`);
   return response.catalog;
 }
 
 export function getCatalogStyle(styleId: number, scopeId?: number) {
   return requestApi<{ catalog_version_id: number; catalog_publication_revision: number; permissions: { can_edit: boolean; can_manage_categories: boolean }; skus: CatalogSku[]; style: CatalogStyle }>(
-    `/api/catalog/styles/${styleId}?contract_version=2${scopeId ? `&report_source_scope_id=${scopeId}` : ""}`,
+    `/api/catalog/styles/${styleId}?contract_version=2${ownershipQuery()}${scopeId ? `&report_source_scope_id=${scopeId}` : ""}`,
   );
 }
 
@@ -222,41 +224,39 @@ export async function listCatalogCategories() {
   return value.categories;
 }
 
-export async function createCatalogCategory(code: string, displayName: string, aliases: string[], parentCategoryId: number | null = null) {
-  const operationKey = createOperationKey();
+export async function createCatalogCategory(code: string, displayName: string, aliases: string[], parentCategoryId: number | null = null, operationKey = createOperationKey()) {
   return commandApi<CatalogCategory>("/api/catalog/categories", { operation_token: operationKey, code, display_name: displayName, aliases, parent_category_id: parentCategoryId }, operationKey, CATALOG_SAFE_ERRORS);
 }
 
-export async function updateCatalogCategory(category: CatalogCategory) {
-  const operationKey = createOperationKey();
+export async function updateCatalogCategory(category: CatalogCategory, operationKey = createOperationKey()) {
   return writeApi<CatalogCategory>(`/api/catalog/categories/${category.category_id}`, {
     body: { operation_token: operationKey, code: category.code, parent_category_id: category.parent_category_id ?? null, display_name: category.display_name, aliases: category.aliases, status: category.status },
     method: "PUT", operationKey,
   });
 }
 
-export async function createStyleChangeDraft(style: CatalogStyle, catalogPublicationRevision: number, standardName: string, categoryId: number | null) {
-  const operationKey = createOperationKey();
+export class CatalogDraftPreviewReadError extends Error { constructor(readonly draftId:number) {super(`草稿已保存，预览尚未读取完成。草稿编号 ${draftId}；请重新读取原草稿。`);} }
+export async function createStyleChangeDraft(style: CatalogStyle, catalogPublicationRevision: number, standardName: string, categoryId: number | null, operationKey = createOperationKey()) {
   const categoryAction = categoryId === style.category_id ? "keep" : categoryId === null ? "clear" : "set";
-  const result = await commandApi<{ draft_id: number }>(`/api/catalog/styles/${style.style_id}/change-drafts`, {
+  const result = await commandApi<{ draft_id: number }>(`/api/catalog/styles/${style.style_id}/change-drafts${ownershipCommand()}`, {
     operation_token: operationKey, expected_catalog_publication_revision: catalogPublicationRevision,
     expected_style_revision: style.revision, standard_name: standardName,
     category_action: categoryAction, category_id: categoryAction === "set" ? categoryId : null,
   }, operationKey, CATALOG_SAFE_ERRORS);
-  return getStyleChangePreview(result.draft_id);
+  try { return await getStyleChangePreview(result.draft_id); }
+  catch { throw new CatalogDraftPreviewReadError(result.draft_id); }
 }
 
 export function getStyleChangePreview(draftId: number) {
-  return requestApi<CatalogStyleChangePreview>(`/api/catalog/style-change-drafts/${draftId}`);
+  return requestApi<CatalogStyleChangePreview>(`/api/catalog/style-change-drafts/${draftId}${ownershipCommand()}`);
 }
 
 export function getCatalogNameSuggestions(styleId: number) {
-  return requestApi<{ items: { name: string; source: string }[]; limited: boolean }>(`/api/catalog/styles/${styleId}/name-suggestions`);
+  return requestApi<{ items: { name: string; source: string }[]; limited: boolean }>(`/api/catalog/styles/${styleId}/name-suggestions${ownershipCommand()}`);
 }
 
-export async function approveStyleChange(preview: CatalogStyleChangePreview, reason: string) {
-  const operationKey = createOperationKey();
-  return commandApi<{ catalog_version_id: number; catalog_publication_revision: number }>(`/api/catalog/style-change-drafts/${preview.draft_id}/approve`, {
+export async function approveStyleChange(preview: CatalogStyleChangePreview, reason: string, operationKey = createOperationKey()) {
+  return commandApi<{ catalog_version_id: number; catalog_publication_revision: number }>(`/api/catalog/style-change-drafts/${preview.draft_id}/approve${ownershipCommand()}`, {
     operation_token: operationKey, expected_draft_revision: preview.draft_revision,
     expected_catalog_publication_revision: preview.base_catalog_publication_revision, reason,
   }, operationKey, CATALOG_SAFE_ERRORS);
@@ -264,19 +264,19 @@ export async function approveStyleChange(preview: CatalogStyleChangePreview, rea
 
 export function getCatalogVariantSellerSkus(skuId: number, page = 1) {
   return requestApi<CatalogPage<CatalogSellerSkuAlias>>(
-    `/api/catalog/variants/${skuId}/seller-skus?page=${page}&page_size=50`,
+    `/api/catalog/variants/${skuId}/seller-skus?page=${page}&page_size=50${ownershipQuery()}`,
   );
 }
 
 export function getCatalogStylePendingItems(styleId: number) {
   return requestApi<{ items: CatalogPendingItem[]; permissions: { can_review: boolean } }>(
-    `/api/catalog/styles/${styleId}/pending-items`,
+    `/api/catalog/styles/${styleId}/pending-items${ownershipCommand()}`,
   );
 }
 
 export function getCatalogVariantEvidence(skuId: number, page = 1) {
   return requestApi<CatalogPage<CatalogEvidenceItem>>(
-    `/api/catalog/variants/${skuId}/evidence?page=${page}&page_size=50`,
+    `/api/catalog/variants/${skuId}/evidence?page=${page}&page_size=50${ownershipQuery()}`,
   );
 }
 

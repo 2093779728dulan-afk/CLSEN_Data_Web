@@ -142,3 +142,37 @@ describe("personal MCP onboarding and member management", () => {
     expect(screen.queryByLabelText("个人只读凭证")).not.toBeInTheDocument();
   });
 });
+
+
+describe("fixed multi-store MCP connections", () => {
+  const stores = [{ store_id: 10, display_name: "广州", report_source_scope_id: 1 }, { store_id: 20, display_name: "武汉", report_source_scope_id: 2 }, { store_id: 30, display_name: "新店", report_source_scope_id: null }];
+  it("requires explicit stores and default without revoking the old credential", async () => {
+    api.read.mockResolvedValue(info({ available_stores: stores, grants: [grant({ store_id: 10, allowed_store_ids: [10] })] }));
+    api.write.mockResolvedValue(grant({ grant_id: "f".repeat(32), state: "pending", store_id: 20, allowed_store_ids: [10, 20] }));
+    show();
+    fireEvent.change(await screen.findByLabelText("个人接入选择"), { target: { value: "" } });
+    const create = screen.getByRole("button", { name: "创建个人接入" });
+    expect(create).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "新店（报表来源未就绪）" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "广州" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "武汉" }));
+    expect(create).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("默认查询店铺"), { target: { value: "20" } });
+    fireEvent.click(create);
+    await waitFor(() => expect(api.write).toHaveBeenCalledWith("/api/analytics-access/grants", { method: "POST", idempotent: false, body: { days: 7, store_id: 20, store_ids: [10, 20] } }));
+    expect(api.write).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "生成个人凭证" })).toBeVisible();
+    expect(within(screen.getByLabelText("个人接入选择")).getAllByRole("option")).toHaveLength(3);
+  });
+  it("keeps two active credentials visible and rotates only the selected fixed scope", async () => {
+    const second = grant({ grant_id: "b".repeat(32), store_id: 20, allowed_store_ids: [10, 20] });
+    api.read.mockResolvedValue(info({ available_stores: stores, grants: [grant({ store_id: 10, allowed_store_ids: [10] }), second] }));
+    api.write.mockResolvedValue({ grant: second, access_token: "synthetic-token" });
+    show();
+    fireEvent.change(await screen.findByLabelText("个人接入选择"), { target: { value: second.grant_id } });
+    expect(screen.getByText(/固定授权：广州（ID 10）、武汉（ID 20）/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "重新生成凭证" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认重新生成" }));
+    await waitFor(() => expect(api.write).toHaveBeenCalledWith(`/api/analytics-access/grants/${second.grant_id}/rotate`, { method: "POST", idempotent: false, body: { expected_version: 2 } }));
+  });
+});

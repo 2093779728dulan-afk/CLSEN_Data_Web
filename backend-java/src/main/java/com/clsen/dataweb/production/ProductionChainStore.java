@@ -143,23 +143,29 @@ final class ProductionChainStore {
         if(page<1||page>1000000||size<1||size>20)throw new ProductionError(422,"invalid_page","分页参数无效。");
         String state=query.getOrDefault("chain_progress","active"),progress=query.getOrDefault("progress","all");
         if(!Set.of("active","completed","all").contains(state)||!Set.of("active","completed","all").contains(progress))throw new ProductionError(422,"invalid_production_progress","完成状态筛选无效。");
+        String records=query.getOrDefault("record_state","all");
+        if(!Set.of("all","confirmed","draft").contains(records))throw new ProductionError(422,"invalid_record_state","业务记录筛选无效。");
         for(String key:List.of("factory","warehouse_id","trace_id"))if(!query.getOrDefault(key,"").isEmpty()&&!(key.equals("factory")&&query.get(key).equals("unknown")))ProductionService.positive(json.getNodeFactory().textNode(query.get(key)),key);
         String kind=query.getOrDefault("trace_kind",""),target=query.getOrDefault("trace_id","");
         if(!target.isEmpty()&&!Set.of("order","shipment").contains(kind))throw new ProductionError(422,"invalid_trace_target","链路定位无效。");
         var orders=rows("""
             SELECT o.*,f.name AS factory_name,COALESCE((SELECT r.operation_kind FROM production_revision r WHERE r.site_id=o.site_id AND r.document_kind='orders' AND r.document_id=o.id AND r.operation_kind IN ('COMPLETE_PRODUCTION','REOPEN_PRODUCTION') ORDER BY r.revision DESC LIMIT 1),'REOPEN_PRODUCTION') AS completion_operation
-            FROM production_order o LEFT JOIN production_factory f ON f.site_id=o.site_id AND f.id=o.factory_id WHERE o.site_id=? ORDER BY o.business_date DESC,o.id DESC
-            """,context.site());
+            FROM production_order o LEFT JOIN production_factory f ON f.site_id=o.site_id AND f.id=o.factory_id WHERE o.site_id=? AND %s ORDER BY o.business_date DESC,o.id DESC
+            """.formatted(inventory.storeAccess().orderReadPredicate(context,"o")),context.site());
         var lines=production.orderLinesFor(context.site(),orders.stream().map(o->o.get("id")).toList());
         for(var order:orders){ProductionService.quantities(order,lines.stream().filter(l->str(l,"order_id").equals(str(order,"id"))).toList());ProductionService.productionCompletion(order,List.of(Map.of("operation_kind",order.remove("completion_operation"))));}
-        var shipments=rows("SELECT s.id,s.business_number,s.system_number,s.dispatch_purpose,s.warehouse_id,s.owner_id,s.destination_id,s.destination_type,w.name AS source_name,d.name AS destination_name FROM production_shipment s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id LEFT JOIN production_warehouse d ON d.site_id=s.site_id AND d.id=s.destination_id WHERE s.site_id=? AND s.status='CONFIRMED' ORDER BY s.id DESC",context.site());
-        var sources=rows("SELECT x.id,x.shipment_id,x.sku_id,x.sku_label,x.actual_units FROM production_shipment_source_line x JOIN production_shipment s ON s.site_id=x.site_id AND s.id=x.shipment_id WHERE x.site_id=? AND x.is_active=TRUE AND s.status='CONFIRMED'",context.site());
-        var allocations=rows("SELECT a.id,a.source_line_id,a.order_line_id,a.units,l.order_id FROM production_shipment_allocation a JOIN production_order_line l ON l.site_id=a.site_id AND l.id=a.order_line_id JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id JOIN production_shipment s ON s.site_id=x.site_id AND s.id=x.shipment_id WHERE a.site_id=? AND a.is_active=TRUE AND l.is_active=TRUE AND x.is_active=TRUE AND s.status='CONFIRMED'",context.site());
+        var orderStores=new OrderStores(db,inventory.storeAccess(),json);
+        for(var order:orders){orderStores.attach(context,order);orderStores.project(context,order,false);}
+        // All four shipment reads share the same authorization snapshot in this read-only transaction.
+        String shipmentAccess=inventory.storeAccess().documentPredicate(context,"s",false);
+        var shipments=rows("SELECT s.id,s.business_number,s.system_number,s.dispatch_purpose,s.warehouse_id,s.owner_id,s.destination_id,s.destination_type,w.name AS source_name,d.name AS destination_name FROM production_shipment s LEFT JOIN production_warehouse w ON w.site_id=s.site_id AND w.id=s.warehouse_id LEFT JOIN production_warehouse d ON d.site_id=s.site_id AND d.id=s.destination_id WHERE s.site_id=? AND "+shipmentAccess+" AND s.status='CONFIRMED' ORDER BY s.id DESC",context.site());
+        var sources=rows("SELECT x.id,x.shipment_id,x.sku_id,x.sku_label,x.actual_units FROM production_shipment_source_line x JOIN production_shipment s ON s.site_id=x.site_id AND s.id=x.shipment_id WHERE x.site_id=? AND x.is_active=TRUE AND "+shipmentAccess+" AND s.status='CONFIRMED'",context.site());
+        var allocations=rows("SELECT a.id,a.source_line_id,a.order_line_id,a.units,l.order_id FROM production_shipment_allocation a JOIN production_order_line l ON l.site_id=a.site_id AND l.id=a.order_line_id JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id JOIN production_shipment s ON s.site_id=x.site_id AND s.id=x.shipment_id WHERE a.site_id=? AND a.is_active=TRUE AND l.is_active=TRUE AND x.is_active=TRUE AND "+shipmentAccess+" AND s.status='CONFIRMED'",context.site());
         var bindings=rows("""
             SELECT b.id,b.source_line_id,b.allocation_id,b.units,
               COALESCE((SELECT SUM(l.qualified_units+l.pending_units+l.defective_units) FROM destination_receipt_line l JOIN destination_receipt r ON r.site_id=l.site_id AND r.id=l.receipt_id WHERE l.site_id=b.site_id AND l.binding_id=b.id AND r.status='POSTED'),0)+COALESCE((SELECT SUM(a.units) FROM fba_event_allocation a WHERE a.site_id=b.site_id AND a.binding_id=b.id),0) AS received_units
-            FROM destination_shipment_binding b JOIN production_shipment s ON s.site_id=b.site_id AND s.id=b.shipment_id WHERE b.site_id=? AND b.is_active=TRUE AND s.status='CONFIRMED'
-            """,context.site());
+            FROM destination_shipment_binding b JOIN production_shipment s ON s.site_id=b.site_id AND s.id=b.shipment_id WHERE b.site_id=? AND b.is_active=TRUE AND s.status='CONFIRMED' AND %s
+            """.formatted(shipmentAccess),context.site());
         var chainOrders=orders.stream().filter(o->!str(o,"status").equals("VOID")
             ||kind.equals("order")&&str(o,"id").equals(target)).toList();
         var groups=groups(chainOrders,shipments,sources,allocations,bindings);
@@ -167,6 +173,8 @@ final class ProductionChainStore {
         String q=query.getOrDefault("q","").trim().toLowerCase(Locale.ROOT),factory=query.getOrDefault("factory",""),warehouse=query.getOrDefault("warehouse_id","");
         var filtered=groups.stream().filter(g->{var os=children(g,"orders");var ss=children(g,"shipments");
             if(!os.isEmpty()&&ss.isEmpty()&&os.stream().allMatch(o->str(o,"status").equals("VOID")))return false;
+            if(records.equals("confirmed")&&os.stream().noneMatch(o->str(o,"status").equals("CONFIRMED"))&&ss.isEmpty())return false;
+            if(records.equals("draft")&&(os.stream().noneMatch(o->str(o,"status").equals("DRAFT"))||!ss.isEmpty()))return false;
             if(!factory.isEmpty()&&os.stream().noneMatch(o->factory.equals("unknown")?str(o,"factory_id").isEmpty():str(o,"factory_id").equals(factory)))return false;
             if(!warehouse.isEmpty()&&os.stream().noneMatch(o->str(o,"receipt_warehouse_id").equals(warehouse))&&ss.stream().noneMatch(s->str(s,"warehouse_id").equals(warehouse)||str(s,"destination_id").equals(warehouse)))return false;
             if(!progress.equals("all")&&!os.isEmpty()&&os.stream().noneMatch(o->progress.equals("completed")?str(o,"production_completion_state").equals("COMPLETED"):!str(o,"production_completion_state").equals("COMPLETED")&&!str(o,"status").equals("VOID")))return false;
@@ -181,6 +189,6 @@ final class ProductionChainStore {
             var result=json.valueToTree(new WarehouseTransitStore(db,json,inventory).batches(context,Map.of("shipment_id",str(s,"id"),"page_size","1"),Instant.now()));
             if(!result.path("items").isEmpty())full.add(json.convertValue(result.path("items").get(0),new tools.jackson.core.type.TypeReference<Map<String,Object>>(){}));
         }group.put(collection,full);}
-        return Map.of("items",items,"total",total,"page",page,"page_size",size,"chain_counts",Map.of("all",filtered.size(),"completed",completed,"active",filtered.size()-completed),"detail_scope","complete_chain_groups","stock_effect",false);
+        return Map.of("items",items,"total",total,"page",page,"page_size",size,"chain_counts",Map.of("all",filtered.size(),"completed",completed,"active",filtered.size()-completed),"detail_scope","complete_chain_groups","record_state",records,"stock_effect",false);
     }
 }

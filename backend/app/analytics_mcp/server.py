@@ -51,6 +51,11 @@ type StableId = Annotated[str, Field(pattern=r"^[1-9][0-9]*$")]
 type Snapshot = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 INSTRUCTIONS = (
+    "店铺选择参数store_id只选择凭证明确批准的店铺；每次调用仍检查本人当前权限。"
+    "省略时只用凭证明示默认店铺，不跨店汇总。先按需读字段目录的access_context；"
+    "credential_store_ids是凭证固定范围，不能据账号后来增加权限自动扩展。"
+    "credential_stores提供固定集合中当前仍有权店铺的名称、稳定ID和来源，名称不可当ID。"
+    "不同店铺分别读取、保留各自来源与缺报；预算和snapshot不能跨选择混用。\n"
     "本服务数据来源为CLSEN_Data_Web销售日报，服务标识clsen-sales-analytics。"
     "销量、退货及原因引用本项目的站点/来源范围与版本；联用产品资料时分别注明两侧来源。\n"
     "一次分析先以summary调用get_sales_report_brief或get_sales_analysis并设置start_read_budget=true，"
@@ -216,6 +221,7 @@ PARAMETERS = {
             None,
         ),
         start_read_budget=(bool, False),
+        store_id=(StableId | None, None),
     )
     for name, model in PARAMETERS.items()
 }
@@ -311,6 +317,12 @@ def create_server(
                 .model_validate_json(json.dumps(arguments), strict=True)
                 .model_dump(mode="json", exclude_none=True)
             )
+            selected_store = params.pop("store_id", None)
+            selected_client = (
+                client.for_store(selected_store)
+                if selected_store is not None
+                else client
+            )
             start_budget = params.pop("start_read_budget", False)
             budget_reference = params.pop("read_budget_reference", None)
             if start_budget and not (
@@ -323,20 +335,22 @@ def create_server(
                 raise ReadError("invalid_request")
             if start_budget or budget_reference is not None:
                 budget_reference = read_budgets.reserve(
-                    budget_reference, await client.budget_actor(), start=start_budget
+                    budget_reference,
+                    await selected_client.budget_actor(),
+                    start=start_budget,
                 )
             if params.get("page", 1) > 1 and "expected_snapshot" not in params:
                 raise ReadError("analytics_revision_conflict")
             if name == "get_sales_field_directory":
-                result = await client.fields(params)
+                result = await selected_client.fields(params)
             elif name == "get_sales_availability":
                 if "from_date" in params:
                     params["from"] = params.pop("from_date")
                 if "to_date" in params:
                     params["to"] = params.pop("to_date")
-                result = await client.availability(params)
+                result = await selected_client.availability(params)
             elif name == "get_sales_identity_links":
-                result = await client.identity_links(params)
+                result = await selected_client.identity_links(params)
             elif name == "read_sales_return_comments":
                 reference = params.get("read_reference")
                 if params["view"] != "summary":
@@ -354,7 +368,7 @@ def create_server(
                         previews + (params["view"] == "previews"),
                         details + (params["view"] == "detail"),
                     )
-                result = await client.return_comments(params)
+                result = await selected_client.return_comments(params)
                 if params["view"] == "summary":
                     reference = secrets.token_hex(16)
                     comment_reads[reference] = (result["snapshot"], 0, 0)
@@ -365,12 +379,12 @@ def create_server(
                 if len(json.dumps(result, ensure_ascii=False).encode()) > limit:
                     raise ReadError("response_too_large")
             elif name in {"get_sales_report", "get_sales_report_brief"}:
-                result = await client.report(params)
+                result = await selected_client.report(params)
             else:
                 params["from"] = params.pop("from_date")
                 params["to"] = params.pop("to_date")
                 if name == "list_sales_products":
-                    result = await client.products(params)
+                    result = await selected_client.products(params)
                 else:
                     params["include_source_fields"] = name == "read_sales_source_fields"
                     result_view = params.pop("result_view")
@@ -387,7 +401,7 @@ def create_server(
                     if page is not None and page > 1 and expected is None:
                         raise ReadError("analytics_revision_conflict")
                     result = compact_analysis(
-                        await client.analysis(params),
+                        await selected_client.analysis(params),
                         source_fields=name == "read_sales_source_fields",
                         result_view=result_view,
                         include_auxiliary=auxiliary,

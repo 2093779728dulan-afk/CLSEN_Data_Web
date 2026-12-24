@@ -12,7 +12,11 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session
 from starlette.responses import Response
 
-from app.api.dependencies import get_database_session, require_roles
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_session,
+    require_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.config import StorageSettings
@@ -21,9 +25,12 @@ from app.imports.storage import (
     ContentStoreError,
     LocalContentStore,
 )
+from app.report_scope import validated_report_scope
+from app.site_context import CurrentSiteContext
 
 router = APIRouter(tags=["imports"])
 _Manager = Annotated[Principal, Depends(require_roles("admin", "data_manager"))]
+_Context = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
 _DatabaseSession = Annotated[
     Session,
     Depends(get_database_session, scope="function"),
@@ -49,12 +56,16 @@ class RawFilePreviewResponse(BaseModel):
 def _load_raw_file(
     database_session: Session,
     batch_id: int,
+    context: CurrentSiteContext,
 ) -> RowMapping:
     row = (
         database_session.execute(
             sa.text(
                 """
-                SELECT files.storage_key, files.sha256, files.original_filename,
+                SELECT batches.site_id, batches.report_source_scope_id,
+                       files.storage_key, files.sha256,
+                       COALESCE(batches.source_original_filename,
+                                files.original_filename) AS original_filename,
                        files.media_type, files.size_bytes,
                        COALESCE(integrity.status, 'available') AS integrity_status
                 FROM import_batches AS batches
@@ -72,6 +83,14 @@ def _load_raw_file(
     )
     if row is None:
         raise ApiError(404, "import_not_found", "The requested import was not found.")
+    source = validated_report_scope(
+        database_session, int(row["site_id"]), row["report_source_scope_id"]
+    )
+    if (
+        int(row["site_id"]) != context.site_id
+        or source != context.report_source_scope_id
+    ):
+        raise ApiError(403, "import_store_forbidden", "该原件不属于所选店铺来源。")
     if row["integrity_status"] != "available":
         raise ApiError(
             409,
@@ -108,11 +127,12 @@ def _raise_unavailable(error: ContentStoreError) -> Never:
     response_class=Response,
 )
 def check_raw_file(
+    context: _Context,
     batch_id: int,
     _principal: _Manager,
     database_session: _DatabaseSession,
 ) -> Response:
-    row = _load_raw_file(database_session, batch_id)
+    row = _load_raw_file(database_session, batch_id, context)
     try:
         _content_store().inspect(*_content_identity(row))
     except ContentStoreError as error:
@@ -138,11 +158,12 @@ def check_raw_file(
     },
 )
 def download_raw_file(
+    context: _Context,
     batch_id: int,
     _principal: _Manager,
     database_session: _DatabaseSession,
 ) -> Response:
-    row = _load_raw_file(database_session, batch_id)
+    row = _load_raw_file(database_session, batch_id, context)
     try:
         content = _content_store().read_bytes(*_content_identity(row))
     except ContentStoreError as error:
@@ -172,13 +193,14 @@ def download_raw_file(
     response_model=RawFilePreviewResponse,
 )
 def preview_raw_file(
+    context: _Context,
     batch_id: int,
     _principal: _Manager,
     database_session: _DatabaseSession,
     encoding: Literal["utf-8-sig", "utf-8", "windows-1252"] = "utf-8-sig",
     row_limit: Annotated[int, Query(ge=1, le=200)] = 200,
 ) -> RawFilePreviewResponse:
-    row = _load_raw_file(database_session, batch_id)
+    row = _load_raw_file(database_session, batch_id, context)
     try:
         preview = _content_store().read_csv_preview(
             *_content_identity(row),

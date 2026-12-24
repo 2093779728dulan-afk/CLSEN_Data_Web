@@ -411,7 +411,13 @@ class MySqlReturnDedupRepository:
             raise ReturnDedupPermissionDenied()
 
     @staticmethod
-    def _lock_scope(connection: Connection, *, site_id: int) -> int:
+    def _lock_scope(
+        connection: Connection,
+        *,
+        site_id: int,
+        scope_id: int | None = None,
+        store_id: int | None = None,
+    ) -> int:
         # The scope row is immutable and the runtime account intentionally has
         # no UPDATE privilege. Mutable publication-revision and dedup-pointer
         # rows provide the write synchronization boundaries.
@@ -420,9 +426,13 @@ class MySqlReturnDedupRepository:
                 """
                 SELECT id FROM report_source_scopes
                 WHERE site_id = :site_id
+                  AND (:scope_id IS NULL OR id=:scope_id)
+                  AND (:store_id IS NULL OR id IN (
+                    SELECT report_source_scope_id FROM store_report_scopes
+                    WHERE site_id=:site_id AND store_id=:store_id))
                 """
             ),
-            {"site_id": site_id},
+            {"site_id": site_id, "scope_id": scope_id, "store_id": store_id},
         ).all()
         if len(rows) != 1:
             raise ReturnDedupNotFound()
@@ -464,8 +474,18 @@ class MySqlReturnDedupRepository:
     ) -> ReturnDedupStagingJob:
         self._require_manager(context)
         with self._engine.connect() as connection:
+            scope_id = self._lock_scope(
+                connection,
+                site_id=context.site_id,
+                scope_id=context.report_source_scope_id,
+                store_id=context.store_id,
+            )
             job = self._job(connection, job_id=job_id)
-        if job is None or job.site_id != context.site_id:
+        if (
+            job is None
+            or job.site_id != context.site_id
+            or job.report_source_scope_id != scope_id
+        ):
             raise ReturnDedupNotFound()
         return job
 
@@ -483,8 +503,18 @@ class MySqlReturnDedupRepository:
             job_id=job_id,
         )
         with self._engine.begin() as connection:
+            scope_id = self._lock_scope(
+                connection,
+                site_id=context.site_id,
+                scope_id=context.report_source_scope_id,
+                store_id=context.store_id,
+            )
             job = self._job(connection, job_id=job_id, lock=True)
-            if job is None or job.site_id != context.site_id:
+            if (
+                job is None
+                or job.site_id != context.site_id
+                or job.report_source_scope_id != scope_id
+            ):
                 raise ReturnDedupNotFound()
             replay = (
                 connection.execute(
@@ -899,17 +929,25 @@ class MySqlReturnDedupRepository:
     def initialization_preview(self, context: CurrentSiteContext) -> dict[str, Any]:
         self._require_manager(context)
         with self._engine.connect() as connection:
-            scope = self._lock_scope(connection, site_id=context.site_id)
+            scope = self._lock_scope(
+                connection,
+                site_id=context.site_id,
+                scope_id=context.report_source_scope_id,
+                store_id=context.store_id,
+            )
             target = connection.execute(
                 sa.text(
                     """
                     SELECT d.id,p.version_id FROM daily_datasets d JOIN
                     dataset_publications p ON p.dataset_id=d.id WHERE d.site_id=:site
-                    AND d.report_type='return_report' ORDER BY d.report_date
+                    AND d.report_type='return_report' AND EXISTS(
+                        SELECT 1 FROM report_dataset_scope_assignments a
+                        WHERE a.dataset_id=d.id AND a.site_id=d.site_id
+                          AND a.report_source_scope_id=:scope) ORDER BY d.report_date
                     DESC,d.id DESC LIMIT 1
                     """
                 ),
-                {"site": context.site_id},
+                {"site": context.site_id, "scope": scope},
             ).one_or_none()
             if target is None:
                 raise ReturnDedupNotFound()
@@ -950,6 +988,7 @@ class MySqlReturnDedupRepository:
                     sa.text(
                         """
                         SELECT id FROM return_dedup_staging_jobs WHERE site_id=:site
+                        AND report_source_scope_id=:scope
                         AND initialization_revision=:revision AND
                         proposed_set_digest=:digest AND status='building' ORDER BY id
                         DESC LIMIT 1
@@ -959,6 +998,7 @@ class MySqlReturnDedupRepository:
                         "site": context.site_id,
                         "revision": self._config_revision(connection, context.site_id),
                         "digest": publication_set_digest(members),
+                        "scope": scope,
                     },
                 ),
                 "published_return_reports": len(members),
@@ -986,6 +1026,14 @@ class MySqlReturnDedupRepository:
                 connection, operation_token=command.operation_token, lock=True
             )
             if replay is not None:
+                selected_scope = self._lock_scope(
+                    connection,
+                    site_id=context.site_id,
+                    scope_id=context.report_source_scope_id,
+                    store_id=context.store_id,
+                )
+                if replay.report_source_scope_id != selected_scope:
+                    raise ReturnDedupIdempotencyConflict()
                 row_digest = connection.scalar(
                     sa.text(
                         "SELECT operation_digest FROM return_dedup_staging_jobs "
@@ -1000,7 +1048,12 @@ class MySqlReturnDedupRepository:
                 ):
                     raise ReturnDedupIdempotencyConflict()
                 return replay
-            scope_id = self._lock_scope(connection, site_id=context.site_id)
+            scope_id = self._lock_scope(
+                connection,
+                site_id=context.site_id,
+                scope_id=context.report_source_scope_id,
+                store_id=context.store_id,
+            )
             members = self._frozen_members(
                 connection,
                 site_id=context.site_id,
@@ -1635,7 +1688,11 @@ class MySqlReturnDedupRepository:
         with self._engine.begin() as connection:
             if frozen.job.initialization_revision is not None:
                 self._lock_initialization(connection, frozen.job.site_id)
-            self._lock_scope(connection, site_id=frozen.job.site_id)
+            self._lock_scope(
+                connection,
+                site_id=frozen.job.site_id,
+                scope_id=frozen.job.report_source_scope_id,
+            )
             job = self._job(connection, job_id=lease.job_id, lock=True)
             if job is None:
                 raise ReturnDedupNotFound()
@@ -1941,7 +1998,12 @@ class MySqlReturnDedupRepository:
         if page < 1 or page_size < 1 or page_size > 100:
             raise ValueError("group pagination is invalid")
         with self._engine.connect() as connection:
-            scope_id = self._lock_scope(connection, site_id=context.site_id)
+            scope_id = self._lock_scope(
+                connection,
+                site_id=context.site_id,
+                scope_id=context.report_source_scope_id,
+                store_id=context.store_id,
+            )
             pointer = (
                 connection.execute(
                     sa.text(
@@ -2050,7 +2112,29 @@ class MySqlReturnDedupRepository:
             raise ReturnDedupIdempotencyConflict()
         if row["safe_result_json"] is None:
             raise ReturnDedupIntegrityError()
-        return MySqlReturnDedupRepository._decision_result(row["safe_result_json"])
+        result = MySqlReturnDedupRepository._decision_result(row["safe_result_json"])
+        selected_scope = MySqlReturnDedupRepository._lock_scope(
+            connection,
+            site_id=context.site_id,
+            scope_id=context.report_source_scope_id,
+            store_id=context.store_id,
+        )
+        if (
+            connection.scalar(
+                sa.text("""
+            SELECT id FROM return_dedup_snapshots WHERE id=:snapshot
+              AND site_id=:site AND report_source_scope_id=:scope
+        """),
+                {
+                    "snapshot": result.snapshot_id,
+                    "site": context.site_id,
+                    "scope": selected_scope,
+                },
+            )
+            is None
+        ):
+            raise ReturnDedupIdempotencyConflict()
+        return result
 
     def decide_group(
         self,
@@ -2077,7 +2161,12 @@ class MySqlReturnDedupRepository:
 
         group_key = bytes.fromhex(command.group_id)
         with self._engine.begin() as connection:
-            scope_id = self._lock_scope(connection, site_id=context.site_id)
+            scope_id = self._lock_scope(
+                connection,
+                site_id=context.site_id,
+                scope_id=context.report_source_scope_id,
+                store_id=context.store_id,
+            )
             pointer = (
                 connection.execute(
                     sa.text(
@@ -2337,7 +2426,12 @@ class MySqlReturnDedupRepository:
             )
             if recovered is not None:
                 return recovered
-            scope_id = self._lock_scope(connection, site_id=context.site_id)
+            scope_id = self._lock_scope(
+                connection,
+                site_id=context.site_id,
+                scope_id=context.report_source_scope_id,
+                store_id=context.store_id,
+            )
             pointer = (
                 connection.execute(
                     sa.text(

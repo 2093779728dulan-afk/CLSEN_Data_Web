@@ -25,7 +25,7 @@ it("retains query, sorting, page and view on return, then clears them at a new i
     return <MemoryRouter initialEntries={["/catalog"]}><CatalogNavigationProvider key={boundary}><Routes><Route path="/catalog" element={<CatalogHomePage canManage />} /><Route path="/catalog/styles/:style_id" element={<Link to="/catalog">返回商品主档</Link>} /></Routes></CatalogNavigationProvider></MemoryRouter>;
   }
   const result = render(<Workspace boundary="site-1" />);
-  await screen.findByRole("heading", { name: "当前批准主档" });
+  await screen.findByRole("button", { name: "刷新商品主档" });
   await userEvent.type(screen.getByLabelText("查找商品"), "商品");
   await userEvent.click(screen.getByRole("combobox", { name: "排序" }));
   await userEvent.keyboard("{End}{Enter}");

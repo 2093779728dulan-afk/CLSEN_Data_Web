@@ -1,3 +1,4 @@
+import { workspaceStoreUrl } from "../../api/businessStore";
 import type { ReactNode } from "react";
 import { History, RefreshCw } from "lucide-react";
 import type { UndoablePublishedMoveResponse, VersionDetailResponse, VersionLineageResponse, VersionSummaryResponse } from "../../api/generated";
@@ -25,8 +26,8 @@ export function VersionHistoryView({ reportDate, reportType, setReportDate, setR
         actions={!batchReviewMode ? <form aria-label="版本筛选" className={css.filters} onSubmit={event => event.preventDefault()}>
           <FormField label="报告日期"><Input onChange={event => setReportDate(event.target.value)} type="date" value={reportDate} /></FormField>
           <FormField label="报表类型"><Select onChange={event => setReportType(event.target.value as ReportType)} value={reportType}><option value="business_report">经营报告</option><option value="return_report">退货报告</option></Select></FormField>
-        </form> : <a className={css.link} href={`/review/batch/${routeBatchReviewRunId}`}>返回批量任务</a>} />
-      {!batchReviewMode && <nav aria-label="版本记录导航" className={css.links}><a className={css.link} href={`/published/${reportDate}?report_type=${reportType}`}>返回日期工作台</a><a className={css.link} href={`/?month=${reportDate.slice(0, 7)}`}>返回总表</a></nav>}
+        </form> : <a className={css.link} href={workspaceStoreUrl(`/review/batch/${routeBatchReviewRunId}`)}>返回批量任务</a>} />
+      {!batchReviewMode && <nav aria-label="版本记录导航" className={css.links}><a className={css.link} href={workspaceStoreUrl(`/published/${reportDate}?report_type=${reportType}`)}>返回日期工作台</a><a className={css.link} href={workspaceStoreUrl(`/?month=${reportDate.slice(0, 7)}`)}>返回总表</a></nav>}
 
       {batchHistory}
       {isViewer && <p className={css["boundary"]}>查看人员仅能读取已发布版本和查看人员可见备注。</p>}
@@ -75,7 +76,7 @@ export function VersionHistoryView({ reportDate, reportType, setReportDate, setR
                 <header className={css["detail-heading"]}>
                   <div><span>版本 #{detail.version_id}</span><h2 id="version-detail-title">v{detail.version_no} · {statusLabel(detail)}</h2></div>
                   <div className={css["detail-actions"]}>
-                    <a className={css.link} href={`/${canManageData ? "review" : "published"}/${detail.report_date}?report_type=${detail.report_type}`}>{detail.is_active_draft && canManageData ? "继续审核草稿" : "返回日期工作台"}</a>
+                    <a className={css.link} href={workspaceStoreUrl(`/${canManageData ? "review" : "published"}/${detail.report_date}?report_type=${detail.report_type}`)}>{detail.is_active_draft && canManageData ? "继续审核草稿" : "返回日期工作台"}</a>
                     <StatusBadge tone={detail.is_current_publication ? "good" : detail.is_active_draft ? "warn" : "quiet"} label={statusLabel(detail)} />
                     {canManageData && detail.is_current_publication && (
                       <Button

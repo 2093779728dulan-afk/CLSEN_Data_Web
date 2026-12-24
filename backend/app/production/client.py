@@ -35,6 +35,8 @@ def production_request(
         "X-Production-Actor": str(context.principal_user_id),
         "X-Production-Roles": ",".join(sorted(context.principal_roles)),
     }
+    if context.store_id is not None:
+        headers["X-Production-Store"] = str(context.store_id)
     if operation_key:
         headers["Idempotency-Key"] = operation_key
     request_id = request_id_context.get()

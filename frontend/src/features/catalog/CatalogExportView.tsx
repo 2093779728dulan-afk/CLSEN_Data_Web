@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { useId } from "react";
 import { ArrowRight, Download, FileSpreadsheet, RefreshCw, Upload } from "lucide-react";
 import { Button, FormField, Input, LinkButton, Spinner, StatusBadge, StatusMessage } from "../../design-system";
@@ -30,7 +31,7 @@ export function CatalogExportView({ current, catalogPublicationRevision, generat
         <div className={styles.body}>
           {state.kind === "idle" && <Button variant="primary" icon={<FileSpreadsheet />} disabled={unknown || busy || !generationReady} onClick={onCreate}>生成候选</Button>}
           {state.kind === "building" && <div className={styles.job} role="status"><strong><Spinner aria-hidden="true" />候选正在准备</strong><span>已尝试 {state.export.attempt_count} / {state.export.max_attempts} 次 · {state.export.worker_available ? "Worker 可用" : "Worker 当前不可用"}</span>{state.export.next_attempt_at && <span>下次重试：{new Date(state.export.next_attempt_at).toLocaleString("zh-CN")}</span>}<small>任务成功前不能下载候选或开始在线审核。</small></div>}
-          {state.kind === "failed" && <div className={styles.job}><strong className={styles.failure}>生成失败：{state.export.failure_reason_code}</strong><span>已尝试 {state.export.attempt_count} / {state.export.max_attempts} 次</span><span>{state.export.worker_available ? "Worker 可用" : "Worker 当前不可用"}</span>{state.export.permissions.can_resume ? <Button icon={<RefreshCw />} disabled={unknown || busy} onClick={onResume}>恢复生成</Button> : <small>当前状态或权限不允许恢复，请联系管理员处理任务。</small>}</div>}
+          {state.kind === "failed" && <div className={styles.job}><strong className={styles.failure}>生成失败：{state.export.failure_reason_code === "catalog_store_access_changed" ? "发起任务的店铺权限已变化，请恢复权限后再手动恢复生成。" : state.export.failure_reason_code}</strong><span>已尝试 {state.export.attempt_count} / {state.export.max_attempts} 次</span><span>{state.export.worker_available ? "Worker 可用" : "Worker 当前不可用"}</span>{state.export.permissions.can_resume ? <Button icon={<RefreshCw />} disabled={unknown || busy} onClick={onResume}>恢复生成</Button> : <small>当前状态或权限不允许恢复，请联系管理员处理任务。</small>}</div>}
           {ready && <div className={styles.job}><strong>候选已生成，尚未批准</strong><Button icon={<RefreshCw />} disabled={unknown || busy || !generationReady} onClick={onCreate}>重新生成候选</Button></div>}
         </div>
       </li>
@@ -39,7 +40,7 @@ export function CatalogExportView({ current, catalogPublicationRevision, generat
         <div className={styles.methods}>
           <section className={styles.online}><header><h4>批量在线修订</h4><StatusBadge tone="quiet" label="推荐" /></header><p>直接检查候选，不需要下载或重新上传。</p>{ready ? <Button variant="primary" icon={<ArrowRight />} disabled={unknown || busy || stale} onClick={onStartOnline}>开始在线审核</Button> : <small>当前候选生成成功后可用。</small>}</section>
           <section><header><h4>目录维护工作簿（六表XLSX）</h4><StatusBadge tone="quiet" label="离线修改" /></header><p hidden>这里只接收系统导出的目录维护工作簿；商品规格表和亚马逊商品清单请到“商品建档”上传。下载当前候选，离线修改后再上传审核；支持明确版本的六表模板；请保留生成信息、表头和身份列，不添加公式。旧模板缺少分类时保持原分类。</p>
-            {state.kind === "ready" && !stale && state.export.permissions.can_download && <LinkButton variant="secondary" reloadDocument download to={`/api/catalog/exports/${state.export.export_id}/file`} icon={<Download/>}>下载目录维护工作簿</LinkButton>}
+            {state.kind === "ready" && !stale && state.export.permissions.can_download && <LinkButton variant="secondary" reloadDocument download to={businessStoreUrl(`/api/catalog/exports/${state.export.export_id}/file`)} icon={<Download/>}>下载目录维护工作簿</LinkButton>}
             {state.kind === "capacity" && <StatusMessage kind="warning" title="超出 XLSX 容量">候选超过 XLSX 容量，请改用在线审核。</StatusMessage>}
             {state.kind === "ready" && !state.export.permissions.can_download && <small>当前账号不能下载此候选。</small>}
             <div className={styles.upload}><FormField label="上传已修改的目录维护工作簿"><Input accept=".xlsx" disabled={unknown || busy} onChange={event => onFileChange(event.target.files?.[0])} type="file" /></FormField>{selectedFile && <p className={styles.selected}>已选择：<strong>{selectedFile.name}</strong></p>}<Button icon={<Upload />} disabled={!selectedFile || unknown || busy} onClick={onUpload}>上传并进入审核</Button></div>

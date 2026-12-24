@@ -654,3 +654,36 @@ it("keeps the orders context through warehouse dispatch and cancellation",async(
  await waitFor(()=>expect(router.state.location.pathname+router.state.location.search).toBe(back));
  expect(api.write).not.toHaveBeenCalled();
 });
+
+
+it("preserves the selected store demand when confirming mixed-order warehouse dispatch",async()=>{
+ warehouseStock();destinationDirectory();
+ const original=api.read.getMockImplementation()!;
+ const mixed={...order,id:"5",store_attribution:"MIXED",order_view:"store",business_number:"SIM-MIXED",destination_id:"901",lines:[{...order.lines![0]!,id:"501",store_demand_id:"701",expected_units:"20",actual_units:"0"}]};
+ api.read.mockImplementation((path,options)=>path==="/api/production/orders/5"?Promise.resolve(mixed):original(path,options));
+ api.write.mockImplementation(path=>Promise.resolve(path.includes("/sources/shipments/check")?{candidates:[],duplicate_document:null}:{...draft,status:"CONFIRMED"}));
+ mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1&source_orders=5");
+ await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));await selectChoice(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"2");
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));await waitFor(()=>expect(screen.getByLabelText("商品1来源订单1")).toHaveValue("501"));
+ await userEvent.click(screen.getByRole("button",{name:"确认已实际发货"}));
+ await waitFor(()=>expect(api.write.mock.calls.find(([path])=>path==="/api/production/shipments")?.[1].body).toMatchObject({sources:[{allocations:[{order_line_id:"501",store_demand_id:"701",units:"2"}]}]}));
+},15000);
+
+
+it("keeps explicit imported cartons through the shared warehouse shipment editor", async () => {
+ warehouseStock(); destinationDirectory();
+ mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");
+ await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));
+ const cartons=[{number:"箱1",items:[{sku_id:"1001",units:"2"}]},{number:"箱2",items:[{sku_id:"1001",units:"3"}]}];
+ api.write.mockResolvedValueOnce({kind:"packing",warehouse_id:"900",owner_id:"1",source_id:"upload-shipments-"+"a".repeat(64),source_digest:"a".repeat(64),filename:"two-box.xlsx",source_layout:"packing_totals",source_profile:"legacy_two_box",source_row_count:1,source_total_units:"5",total_units:"5",rows:[{row:2,sku_id:"1001",units:"5"}],cartons,box_count:2,issues:[],source_rows:[{row:2,sku_code:"QA",sku_id:"1001",units:"5"}]});
+ await selectChoice(screen.getByLabelText("表格格式"),"packing_totals");
+ await userEvent.upload(screen.getByLabelText(/本次导入的XLSX文件/),new File(["fixture"],"two-box.xlsx"));
+ await screen.findByText("完成装箱",{exact:true});
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));
+ expect(screen.getByDisplayValue("箱1")).toBeVisible();expect(screen.getByDisplayValue("箱2")).toBeVisible();
+ await userEvent.click(screen.getByRole("button",{name:"下一步"}));
+ await userEvent.click(screen.getByRole("button",{name:"保存装箱草稿"}));
+ await waitFor(()=>expect(api.write.mock.calls.some(([path,options])=>path==="/api/production/shipments"&&JSON.stringify(options.body.cartons)===JSON.stringify(cartons))).toBe(true));
+},15000);

@@ -1041,6 +1041,55 @@
       "agent_reviewed": true,
       "user_verified": false,
       "review_evidence": "D:\\CLSEN_Analysis\\stocktake-picker-20261212\\three-dialog-integration-20261214\\unified-receiving-20261215\\ci-close-20261215\\visual-baseline-review.json"
+    },
+    {
+      "approved_by": "Codex（用户授权新增Storybook候选，代理视觉审阅）",
+      "reason": "仅新增操作提醒八样例与补登既有FormDialog两样例三档截图；保留原基线，user_verified=false，未接业务页面",
+      "generated_at": "2026-12-23T04:08:12.414Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "patterns-operation-guidance--|design-system-structure-and-navigation--(long-)?form-dialog-template",
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:\\CLSEN_DeploymentPrep_20260914\\fba-negative-160-20261217-03\\post-160-followup\\multi-store-20261218\\import-audit-20261223\\interaction-patterns-04\\preview-result.json"
+    },
+    {
+      "approved_by": "Codex（同批候选状态语义复核）",
+      "reason": "未知结果徽标改为结果待核，保留同批初始三图；仅本次新样例，未改变已确认业务页面，user_verified=false",
+      "generated_at": "2026-12-23T04:14:53.007Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "patterns-operation-guidance--unknown-result",
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:\\CLSEN_DeploymentPrep_20260914\\fba-negative-160-20261217-03\\post-160-followup\\multi-store-20261218\\import-audit-20261223\\interaction-patterns-04\\baseline-result.json"
+    },
+    {
+      "approved_by": "Codex（同批窄屏恢复动作视觉复核）",
+      "reason": "同批新样例：窄屏查询原操作改为独立完整按钮，避免挤成多行；仅unknown-result三图，原图已保留且user_verified=false",
+      "generated_at": "2026-12-23T04:16:58.447Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "patterns-operation-guidance--unknown-result",
+      "agent_reviewed": true,
+      "user_verified": false,
+      "review_evidence": "D:\\CLSEN_DeploymentPrep_20260914\\fba-negative-160-20261217-03\\post-160-followup\\multi-store-20261218\\import-audit-20261223\\interaction-patterns-04\\baseline-result.json"
+    },
+    {
+      "approved_by": "Codex（用户明确要求精简小字，代理视觉审阅）",
+      "reason": "同一017样例精简重复说明和脚注，保留关键错误及业务提示；仅八样例三尺寸，旧图已备份，待用户确认",
+      "generated_at": "2026-12-23T04:22:49.279Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "patterns-operation-guidance--"
+    },
+    {
+      "approved_by": "Codex（用户授权参考Google的卡片设计，代理视觉审阅）",
+      "reason": "同一017卡片改为Material3启发的描边/填充、圆形图标和文本动作；仅八样例三档图，旧图保留，待本批用户体验",
+      "generated_at": "2026-12-23T04:29:43.185Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "patterns-operation-guidance--"
     }
   ]
 }

@@ -30,14 +30,25 @@ from app.catalog.listing_sources import (
     register_listing,
 )
 from app.catalog.listing_table import MAX_LISTING_BYTES, read_listing_workbook
+from app.catalog.resource_access import require_import_access
 from app.catalog.upload_service import parse_catalog_upload_metadata
 from app.config import StorageSettings
 from app.imports.storage import LocalContentStore
 
+
+def listing_read_boundary(
+    request: Request, context: CatalogReadContext, engine: CatalogEngine
+) -> None:
+    identity = request.path_params.get("import_id")
+    if identity is not None:
+        with engine.connect() as connection:
+            require_import_access(connection, context, int(identity))
+
+
 router = APIRouter(
     prefix="/api/catalog/listing-sources",
     tags=["catalog"],
-    dependencies=[Depends(require_catalog_session)],
+    dependencies=[Depends(require_catalog_session), Depends(listing_read_boundary)],
 )
 
 
@@ -108,6 +119,7 @@ async def upload_listing(
                 parsed=parsed,
                 stored=stored,
                 filename=unquote(original_filename),
+                store_id=context.store_id,
             )
         )
     except ApiError:
@@ -134,6 +146,7 @@ def detail(
                 site=context.site_id,
                 import_id=import_id,
                 history_page=history_page,
+                context=context,
             )
         )
     except Exception as error:
@@ -153,6 +166,12 @@ def preview(
     require_enabled(request)
     require_matching_token(idempotency_key, body.operation_token)
     try:
+        if context.store_id is not None and any(
+            scope != context.report_source_scope_id for scope in body.bindings.values()
+        ):
+            raise ApiError(
+                403, "report_source_scope_forbidden", "只能选择当前店铺报表来源。"
+            )
         return catalog_json(
             preview_listing(
                 engine,
@@ -177,12 +196,19 @@ def compare(
     require_catalog_manager(context)
     require_enabled(request)
     try:
+        if context.store_id is not None and any(
+            scope != context.report_source_scope_id for scope in body.values()
+        ):
+            raise ApiError(
+                403, "report_source_scope_forbidden", "只能选择当前店铺报表来源。"
+            )
         return catalog_json(
             read_listing(
                 engine,
                 site=context.site_id,
                 import_id=import_id,
                 bindings_override=body,
+                context=context,
             )
         )
     except Exception as error:
@@ -222,6 +248,9 @@ def style_platform_status(
                 site_id=context.site_id,
                 catalog_version_id=base,
                 style_id=style_id,
+                scope_id=(context.report_source_scope_id or 0)
+                if context.store_id is not None
+                else None,
             )
             result.pop("blocked_keys", None)
             return catalog_json(result | {"catalog_publication_revision": revision})

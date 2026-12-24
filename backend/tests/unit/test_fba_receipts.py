@@ -1,4 +1,5 @@
 import csv
+import json
 from io import BytesIO, StringIO
 from typing import Any, cast
 
@@ -12,6 +13,18 @@ from app.production.fba_receipts import (
     parse_review,
     parse_review_payload,
 )
+
+
+def test_large_duplicate_groups_keep_all_original_rows_without_quadratic_arrays() -> (
+    None
+):
+    result = parse_receipts(report(*[{} for _ in range(1000)]))
+    assert len(result["rows"]) == 1000
+    assert result["net_units"] == "10000"
+    assert len({row["fingerprint"] for row in result["rows"]}) == 1
+    assert all(row["same_file_candidate_count"] == 999 for row in result["rows"])
+    assert all(row["same_file_candidates"] == [] for row in result["rows"])
+    assert len(json.dumps(result).encode()) < 1_000_000
 
 
 def test_unified_draft_export_reimport_preserves_sources_and_tracks_edits() -> None:
@@ -369,3 +382,22 @@ def test_history_ignore_roundtrip_keeps_server_cutoff_and_blocks_reactivation() 
     book.close()
     with pytest.raises(ApiError):
         parse_review_payload(changed.getvalue(), batch)
+
+
+def test_compact_duplicates_are_not_automatically_prepared() -> None:
+    from app.production.fba_receipts import prepare_receipt_decisions
+
+    row = {
+        **parse_receipts(report({}))["rows"][0],
+        "identity": {"tracked": True},
+        "existing_candidates": [],
+        "bindings": [{"id": "1", "received_units": "0", "units": "100"}],
+        "same_file_candidates": [],
+        "same_file_candidate_count": 4999,
+    }
+    assert (
+        prepare_receipt_decisions(
+            {"id": "1", "rows": [row], "resolved": [], "decisions": [], "issues": []}
+        )
+        == []
+    )

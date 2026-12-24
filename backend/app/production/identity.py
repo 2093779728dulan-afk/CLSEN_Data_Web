@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import cast
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
@@ -14,6 +15,18 @@ from app.config import Settings
 from app.site_context import CurrentSiteContext
 
 
+def require_selected_report_scope(context: CurrentSiteContext, scope: int) -> None:
+    if context.store_id is not None:
+        if context.report_source_scope_id is None:
+            raise ApiError(
+                409, "store_reports_uninitialized", "该店铺尚未接入日报来源。"
+            )
+        if scope != context.report_source_scope_id:
+            raise ApiError(
+                403, "production_store_forbidden", "该平台来源不属于当前有权店铺。"
+            )
+
+
 def configured_warehouse_product_scope(
     settings: Settings,
     context: CurrentSiteContext,
@@ -21,6 +34,27 @@ def configured_warehouse_product_scope(
     directory: dict[str, object],
 ) -> dict[str, object] | None:
     """Use an explicit local warehouse binding when source-sheet mode is absent."""
+    if context.store_id is not None:
+        if context.report_source_scope_id is None or directory.get("type") not in {
+            "OWN",
+            "FACTORY",
+            "THIRD_PARTY",
+        }:
+            return None
+        try:
+            return warehouse_product_scope(
+                engine,
+                context,
+                warehouse_id=str(directory["id"]),
+                report_source_scope_id=context.report_source_scope_id,
+            )
+        except ApiError as error:
+            if (
+                cast(dict[str, object], error.detail).get("code")
+                != "catalog_refresh_required"
+            ):
+                raise
+            return None
     if not settings.production_inventory_source_root:
         return None
     path = (
@@ -61,6 +95,7 @@ def warehouse_product_scope(
     report_source_scope_id: int,
 ) -> dict[str, object]:
     """Read one publication and its members in a single statement."""
+    require_selected_report_scope(context, report_source_scope_id)
     with engine.connect() as connection:
         rows = (
             connection.execute(
@@ -104,6 +139,7 @@ def catalog_for_report_scope(
     report_source_scope_id: int,
 ) -> dict[str, dict[str, str | None]]:
     """Select approved shop members without changing warehouse identities."""
+    require_selected_report_scope(context, report_source_scope_id)
     with engine.connect() as connection:
         scope = connection.scalar(
             sa.text(
@@ -200,7 +236,7 @@ def production_skus(
         return {}
     style_status = {style.style_id: style.status for style in catalog.styles}
     style_codes = {style.style_id: style.style_code for style in catalog.styles}
-    return {
+    items = {
         str(sku.sku_id): {
             "sku_id": str(sku.sku_id),
             "style_id": str(sku.style_id),
@@ -225,6 +261,10 @@ def production_skus(
         }
         for sku in catalog.skus
     }
+    from app.catalog.ownership import scope_catalog_items
+
+    with engine.connect() as connection:
+        return scope_catalog_items(connection, context, items, all_accessible=True)
 
 
 def resolve_standard_codes(
@@ -253,9 +293,10 @@ def resolve_standard_codes(
                 connection.scalars(
                     sa.text(
                         "SELECT id FROM report_source_scopes WHERE site_id=:site "
-                        "AND marketplace_scope_code='amazon_us'"
+                        "AND marketplace_scope_code='amazon_us' "
+                        "AND (:scope IS NULL OR id=:scope)"
                     ),
-                    {"site": context.site_id},
+                    {"site": context.site_id, "scope": context.report_source_scope_id},
                 )
             )
         )
@@ -267,33 +308,33 @@ def resolve_standard_codes(
             )
         mappings = (
             []
-            if demo
+            if demo or not scope_ids
             else connection.execute(
                 sa.text(
                     "SELECT m.seller_sku_match_bytes,m.sku_id FROM "
                     "product_catalog_mappings m JOIN report_source_scopes s ON "
                     "s.id=m.report_source_scope_id AND s.site_id=m.site_id WHERE "
                     "m.site_id=:site AND m.catalog_version_id=:version AND "
-                    "s.marketplace_scope_code='amazon_us'"
+                    "s.marketplace_scope_code='amazon_us' "
+                    "AND m.report_source_scope_id=:scope"
                 ),
-                {"site": context.site_id, "version": version},
+                {"site": context.site_id, "version": version, "scope": scope_ids[0]},
             )
             .mappings()
             .all()
         )
+        candidates_by_code: dict[bytes, set[str]] = {}
+        for row in mappings:
+            candidates_by_code.setdefault(
+                bytes(row["seller_sku_match_bytes"]), set()
+            ).add(str(row["sku_id"]))
+        for sku_id, value in catalog.items():
+            if value.get("code"):
+                key = seller_sku_match_v1(str(value["code"])).utf8
+                candidates_by_code.setdefault(key, set()).add(sku_id)
         for code in codes:
             key = seller_sku_match_v1(code).utf8
-            candidates = {
-                str(row["sku_id"])
-                for row in mappings
-                if bytes(row["seller_sku_match_bytes"]) == key
-            }
-            candidates.update(
-                sku_id
-                for sku_id, value in catalog.items()
-                if value.get("code")
-                and seller_sku_match_v1(str(value["code"])).utf8 == key
-            )
+            candidates = candidates_by_code.get(key, set())
             if len(candidates) == 1:
                 sku = catalog.get(next(iter(candidates)))
                 if sku is not None and sku["status"] == "active":

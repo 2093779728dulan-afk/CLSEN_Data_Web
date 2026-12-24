@@ -26,7 +26,7 @@ def test_inactive_site_does_not_commit_authentication_or_start_advance() -> None
         ),
         pytest.raises(ApiError),
     ):
-        _advance_principal(principal, session, engine)
+        _advance_principal(principal, session, engine, MagicMock())
     session.commit.assert_not_called()
     session.close.assert_not_called()
 

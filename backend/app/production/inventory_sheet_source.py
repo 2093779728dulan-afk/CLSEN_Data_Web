@@ -39,6 +39,10 @@ def load_sheet_source(
         raise ApiError(
             409, "sheet_source_scope_invalid", "资料核对范围与当前本地站点不一致。"
         )
+    if context.store_id is not None and str(
+        source.get("report_source_scope_id")
+    ) != str(context.report_source_scope_id):
+        return None
     with engine.connect() as connection:
         scope = connection.execute(
             sa.text(

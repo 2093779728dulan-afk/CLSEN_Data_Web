@@ -54,7 +54,7 @@ it("shows historical transit separately from system batches and filters by wareh
  expect(screen.queryByRole("region",{name:"历史在途"})).not.toBeInTheDocument();
  await userEvent.selectOptions(screen.getByRole("combobox",{name:"仓库"}),"8");
  expect(await screen.findByRole("region",{name:"历史在途"})).toBeVisible();
- await userEvent.type(screen.getByRole("textbox",{name:"订单号 / 款号"}),"2205");
+ await userEvent.type(screen.getByRole("textbox",{name:"订单号或款号"}),"2205");
  await userEvent.click(screen.getByRole("button",{name:"搜索"}));
  expect(within(screen.getByRole("region",{name:"历史在途"})).getByText("历史待核 11 件")).toBeVisible();
  await userEvent.selectOptions(screen.getByRole("combobox",{name:"生产工厂"}),"1");
@@ -156,7 +156,7 @@ it("clears applied search, factory, and warehouse together while retaining both 
   expect(screen.queryByText("PO-2")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", {name:"清空筛选"}));
   expect(await screen.findByText("PO-2")).toBeVisible();
-  expect(screen.getByRole("textbox", {name:"订单号 / 款号"})).toHaveValue("");
+  expect(screen.getByRole("textbox", {name:"订单号或款号"})).toHaveValue("");
   expect(screen.getByRole("combobox", {name:"生产工厂"})).toHaveValue("");
   expect(screen.getByRole("combobox", {name:"仓库"})).toHaveValue("");
 });

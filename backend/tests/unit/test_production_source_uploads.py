@@ -291,3 +291,46 @@ def test_zip_expansion_is_bounded_before_excel_parsing() -> None:
     with pytest.raises(ApiError) as oversized:
         validate_upload("x.xlsx", stream.getvalue())
     assert oversized.value.status_code == 413
+
+
+def test_same_actor_store_switch_keeps_uploads_and_old_sources_separate(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+    from app.production.source_registry import registered_sources, uploaded_source
+
+    raw = workbook()
+    old = upload(tmp_path, raw=raw)
+    old_id = str(cast(dict[str, object], old["item"])["source_id"])
+    guangzhou = replace(
+        context(), store_id=11, report_source_scope_id=21, is_legacy_store=True
+    )
+    wuhan = replace(context(), store_id=12, report_source_scope_id=22)
+    assert (
+        uploaded_source(tmp_path, guangzhou, old_id, "orders")["filename"]
+        == "虚构核对.xlsx"
+    )
+    with pytest.raises(ApiError) as denied:
+        uploaded_source(tmp_path, wuhan, old_id, "orders")
+    assert denied.value.status_code == 404
+    assert registered_sources(tmp_path, wuhan) == []
+    imported = cast(
+        dict[str, object],
+        asyncio.run(
+            source_draft_upload(
+                "orders", request(tmp_path, raw), wuhan, filename="武汉虚构.xlsx"
+            )
+        ),
+    )
+    assert imported["duplicate"] is False
+    assert (
+        uploaded_source(tmp_path, wuhan, old_id, "orders")["filename"]
+        == "武汉虚构.xlsx"
+    )
+    assert (
+        uploaded_source(tmp_path, guangzhou, old_id, "orders")["filename"]
+        == "虚构核对.xlsx"
+    )
+    assert [
+        row["business_store_id"] for row in registered_sources(tmp_path, wuhan)
+    ] == [12]

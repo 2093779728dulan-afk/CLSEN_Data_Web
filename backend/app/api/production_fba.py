@@ -5,6 +5,7 @@ import base64
 import hashlib
 import logging
 from collections.abc import Collection
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import unquote
@@ -152,6 +153,21 @@ def send(
     from app.api.production import _stock_command
 
     payload = dict(body)
+    if (
+        command == "scopes"
+        and "owner_id" not in payload
+        and "owner_name" not in payload
+    ):
+        from app.production.inventory_scope import default_opening_scope
+
+        configured = default_opening_scope(request.app.state.settings)
+        if configured is None:
+            raise ApiError(
+                409,
+                "inventory_scope_unconfigured",
+                "库存初始化范围尚未配置，请联系管理员。",
+            )
+        payload.update(configured)
     if command in {"action-reverse", "batch-confirm"}:
         reference_field = "action_id" if command == "action-reverse" else "batch_id"
         reference = str(payload.get(reference_field, ""))
@@ -429,6 +445,25 @@ def receipt_product_setup(
     }
 
 
+@router.get("/opening-context")
+def opening_context(
+    request: Request, context: CatalogReadContext, warehouse_id: int = Query(gt=0)
+) -> dict[str, object]:
+    from app.production.inventory_scope import default_opening_scope
+
+    # The existing directory authority checks warehouse/store access first.
+    warehouse = cast(
+        dict[str, Any],
+        production_request(
+            request.app.state.settings, context, "GET", f"warehouses/{warehouse_id}"
+        ),
+    )
+    if warehouse.get("type") != "FBA":
+        raise ApiError(422, "fba_warehouse_required", "请选择FBA仓库。")
+    configured = default_opening_scope(request.app.state.settings)
+    return {"state": "ready" if configured else "not_configured"}
+
+
 @router.get("/state")
 def state(
     request: Request,
@@ -694,7 +729,12 @@ async def upload_daily(
     scope = cast(dict[str, Any], read(request, context, f"fba-scopes/{scope_id}"))
     if report_date.isoformat() <= str(scope["cutoff_on"]):
         raise ApiError(409, "fba_report_cutoff", "日报日期须晚于本仓期初截止日期。")
+    source_scope = int(scope["report_source_scope_id"])
+    if context.store_id is not None and context.report_source_scope_id != source_scope:
+        raise ApiError(403, "fba_store_forbidden", "该FBA范围不属于所选店铺。")
+    context = replace(context, report_source_scope_id=source_scope)
     result = await upload_workbench_import(
+        context,
         request,
         principal,
         engine,
@@ -840,7 +880,12 @@ def published_daily_status(
         if str(report_date) <= str(scope["cutoff_on"]):
             continue
         warehouse = str(scope["warehouse_id"])
-        result = cast(dict[str, Any], state(request, context, int(warehouse), engine))
+        result = cast(
+            dict[str, Any],
+            state(
+                request, context, int(warehouse), engine, stock_projection="balances"
+            ),
+        )
         issues = list(result["daily"][str(scope["id"])]["issues"])
         ambiguous = (
             sum(

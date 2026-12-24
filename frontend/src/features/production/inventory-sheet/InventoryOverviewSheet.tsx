@@ -89,7 +89,7 @@ function periodHeading(period: 'month' | 'quarter' | 'year', range: Range): stri
   return `${year}年`;
 }
 
-function makeGroups(cutoff: string, weekView: WeekView, periodViews: PeriodViews, cumulativeFrom = cutoff): Group[] {
+function makeGroups(cutoff: string, weekView: WeekView, periodViews: PeriodViews, cumulativeFrom = cutoff, domesticName = '国内仓'): Group[] {
   const all = { start: cumulativeFrom, end: cutoff };
   const groups: Group[] = [
     {
@@ -102,7 +102,7 @@ function makeGroups(cutoff: string, weekView: WeekView, periodViews: PeriodViews
     {
       key: 'inventory', label: `库存 ${dateHeading({ start: cutoff, end: cutoff })}`, tone: 'inventory', defaultKeys: ['domestic', 'available', 'transit'],
       columns: [
-        { key: 'domestic', label: '广州成品仓', heading: '成品仓库存', detail: 'stock', range: { start: cutoff, end: cutoff } },
+        { key: 'domestic', label: domesticName, heading: '成品仓库存', detail: 'stock', range: { start: cutoff, end: cutoff } },
         { key: 'available', label: '可售', heading: '美国FBA', detail: 'stock', range: { start: cutoff, end: cutoff } },
         { key: 'transit', label: '在途', heading: '美国FBA', detail: 'transit', range: { start: cutoff, end: cutoff } },
         { key: 'unsellable', label: '不可售', heading: '美国FBA', detail: 'stock', range: { start: cutoff, end: cutoff } },
@@ -226,15 +226,6 @@ function DateNavigation({ date, maxDate, onDateChange, jumpTo, prepare }: {
   const unit = { week: '周', month: '个月', quarter: '季度', year: '年' }[period];
   const previous = periodTarget(date, period, -1, maxDate);
   const next = periodTarget(date, period, 1, maxDate);
-  useEffect(() => {
-    const readNeighbors = () => prepare([previous, next].filter((value): value is string => Boolean(value)));
-    if (window.requestIdleCallback) {
-      const idle = window.requestIdleCallback(readNeighbors, { timeout: 1000 });
-      return () => window.cancelIdleCallback(idle);
-    }
-    const timeout = window.setTimeout(readNeighbors, 150);
-    return () => window.clearTimeout(timeout);
-  }, [previous, next, prepare]);
   return <div className="date-controls" role="group" aria-label="周期日期导航">
     <label className="period-picker" title={PERIOD_LABELS[period]}>
       <CalendarDays size={16} aria-hidden="true" />
@@ -266,6 +257,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
   const reads = useRef(new SheetReads(productionReads));
   useEffect(() => () => reads.current.clear(), []);
   const data = snapshot?.data;
+  const domesticName = data?.resolved_scope.domestic.warehouse_name?.trim() || '国内仓';
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
@@ -440,13 +432,13 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     for (const key of keys) reads.current.prefetch(key);
   }, [settingsDirty, saving, saveUnknown, data, requestQueryText, queryText]);
   const filtered = useMemo(() => catalog, [catalog]);
-  const allGroups = useMemo(() => makeGroups(cutoff, weekView, periodViews, data?.cumulative_from ?? cutoff).map(group => ({
+  const allGroups = useMemo(() => makeGroups(cutoff, weekView, periodViews, data?.cumulative_from ?? cutoff, domesticName).map(group => ({
     ...group, columns: group.columns.map(column => {
       const labels = [...new Set(data?.rows.flatMap(row => row.values[column.key]?.evidence ? [row.values[column.key]!.evidence!.label] : []) ?? [])];
       const hasBalance = data?.rows.some(row => row.values[column.key]?.value != null && BigInt(row.values[column.key]!.value!) !== 0n);
       return labels.length === 1 && !hasBalance ? { ...column, label: column.key === 'dispatched' ? '装箱已发' : labels[0]! } : column;
     }),
-  })), [cutoff, weekView, periodViews, data]);
+  })), [cutoff, weekView, periodViews, data, domesticName]);
   const groups = allGroups.map(group => ({
     ...group,
     columns: group.defaultKeys && !expandedGroups.includes(group.key)
@@ -658,7 +650,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     const range = column.range ?? periodRanges!.current;
     const label = column.comparison
       ? `${{ units: '销量', returns: '退货', net: '净销量' }[column.comparison.metric]} · ${column.headerLabel ?? column.heading}`
-      : column.key === 'domestic' ? '广州成品仓库存'
+      : column.key === 'domestic' ? `${domesticName}库存`
       : column.detail === 'stock' || column.detail === 'transit' ? `美国FBA${column.label}` : column.label;
     const request: OpenDetail = { rowId: row.id, type: column.comparison ? 'comparison' : column.detail!,
       key: column.key, label, range,
@@ -700,8 +692,8 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
     const command = changes ? 'alerts' : 'styles';
     const ticket = gate.current.begin([command], generation);
     const path = '/api/production/inventory/display-settings';
-    const body = { expected_revision: data.settings.revision, style_ids: styleIds,
-      ...(changes ? { sku_alert_settings: { [data.resolved_scope.fba.id]: changes } } : {}) };
+    const body = { expected_revision: data.settings.revision,
+      ...(changes ? { sku_alert_settings: { [data.resolved_scope.fba.id]: changes } } : { style_ids: styleIds }) };
     const operationKey = operationKeys.current.forCommand(command, path, body);
     setSaving(true);
     try {
@@ -867,7 +859,7 @@ function SheetTable({ scopeQuery, defaultDate, today }: { scopeQuery: string; de
       </div>
     </div>
     {leave.prompt}
-    {stylePicker && data && <StyleDisplayPicker styles={data.display_styles} selected={data.settings.style_ids} busy={saving || updating} unknown={saveUnknown} save={ids => saveSettings(ids)} close={() => setStylePicker(false)} onDirtyChange={setSettingsDirty} />}
+    {stylePicker && data && <StyleDisplayPicker scope={data.settings.style_selection_scope} styles={data.display_styles} selected={data.settings.style_ids} busy={saving || updating} unknown={saveUnknown} save={ids => saveSettings(ids)} close={() => setStylePicker(false)} onDirtyChange={setSettingsDirty} />}
     {sourceOpen && data && <section className="source-review" aria-label="数据来源与口径">
       <div className="detail-header"><h3>数据来源与口径</h3><Button variant="quiet" icon={<X size={16} />} aria-label="关闭数据来源" onClick={() => setSourceOpen(false)} /></div>
       <dl className="source-fields"><div><dt>统计截止</dt><dd>{cutoff}</dd></div><div><dt>报告时区</dt><dd>{data.reporting_timezone}</dd></div><div><dt>读取版本</dt><dd>{data.version}</dd></div></dl>

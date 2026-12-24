@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { Disclosure } from "../../design-system";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
@@ -9,7 +10,7 @@ import { CatalogListingSourcePage } from "./CatalogListingSourcePage";
 import { skuSuggestion } from "./catalogReviewSuggestions";
 import { workflowLabel } from "./catalogImportState";
 
-type Source = { source_name: string; report_source_scope_id?: number; channel_evidence?: string; rows: { style_code: string; color: string; size: string; formal_sku?: string | null; selected_sku_id?: number }[] };
+type Source = { product_attribution?:"store"|"unassigned"; source_name: string; report_source_scope_id?: number; channel_evidence?: string; rows: { style_code: string; color: string; size: string; formal_sku?: string | null; selected_sku_id?: number }[] };
 type Preview = { catalog_publication_revision: number; counts: Record<string, number>; blocking_fields: number; format_adjustments?: { source_row: number; location: string; field: string; before: string; after: string; reason: string }[]; observations: { source_row: number; style_code: string; color: string; size: string; action: string; sku_id?: string; formal_sku?: string | null; code_status?: string }[] };
 function readableError(reason: unknown, fallback: string) { return reason instanceof Error && /[\u3400-\u9fff]/.test(reason.message) ? reason.message : fallback; }
 
@@ -32,6 +33,7 @@ export function CatalogSpecificationSourcePage({embedded=false,onGuardChange,onR
   const [sourceName, setSourceName] = useState("");
   const [scopes, setScopes] = useState<{ id: number; seller_account_display_name: string; marketplace_scope_code: string }[]>([]);
   const [scope, setScope] = useState("");
+  const [attribution,setAttribution]=useState<"store"|"unassigned">("store");
   const [evidence, setEvidence] = useState("");
   const [text, setText] = useState(() => { const q = new URLSearchParams(window.location.search); return "款号\t颜色\t尺码\t正式SKU\n" + (q.get("style") ? `${q.get("style")}\t${q.get("color") ?? ""}\t${q.get("size") ?? ""}\t` : ""); });
   const [format, setFormat] = useState<"csv" | "tsv" | "xlsx">("tsv");
@@ -83,10 +85,11 @@ export function CatalogSpecificationSourcePage({embedded=false,onGuardChange,onR
   async function check(name: string, content: string, kind: "csv" | "tsv" | "xlsx", ticket: number) {
     if (!name.trim() || name.length > 128) throw new Error("资料名称不能为空且最多128个字符，请修改名称或缩短文件名。");
     if (!content.trim()) throw new Error("表格为空，请填写表头和至少一行规格。");
-    const { preview: checked, ...parsed } = await writeApi<Source & { preview?: Preview }>("/api/catalog/production-sources/parse", { idempotent: false, body: { source_name: name, content, format: kind } });
+    const { preview: checked, ...parsed } = await writeApi<Source & { preview?: Preview }>("/api/catalog/production-sources/parse", { idempotent: false, body: { source_name: name, content, format: kind, product_attribution:attribution } });
     if (ticket !== epoch.current) return;
-    if (scope && !evidence.trim()) throw new Error("已选择渠道账号，请填写渠道关联依据后重新预览。表格内容已保留。");
-    if (scope) { parsed.report_source_scope_id = Number(scope); parsed.channel_evidence = evidence; }
+    if (scope && attribution!=="unassigned" && !evidence.trim()) throw new Error("已选择渠道账号，请填写渠道关联依据后重新预览。表格内容已保留。");
+    parsed.product_attribution=attribution;
+    if (scope && attribution!=="unassigned") { parsed.report_source_scope_id = Number(scope); parsed.channel_evidence = evidence; }
     const result = !scope && checked ? checked : await writeApi<Preview>("/api/catalog/production-sources/preview", { idempotent: false, body: parsed });
     if (ticket === epoch.current) { setSource(parsed); setPreview(result); setPending(undefined);return {source:parsed,preview:result}; }
   }
@@ -143,7 +146,7 @@ export function CatalogSpecificationSourcePage({embedded=false,onGuardChange,onR
       {!embedded&&<Link className={styles.action} to="/catalog/production-sources?entry=amazon-listing">导入亚马逊商品清单（Seller SKU／ASIN／FNSKU）</Link>}
       <Disclosure aria-label="建档填写说明"><summary>模板与填写帮助</summary>
         <p>适用于新商品建档或已有款式补充颜色、尺码。已有完整规格可在<Link to="/catalog">商品目录</Link>查找；件数、库位和收发记录请到<Link to="/production/stock">库存管理</Link>办理。</p>
-        <LinkButton variant="secondary" reloadDocument to="/api/catalog/production-sources/template" download>下载商品建档模板（XLSX）</LinkButton>
+        <LinkButton variant="secondary" reloadDocument to={businessStoreUrl("/api/catalog/production-sources/template")} download>下载商品建档模板（XLSX）</LinkButton>
         <p hidden>一行填写一个“款号＋颜色＋尺码”，不要填写各尺码的库存数量。模板已设为文本格式；从原表粘贴时请仅粘贴值，保留前导零。</p>
         <div className={styles.workflow}>
           <div><strong>款号、颜色、尺码 · 必填</strong><p hidden>按已核实的原文填写。可确定的格式差异自动整理，并展示原值对照；优先沿用已有主档写法，新颜色仍需审核确认。</p></div>
@@ -153,6 +156,7 @@ export function CatalogSpecificationSourcePage({embedded=false,onGuardChange,onR
         <Disclosure><summary>统一格式要求</summary><p hidden>款号、颜色、尺码均用文本单元格，空格及全角英数字可整理为标准写法，颜色和尺码统一大小写；原文始终保留。正式SKU逐字保留，不自动改码。不可见字符、乱码、多个主档写法冲突仍须核对；不会合并相似颜色。字体、字号和列宽不影响识别。</p></Disclosure>
       </Disclosure>
       <div className={styles.methodTabs} role="group" aria-label="填写方式"><Button variant={inputMode==='sku'?'primary':'secondary'} disabled={locked} onClick={()=>setInputMode('sku')}>按SKU填写</Button><Button variant={inputMode==='columns'?'primary':'secondary'} disabled={locked} onClick={()=>setInputMode('columns')}>分列填写或导入</Button></div>
+      <FormField label="商品归属"><Select disabled={locked} value={attribution} onChange={event=>{changed();setAttribution(event.target.value as "store"|"unassigned");setScope("");}}><option value="store">当前店铺商品</option><option value="unassigned">无店铺货物</option></Select></FormField>
       {inputMode==='sku'?<section className={styles.manualEntry}><h3>填写SKU，系统补齐规格</h3><FormField label={embedded && scope ? "Seller SKU清单（每行一个）" : "SKU清单（每行一个）"}><textarea rows={6} disabled={locked} value={skuText} placeholder={'1101-Navy-L\n1101-Navy-M'} onChange={event=>{changed();const value=event.target.value;setSkuText(value);setFormat('tsv');if(!sourceName)setSourceName(`手工建档-${new Date().toLocaleDateString('en-CA')}`);setText('款号\t颜色\t尺码\t正式SKU\n'+value.split(/\r?\n/).filter(Boolean).map(code=>{const spec=skuSuggestion(code);return spec?`${spec.style_code}\t${spec.color}\t${spec.size}\t${code}`:'';}).join('\n'));}}/></FormField><Disclosure><summary>资料名称（可选修改）</summary><FormField label="资料名称（必填）"><Input disabled={locked} value={sourceName} onChange={event=>{changed();setSourceName(event.target.value);}}/></FormField></Disclosure></section>:<>
       <FormField label="资料名称（必填）"><Input disabled={locked} value={sourceName} onChange={event => { changed(); setSourceName(event.target.value); }} /></FormField>
       <FormField label="选择规格表（选填）" hint="选择后自动检查。单页XLSX或UTF-8 CSV/TSV，最多1MB、1000行；表头依次为款号、颜色、尺码，可选第四列正式SKU。编码和规格须为文本。"><input type="file" accept=".xlsx,.csv,.tsv" disabled={locked} onChange={event => { const selected = event.target.files?.[0]; event.target.value = ""; void file(selected); }} /></FormField>
@@ -161,7 +165,7 @@ export function CatalogSpecificationSourcePage({embedded=false,onGuardChange,onR
         <label>分隔格式 <select disabled={locked} value={format} onChange={event => { changed(); setFormat(event.target.value as "csv" | "tsv"); }}><option value="tsv">表格制表符 / TSV</option><option value="csv">逗号 / CSV</option></select></label>
       </>}
       </>}
-      {embedded && scopes.length === 1 ? <p>店铺 {scopes[0]!.seller_account_display_name} · {inputMode === "sku" ? "本次SKU作为本店Seller SKU，随建档确认关联" : "批准后归入本店"}</p> : scopes.length === 1 && (!scope || scope === String(scopes[0]!.id)) ? <label><input type="checkbox" checked={!!scope} disabled={locked} onChange={event => { changed(); setScope(event.target.checked ? String(scopes[0]!.id) : ""); }} />关联平台商品资料（选填）</label> : <FormField label="渠道账号/站点（选填）" hint="仅在有渠道依据时选择；否则正式编码可审核，渠道关联保持待核。"><Select disabled={locked} value={scope} onChange={event => { changed(); setScope(event.target.value); }}><option value="">暂不申请渠道关联</option>{scopes.map(item => <option key={item.id} value={item.id}>{item.seller_account_display_name} · {item.marketplace_scope_code}</option>)}</Select></FormField>}
+      {attribution==="unassigned"?<p>明确无店铺货物，不建立平台店铺关联。</p>:embedded && scopes.length === 1 ? <p>店铺 {scopes[0]!.seller_account_display_name} · {inputMode === "sku" ? "本次SKU作为本店Seller SKU，随建档确认关联" : "批准后归入本店"}</p> : scopes.length === 1 && (!scope || scope === String(scopes[0]!.id)) ? <label><input type="checkbox" checked={!!scope} disabled={locked} onChange={event => { changed(); setScope(event.target.checked ? String(scopes[0]!.id) : ""); }} />关联平台商品资料（选填）</label> : <FormField label="渠道账号/站点（选填）" hint="仅在有渠道依据时选择；否则正式编码可审核，渠道关联保持待核。"><Select disabled={locked} value={scope} onChange={event => { changed(); setScope(event.target.value); }}><option value="">暂不申请渠道关联</option>{scopes.map(item => <option key={item.id} value={item.id}>{item.seller_account_display_name} · {item.marketplace_scope_code}</option>)}</Select></FormField>}
       {scope && !(embedded && scopes.length === 1) && <FormField label="渠道关联依据（必填）"><Input disabled={locked} value={evidence} onChange={event => { changed(); setEvidence(event.target.value); }} placeholder="如本账号Seller SKU清单及核对说明" /></FormField>}
       <Button hidden={embedded&&!!onPrimaryAction} variant="primary" disabled={locked || !sourceName.trim() || Boolean(scope && !evidence.trim())} onClick={() => void prepare(inputMode==='sku')}>{inputMode==='sku'?'检查并进入审核':'预览商品候选'}</Button>
       {busy && <p role="status">正在检查或处理资料，请等待结果…</p>}

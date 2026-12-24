@@ -108,6 +108,10 @@ vi.mock("../features/products/ProductLedgerPage", () => ({
   ProductLedgerPage: ({ today }: { today: string }) => <main data-testid="product-ledger-route" data-today={today}><h1>产品总表</h1></main>,
 }));
 
+vi.mock("../features/products/SalesReportsPage", () => ({
+  SalesReportsPage: ({ today }: { today: string }) => <main data-testid="sales-reports-route" data-today={today}><h1>经营报表</h1></main>,
+}));
+
 vi.mock("../features/products/ProductDetailPage", () => ({
   ProductDetailPage: ({ today }: { today: string }) => <main data-testid="product-detail-route" data-today={today}><h1>产品详情</h1></main>,
 }));
@@ -236,6 +240,7 @@ describe("App", () => {
     vi.stubGlobal("fetch", vi.fn((input: string | URL | Request) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (path.includes("/api/auth/me")) return Promise.resolve(response(currentUser));
+      if (path === "/api/stores") return Promise.resolve(response({ items: [], configured: false }));
       if (path === "/api/catalog/production-sources/capabilities") return Promise.resolve(response({ scopes: [] }));
       if (path.startsWith("/api/catalog/imports?")) return Promise.resolve(response({ items: [], has_next: false }));
       if (path === "/api/catalog/styles?contract_version=2") return Promise.resolve(response({ catalog: null }));
@@ -587,9 +592,14 @@ describe("App", () => {
 
   it("switches product routes as one release-scoped surface", async () => {
     const ledger = renderApp("/products");
-    if (PRODUCT_ANALYTICS_SOURCE === "p0_catalog") expect(await screen.findByTestId("product-ledger-route")).toBeVisible();
+    if (PRODUCT_ANALYTICS_SOURCE === "p0_catalog") expect(await screen.findByTestId("sales-reports-route")).toBeVisible();
     else expect(await screen.findByRole("tab", { name: "产品总表" })).toBeVisible();
     ledger.unmount();
+    if (PRODUCT_ANALYTICS_SOURCE === "p0_catalog") {
+      const filtered = renderApp("/products?from=2026-09-01&to=2026-09-30");
+      expect(await screen.findByTestId("product-ledger-route")).toBeVisible();
+      filtered.unmount();
+    }
     renderApp("/products/501");
     if (PRODUCT_ANALYTICS_SOURCE === "p0_catalog") expect(await screen.findByTestId("product-detail-route")).toBeVisible();
     else expect(await screen.findByRole("tab", { name: "产品总表" })).toBeVisible();

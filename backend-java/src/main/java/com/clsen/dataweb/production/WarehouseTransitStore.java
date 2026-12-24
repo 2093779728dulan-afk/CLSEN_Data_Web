@@ -44,8 +44,8 @@ final class WarehouseTransitStore {
               ON x.site_id=s.site_id AND x.shipment_id=s.id AND x.is_active=TRUE
             LEFT JOIN bound b ON b.source_line_id=x.id
             WHERE s.site_id=? AND s.status='CONFIRMED' AND s.destination_id=? AND s.owner_id=? AND s.business_date<=?
-            ORDER BY s.id,x.id
-            """, c.site(), asOf, c.site(), asOf, c.site(), c.site(), asOf,
+            AND %s ORDER BY s.id,x.id
+            """.formatted(inventory.storeAccess().documentPredicate(c,"s",false)), c.site(), asOf, c.site(), asOf, c.site(), c.site(), asOf,
                 c.site(), scope.get("warehouse_id"), scope.get("owner_id"), asOf);
     }
     private List<Map<String,Object>> rows(String sql,Object...args){return db.queryForList(sql,args).stream().map(DestinationReceiptStore::normalized).toList();}
@@ -72,9 +72,9 @@ final class WarehouseTransitStore {
                 WHERE t.site_id=s.site_id AND t.shipment_id=s.id ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1),'UNREGISTERED') transport_status
             FROM production_shipment s JOIN production_shipment_source_line x ON x.site_id=s.site_id AND x.shipment_id=s.id AND x.is_active=TRUE
             LEFT JOIN bound b ON b.shipment_id=s.id AND b.source_line_id=x.id
-            WHERE s.site_id=? AND s.status='CONFIRMED' AND s.destination_type<>'FBA' ORDER BY s.id,x.id
-            """,c.site(),c.site(),c.site(),c.site(),c.site()));
-        sources.addAll((List<Map<String,Object>>)new FbaDispatchPlanStore(db).currentTransitSources(c,null,asOf.atZone(java.time.ZoneId.of("America/Los_Angeles")).toLocalDate()));
+            WHERE s.site_id=? AND s.status='CONFIRMED' AND s.destination_type<>'FBA' AND %s ORDER BY s.id,x.id
+            """.formatted(inventory.storeAccess().documentPredicate(c,"s",false)),c.site(),c.site(),c.site(),c.site(),c.site()));
+        sources.addAll((List<Map<String,Object>>)new FbaDispatchPlanStore(db,inventory.storeAccess()).currentTransitSources(c,null,asOf.atZone(java.time.ZoneId.of("America/Los_Angeles")).toLocalDate()));
         var items=new LinkedHashMap<String,Map<String,Object>>();
         for(var source:sources){
             boolean known=n(source.get("mapped"))==n(source.get("actual_units"));
@@ -108,7 +108,7 @@ final class WarehouseTransitStore {
         String direction=all?"all":query.getOrDefault("direction","incoming");if(!all&&!Set.of("incoming","outgoing").contains(direction))throw new ProductionError(422,"transit_direction_invalid","请选择待运入或已发出。");
         int page,pageSize;try{page=Integer.parseInt(query.getOrDefault("page","1"));pageSize=Integer.parseInt(query.getOrDefault("page_size","20"));}catch(NumberFormatException ex){throw new ProductionError(422,"invalid_page","页码无效。");}
         if(page<1||page>1000000||pageSize<1||pageSize>100)throw new ProductionError(422,"invalid_page","页码或每页条数无效。");
-        String where="s.site_id=? AND s.status='CONFIRMED'";var args=new ArrayList<Object>(List.of(c.site()));
+        String where="s.site_id=? AND s.status='CONFIRMED' AND "+inventory.storeAccess().documentPredicate(c,"s",false);var args=new ArrayList<Object>(List.of(c.site()));
         if(!all){where+=" AND s."+(direction.equals("incoming")?"destination_id":"warehouse_id")+"=?";args.add(warehouse);}
         String warehouseFilter=query.getOrDefault("warehouse_id","");
         if(all&&!warehouseFilter.isEmpty()){ProductionService.positive(json.getNodeFactory().textNode(warehouseFilter),"仓库");where+=" AND (s.warehouse_id=? OR s.destination_id=?)";args.add(warehouseFilter);args.add(warehouseFilter);}
@@ -168,7 +168,7 @@ final class WarehouseTransitStore {
         String sku=Long.toString(ProductionService.positive(json.getNodeFactory().textNode(query.getOrDefault("sku_id","")),"SKU"));int page;
         try{page=Integer.parseInt(query.getOrDefault("page","1"));}catch(NumberFormatException ex){throw new ProductionError(422,"invalid_page","页码无效。");}
         if(page<1||page>1000000)throw new ProductionError(422,"invalid_page","页码无效。");
-        String join=" FROM production_warehouse w LEFT JOIN inventory_scope s ON s.site_id=w.site_id AND s.warehouse_id=w.id WHERE w.site_id=?";
+        String join=" FROM production_warehouse w LEFT JOIN inventory_scope s ON s.site_id=w.site_id AND s.warehouse_id=w.id WHERE w.site_id=? AND "+inventory.storeAccess().warehousePredicate(c,"w.id");
         long total=db.queryForObject("SELECT COUNT(*)"+join,Long.class,c.site());
         var places=rows("SELECT w.id AS warehouse_id,w.name AS warehouse_name,w.type,w.status,s.owner_id,s.owner_name,s.cutoff_on"+join+" ORDER BY w.id,s.owner_id LIMIT 20 OFFSET ?",c.site(),(page-1)*20);
         for(var place:places){String warehouse=place.get("warehouse_id").toString(),owner=Objects.toString(place.get("owner_id"),"");

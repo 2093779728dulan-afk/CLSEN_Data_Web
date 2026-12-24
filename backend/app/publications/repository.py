@@ -413,8 +413,15 @@ class MySqlPublicationRepository(MySqlDatasetRepository):
         engine: Engine,
         *,
         retry_waiter: Callable[[int], None] | None = None,
+        report_source_scope_id: int | None = None,
+        site_id: int | None = None,
     ) -> None:
-        super().__init__(engine, retry_waiter=retry_waiter)
+        super().__init__(
+            engine,
+            retry_waiter=retry_waiter,
+            report_source_scope_id=report_source_scope_id,
+            site_id=site_id,
+        )
         self._publication_retry_waiter = retry_waiter or _wait_for_transaction_retry
         self._retry_policy = MySqlTransactionRetryPolicy()
         self._revision_cloner = _PublishedRevisionCloner(self)
@@ -841,6 +848,7 @@ class MySqlPublicationRepository(MySqlDatasetRepository):
             return None
 
         dataset_id = int(result["result_dataset_id"])
+        self._dataset_by_id(connection, dataset_id=dataset_id, lock=False)
         version_id = int(result["result_version_id"])
         result_kind = str(result["result_kind"])
         if result_kind == "cancelled":
@@ -1043,6 +1051,7 @@ class MySqlPublicationRepository(MySqlDatasetRepository):
             return None
 
         dataset_id = int(result["result_dataset_id"])
+        self._dataset_by_id(connection, dataset_id=dataset_id, lock=False)
         version_id = int(result["result_version_id"])
         source_dataset_id = int(result["source_dataset_id"])
         source_version_id = int(result["source_version_id"])
@@ -1339,6 +1348,10 @@ class MySqlPublicationRepository(MySqlDatasetRepository):
             .all()
         )
         transitions = tuple(self._transition_from_row(row) for row in event_rows)
+        for transition in transitions:
+            self._dataset_by_id(
+                connection, dataset_id=transition.dataset_id, lock=False
+            )
         self._validate_frozen_result(
             operation_kind=operation_kind,
             result_row=result_row,
@@ -1547,6 +1560,8 @@ class MySqlPublicationRepository(MySqlDatasetRepository):
             )
         target_preview = self._dataset_for_key(
             connection,
+            site_id=source_preview.site_id,
+            report_source_scope_id=source_preview.report_source_scope_id,
             report_date=command.target_report_date,
             report_type=source_preview.report_type,
             lock=False,
@@ -1568,6 +1583,7 @@ class MySqlPublicationRepository(MySqlDatasetRepository):
             target_dataset, target_created = self._lock_or_create_dataset(
                 connection,
                 site_id=source_dataset.site_id,
+                report_source_scope_id=source_dataset.report_source_scope_id,
                 report_date=command.target_report_date,
                 report_type=source_dataset.report_type,
                 occurred_at=occurred_at,

@@ -36,6 +36,7 @@ def count_template(scope: dict[str, Any], catalog: dict[str, Any]) -> bytes:
     meta.append(["模板版本", "clsen-count-v1"])
     meta.append(["仓库ID", str(scope["warehouse_id"])])
     meta.append(["货主ID", str(scope["owner_id"])])
+    meta.row_dimensions[meta.max_row].hidden = True
     meta.append(
         [
             "数量说明",
@@ -101,7 +102,7 @@ def preview_count(
             }.items()
         ):
             raise ApiError(
-                422, "invalid_scope", "盘点表不属于当前仓库及货主，请重新下载。"
+                422, "invalid_scope", "盘点表不属于当前库存范围，请重新下载。"
             )
         for number, cells in enumerate(sheet.iter_rows(min_row=2), 2):
             if cells[3].value is None or cells[3].value == "":

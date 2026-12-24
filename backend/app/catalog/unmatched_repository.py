@@ -41,8 +41,11 @@ def _candidate_state(status: str) -> str:
 class MySqlCatalogUnmatchedRepository:
     """Use the same current publication snapshot as catalog candidate generation."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self, engine: Engine, *, report_source_scope_id: int | None = None
+    ) -> None:
         self._engine = engine
+        self._selected_scope_id = report_source_scope_id
 
     def list_unmatched(
         self,
@@ -72,7 +75,7 @@ class MySqlCatalogUnmatchedRepository:
                 "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY"
             )
             frozen = MySqlCatalogSnapshotCoordinator(
-                self._engine
+                self._engine, report_source_scope_id=self._selected_scope_id
             )._freeze_in_transaction(connection, site_id=site_id, fact_cutoff_at=None)
             # Historical datasets may remain after their publication is removed.
             # They must not extend the default current-facts display range.

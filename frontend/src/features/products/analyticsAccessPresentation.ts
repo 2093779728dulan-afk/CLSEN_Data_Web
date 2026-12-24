@@ -21,9 +21,10 @@ export const callErrorLabels: Record<string, string> = {
 };
 
 export function latestGrants(grants: GrantResponse[]) {
-  const byUser = new Map<number, GrantResponse>();
+  const byUser = new Map<string, GrantResponse>();
   for (const grant of [...grants].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
-    if (!byUser.has(grant.user_id)) byUser.set(grant.user_id, grant);
+    const key = `${grant.user_id}:${grant.store_id ?? "legacy"}`;
+    if (!byUser.has(key)) byUser.set(key, grant);
   }
   return [...byUser.values()];
 }
@@ -42,6 +43,7 @@ export function callState(info: AccessResponse, userId: number, grantId?: string
 export function selectionSummary(selection: ActivityEntry["selection"]) {
   const text = (key: string) => typeof selection[key] === "string" ? selection[key] : undefined;
   const parts: string[] = [];
+  if (text("store_id")) parts.push(`店铺 ${text("store_id")}`);
   const from = text("from_date"), to = text("to_date");
   if (from || to) parts.push([from, to].filter(Boolean).join(" ～ "));
   else if (text("anchor_date")) parts.push(text("anchor_date")!);

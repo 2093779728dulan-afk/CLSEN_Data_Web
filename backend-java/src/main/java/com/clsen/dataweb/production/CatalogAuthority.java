@@ -57,6 +57,18 @@ final class CatalogAuthority {
         if (!approvedCatalogScope) return allowed.contains(sku);
         return !db.queryForList(activeMembersSql()+" AND m.sku_id=?", site, sku).isEmpty();
     }
+    Set<Long> permittedSkus(long site, Collection<Long> selected) {
+        var ids=new ArrayList<>(new TreeSet<>(selected));
+        var result=new HashSet<Long>();
+        if(!approvedCatalogScope){for(long sku:ids)if(allowed.contains(sku))result.add(sku);return result;}
+        for(int start=0;start<ids.size();start+=500){
+            var batch=ids.subList(start,Math.min(start+500,ids.size()));
+            var args=new ArrayList<Object>();args.add(site);args.addAll(batch);
+            String sql=activeMembersSql()+" AND m.sku_id IN ("+String.join(",",Collections.nCopies(batch.size(),"?"))+")";
+            for(var row:db.queryForList(sql,args.toArray()))result.add(Long.parseLong(row.get("sku_id").toString()));
+        }
+        return result;
+    }
     private String activeMembersSql() {
         return """
             SELECT m.sku_id
@@ -85,15 +97,33 @@ final class CatalogAuthority {
         return currentForDisplay(site,body,sku);
     }
 
+    /** One inventory transaction owns this reader; its shared publication lock remains held until commit. */
+    java.util.function.LongFunction<JsonNode> currentTransactionRead(long site,JsonNode body) {
+        return new java.util.function.LongFunction<>() {
+            private Map<String,Object> pointer;
+            @Override public JsonNode apply(long sku) {
+                if(!enabled || !approvedCatalogScope && !allowed.contains(sku))
+                    throw new ProductionError(403,"sku_scope_forbidden","该商品不在本次启用范围内，请保留待核。");
+                if(pointer==null)pointer=lockedPublication(site);
+                return currentForDisplay(site,body,sku,pointer);
+            }
+        };
+    }
+
     /** Display selection validates catalog membership independently of stock-write scope. */
     JsonNode currentForDisplay(long site, JsonNode body, long sku) {
         if (!enabled) throw new ProductionError(403,"sku_scope_forbidden","当前商品目录身份尚未启用。");
+        return currentForDisplay(site,body,sku,lockedPublication(site));
+    }
+    private Map<String,Object> lockedPublication(long site) {
         // Catalog approval locks this same pointer before publishing a new version.
         // The shared lock stays held until the stock/shipment transaction commits.
         var pointers=db.queryForList("SELECT current_catalog_version_id,catalog_publication_revision FROM `"+schema+"`.product_catalog_publications WHERE site_id=? LOCK IN SHARE MODE",site);
         if (pointers.isEmpty() || pointers.getFirst().get("current_catalog_version_id")==null)
             throw new ProductionError(409,"catalog_unavailable","当前站点尚无可确认的已批准商品目录。");
-        var pointer=pointers.getFirst();
+        return pointers.getFirst();
+    }
+    private JsonNode currentForDisplay(long site,JsonNode body,long sku,Map<String,Object> pointer) {
         long version=Long.parseLong(pointer.get("current_catalog_version_id").toString());
         String identityVersion=version+":"+pointer.get("catalog_publication_revision");
         var supplied=body.path("_catalog").path(Long.toString(sku));

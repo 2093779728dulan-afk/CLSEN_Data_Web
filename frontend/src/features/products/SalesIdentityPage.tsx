@@ -5,6 +5,7 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { requestApi, writeApi } from "../../api/client";
 import type { components } from "../../api/generated";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
+import { workspaceStoreSearch } from "../../api/businessStore";
 import { Button, Checkbox, FormField, Input, Select, StatusMessage, Table } from "../../design-system";
 import { SalesCenterHeader } from "./SalesCenterHeader";
 import { loadStyleLedger } from "./productAnalyticsApi";
@@ -64,7 +65,7 @@ export function SalesIdentityPage({ today }: { today: string }) {
   return <main id="main-content" className={css.page}>
     <SalesCenterHeader title="知识库身份核对" />
     <p className={css.muted}>保留销售稳定身份与知识库 canonical 身份的明确对应依据，不按相似名称或拆码自动关联。</p>
-    <form className={css.row} onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); const next = new URLSearchParams(); for (const [k, v] of form) if (v) next.set(k, typeof v === "string" ? v : ""); setParams(next, { state: location.state as unknown }); }}>
+    <form className={css.row} onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); const next = new URLSearchParams(); for (const [k, v] of form) if (v) next.set(k, typeof v === "string" ? v : ""); setParams(workspaceStoreSearch(next), { state: location.state as unknown }); }}>
       <FormField label="核对款式"><Select name="style_id" defaultValue={styleId ?? ""} key={styleId} required><option value="">选择款式</option>{styles?.generation === generation && styles.value.rows.map(row => <option value={row.style_id} key={row.style_id}>{row.style_code} · {row.standard_name}</option>)}{styleId && !styles?.value.rows.some(row => row.style_id === styleId) && <option value={styleId}>当前选择的款式</option>}</Select></FormField>
       <FormField label="知识库范围（可选）"><Input name="knowledge_base_id" maxLength={128} defaultValue={params.get("knowledge_base_id") ?? ""} /></FormField>
       <FormField label="刚查询到的知识库版本（可选）"><Input name="current_knowledge_revision" maxLength={128} defaultValue={params.get("current_knowledge_revision") ?? ""} /></FormField>

@@ -16,6 +16,8 @@ from app.maintenance.schema_revision import CURRENT_SCHEMA_REVISION
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
+FUTURE_SCHEMA_REVISION = f"{int(CURRENT_SCHEMA_REVISION) + 1:04d}"
+
 
 class _MySqlError(RuntimeError):
     pass
@@ -169,7 +171,11 @@ def test_optional_manual_tables_allow_only_previous_core_schema(
             None,
         ),
         ((("0021",),), SchemaCompatibilityCode.REVISION_OLDER, "0021"),
-        ((("0040",),), SchemaCompatibilityCode.REVISION_NEWER, "0040"),
+        (
+            ((FUTURE_SCHEMA_REVISION,),),
+            SchemaCompatibilityCode.REVISION_NEWER,
+            FUTURE_SCHEMA_REVISION,
+        ),
         ((("branch-head",),), SchemaCompatibilityCode.REVISION_UNKNOWN, "branch-head"),
         (((None,),), SchemaCompatibilityCode.REVISION_UNKNOWN, None),
     ),

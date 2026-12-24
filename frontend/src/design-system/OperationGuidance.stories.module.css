@@ -1,0 +1,39 @@
+.page { max-width: 1080px; margin: 0 auto; display: grid; gap: var(--space-5); color: var(--color-text); font-family: var(--font-body); }
+.pageHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); padding-top: var(--space-2); }
+.pageHeader h1 { margin: var(--space-1) 0 var(--space-2); font-size: var(--font-size-xl); line-height: 1.45; }
+.steps { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border-bottom: 1px solid var(--color-border); }
+.steps > div { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3) var(--space-2); color: var(--color-text-muted); border-bottom: 2px solid transparent; }
+.steps [aria-current="step"] { color: var(--color-primary); border-color: var(--color-primary); font-weight: 600; }
+.workbench { border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); overflow: clip; }
+.context { display: flex; flex-wrap: wrap; gap: var(--space-6); padding: var(--space-4) var(--space-5); background: var(--color-surface-muted); align-items: center; }
+.context > div { display: grid; gap: var(--space-1); }
+.context span { color: var(--color-text-muted); font-size: var(--font-size-base); }
+.context strong { font-size: var(--font-size-base); }
+.context > span { margin-left: auto; }
+.workbench > section[role] { margin: var(--space-4); }
+.columns { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); }
+.formArea, .side { padding: var(--space-5); min-width: 0; display: grid; gap: var(--space-4); align-content: start; }
+.side { border-left: 1px solid var(--color-border); }
+.columns h2 { font-size: var(--font-size-base); margin: 0; }
+.columns p { margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
+.product { font-weight: 600; }
+.inline, .actions, .stateControls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.actions { padding: var(--space-4) var(--space-5); justify-content: flex-end; border-top: 1px solid var(--color-border); }
+.actions > span, .stateControls > span { color: var(--color-text-muted); font-size: var(--font-size-base); }
+.facts { display: grid; gap: var(--space-3); margin: 0; }
+.facts > div { display: grid; grid-template-columns: 88px minmax(0,1fr); gap: var(--space-3); }
+.facts dt { color: var(--color-text-muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.cardGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-4); align-items: start; }
+.stackClip { overflow-x: clip; padding: var(--space-2) var(--space-1); display: grid; gap: var(--space-4); }
+@media (max-width: 640px) { .columns, .cardGrid { grid-template-columns: minmax(0,1fr); } .side { border-left: 0; border-top: 1px solid var(--color-border); } .context { gap: var(--space-4); } .steps > div { flex-direction: column; gap: var(--space-1); font-size: var(--font-size-base); } .pageHeader { flex-wrap: wrap; } .actions > button { width: 100%; } }
+
+/* Keep the recovery action readable on narrow screens; scoped to this composition. */
+@media (max-width: 640px) {
+  .workbench :global(.ui-status) { flex-direction: column; gap: var(--space-3); }
+  .workbench :global(.ui-status__action) { width: 100%; }
+  .workbench :global(.ui-status__action) > button { width: 100%; }
+}
+
+.featureCards { align-items: stretch; }
+.featureCards > details:not([open]) > summary { height: 100%; }

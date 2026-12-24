@@ -1,10 +1,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button, FormField, Skeleton, StatusMessage } from "../../design-system";
 import styles from "./OrderWorkbench.module.css";
+import { inventoryScope } from "./inventoryScope";
 
 export type FactoryRecord = { id: string; name: string; order_count?: string };
 export type WarehouseScope = { warehouse_type?: string; warehouse_status?: string; warehouse_id: string; owner_id: string; warehouse_name: string; owner_name: string };
-export type WorkbenchStock = { scopes: WarehouseScope[]; writes_enabled?: boolean; items: { warehouse_id: string; owner_id: string; sku_id: string; state: string; free_available_units: string | null }[] };
+export type WorkbenchStock = { scopes: WarehouseScope[]; default_scope?: { owner_id: string; owner_name: string } | null; writes_enabled?: boolean; items: { warehouse_id: string; owner_id: string; sku_id: string; state: string; free_available_units: string | null }[] };
 export function ReadState({ error }: { error?: string }) { return error ? <StatusMessage kind="danger" title="读取未完成">{error}</StatusMessage> : <div className={styles.readPlaceholder} role="status" aria-label="正在读取"><p>正在读取…</p><Skeleton lines={4} height={36} /></div>; }
 export function ReadContent({ loading, error, retry, children }: { loading: boolean; error?: string; retry: () => void; children: ReactNode }) {
   const focus = useRef<HTMLElement | null>(null);
@@ -23,5 +24,7 @@ export function ReadContent({ loading, error, retry, children }: { loading: bool
 }
 export function Fields({ children }: { children: ReactNode }) { return <div className={styles.fields}>{children}</div>; }
 export function WarehouseField({ scopes, value, onChange, label = "仓库", disabled = false, required = true }: { scopes: WarehouseScope[]; value: string; onChange: (value: string) => void; label?: string; disabled?: boolean; required?: boolean }) {
-  return <FormField label={label} required={required}><select required={required} disabled={disabled} value={value} onChange={e => onChange(e.target.value)}><option value="">{required ? "请选择已登记仓库" : "未登记（保留历史未知）"}</option>{scopes.map(s => <option key={`${s.warehouse_id}:${s.owner_id}`} value={`${s.warehouse_id}:${s.owner_id}`}>{s.warehouse_name}</option>)}</select></FormField>;
+  const [warehouse, owner] = value.split(":");
+  const choices = [...new Set(scopes.map(scope => scope.warehouse_id))].map(id => ({ id, scope: inventoryScope(scopes, id === warehouse ? owner : undefined, id) }));
+  return <FormField label={label} required={required}><select required={required} disabled={disabled} value={value} onChange={e => onChange(e.target.value)}><option value="">{required ? "请选择已登记仓库" : "未登记（保留历史未知）"}</option>{choices.map(({id,scope}) => scope ? <option key={id} value={`${id}:${scope.owner_id}`}>{scope.warehouse_name}</option> : <option key={id} value="" disabled>{scopes.find(s=>s.warehouse_id===id)?.warehouse_name}（库存范围需确认）</option>)}</select></FormField>;
 }

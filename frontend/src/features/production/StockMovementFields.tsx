@@ -60,13 +60,13 @@ export function CurrentStockState({ balance, quality, inventoryState = "ready", 
   const sourceUnits = quality === "QUALIFIED" ? balance?.qualified_units : quality === "PENDING" ? balance?.pending_units : quality === "DEFECTIVE" ? balance?.defective_units : undefined;
   const stockValue = (value: string | null | undefined) => value == null ? "待核" : `${units(value)}件`;
   return <section className={styles.currentStock} aria-label="当前库存状态"><h3>当前库存状态</h3>
-      {inventoryState !== "ready" ? <p role="status">{inventoryState === "error" ? "库存读取失败，请刷新后核对；未将未知数量当作0。" : "正在读取当前库存，请稍候…"}</p> : !balance ? <p>该商品在当前仓库及货主下尚无已登记库存，数量待核，不代表0件。</p> : <>
+      {inventoryState !== "ready" ? <p role="status">{inventoryState === "error" ? "库存读取失败，请刷新后核对；未将未知数量当作0。" : "正在读取当前库存，请稍候…"}</p> : !balance ? <p>该商品在当前仓库范围下尚无已登记库存，数量待核，不代表0件。</p> : <>
         <dl className={styles.stockTotals}><div><dt>实际在库</dt><dd>{stockValue(balance.on_hand_units)}</dd></div><div><dt>当前可发</dt><dd>{stockValue(balance.free_available_units)}</dd></div>{Object.entries(qualities).map(([value, label]) => <div key={value} data-quality={value} data-selected={quality === value}><dt>{label}{quality === value && <small>{selectionLabel}</small>}</dt><dd>{stockValue(value === "QUALIFIED" ? balance.qualified_units : value === "PENDING" ? balance.pending_units : balance.defective_units)}</dd></div>)}</dl>
         {balance.unassessed_units != null && balance.unassessed_units !== "0" && <p className={styles.hint}>质量未核 {stockValue(balance.unassessed_units)}</p>}
         {((balance.held_units != null && balance.held_units !== "0") || (balance.reserved_units != null && balance.reserved_units !== "0")) && <p className={styles.hint}>冻结 {stockValue(balance.held_units)} · 预留 {stockValue(balance.reserved_units)}（包含在质量数量中，不重复相加）</p>}
         {quality && selectionLabel === "本次来源" && <p className={styles.sourceStock}>{sourceUnits == null ? "来源状态数量待核，请刷新库存核对。" : `当前来源：${qualities[quality as keyof typeof qualities]} ${stockValue(sourceUnits)}。`}</p>}
       </>}
-      <p className={styles.hint}>同一商品、当前仓库及货主的账面库存；草稿不占用库存，最终以服务端预览和确认时复核为准。</p>
+      <p className={styles.hint}>同一商品、当前仓库范围的账面库存；草稿不占用库存，最终以服务端预览和确认时复核为准。</p>
     </section>;
 }
 type Impact = { warehouse_id: string; sku_id: string; on_hand_before: string; on_hand_after: string; free_before: string | null; free_after: string | null };

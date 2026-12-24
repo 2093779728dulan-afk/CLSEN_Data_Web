@@ -10,11 +10,19 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database_session, require_roles
+from app.api.dependencies import (
+    get_database_session,
+    require_report_path_scope,
+    require_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 
-router = APIRouter(prefix="/api/drafts", tags=["drafts"])
+router = APIRouter(
+    dependencies=[Depends(require_report_path_scope)],
+    prefix="/api/drafts",
+    tags=["drafts"],
+)
 _Manager = Annotated[Principal, Depends(require_roles("admin", "data_manager"))]
 _DatabaseSession = Annotated[
     Session,

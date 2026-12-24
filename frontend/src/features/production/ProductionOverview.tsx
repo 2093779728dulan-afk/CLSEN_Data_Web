@@ -140,8 +140,9 @@ function ProductionOverviewTable({ canWrite = false, viewSwitch }: { canWrite?: 
         <LinkButton variant="primary" to="/production/shipments" state={linkState} icon={<Truck size={17}/>}>查看出货批次</LinkButton>
       </div>
     </header>
+    <p className={styles.rangeNotice}>表格展示已确认订单；国内仓按全仓库存统计。</p>
     <form className={styles.filters} onSubmit={event => { event.preventDefault(); update("q", search.trim()); }}>
-      <div className={styles.search}><Search size={18} aria-hidden="true"/><Input aria-label="订单号 / 款号" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索款号、订单或出货批次"/><Button type="submit" variant="quiet">搜索</Button></div>
+      <div className={styles.search}><Search size={18} aria-hidden="true"/><Input aria-label="订单号或款号" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索款号、订单或出货批次"/><Button type="submit" variant="quiet">搜索</Button></div>
       <label>生产工厂<select value={factory} onChange={event => update("factory", event.target.value)}><option value="">全部工厂</option>{data?.factories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>仓库<select value={warehouse} onChange={event => update("warehouse", event.target.value)}><option value="">全部仓库</option>{data?.warehouses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       {(q || factory || warehouse) && <Button variant="quiet" onClick={clearFilters}>清空筛选</Button>}
@@ -159,7 +160,7 @@ function ProductionOverviewTable({ canWrite = false, viewSwitch }: { canWrite?: 
             {!rows.length ? <p className={styles.empty}>{progress === "active" ? "当前没有需要继续跟进的订单。" : progress === "completed" ? "还没有人工确认完成的订单。" : "当前筛选没有已确认订单。"}</p> : <div className={styles.matrix} role="region" aria-label="订单流转矩阵" tabIndex={0}>
               <table className={styles.orderTable} aria-label="生产订单进度">
                 <colgroup><col/><col className={styles.factoryColumn}/><col className={styles.numberColumn}/><col className={styles.numberColumn}/><col className={styles.numberColumn}/><col className={styles.phaseColumn}/><col className={styles.completionColumn}/><col className={styles.toggleColumn}/></colgroup>
-                <thead><tr><th scope="col">商品 / 订单</th><th scope="col">工厂</th><th scope="col" className={styles.numeric}>下单</th><th scope="col" className={styles.numeric}>已生产</th><th scope="col" className={styles.numeric}>已入库</th><th scope="col">入库进度 / 仓库</th><th scope="col">跟进</th><th scope="col"><span className={styles.srOnly}>展开明细</span></th></tr></thead>
+                <thead><tr><th scope="col">商品与订单</th><th scope="col">工厂</th><th scope="col" className={styles.numeric}>下单</th><th scope="col" className={styles.numeric}>已生产</th><th scope="col" className={styles.numeric}>已入库</th><th scope="col">入库进度与仓库</th><th scope="col">跟进</th><th scope="col"><span className={styles.srOnly}>展开明细</span></th></tr></thead>
                 {visible.map(({ order, traces }) => {
                   const lines = order.lines || [];
                   const produced = lines.length && lines.every(line => numeric(line.produced_units)) ? sum(lines.map(line => line.produced_units!)) : null;
@@ -188,7 +189,7 @@ function ProductionOverviewTable({ canWrite = false, viewSwitch }: { canWrite?: 
                 })}
               </table>
             </div>}
-            {maxPage > 1 && <div className={styles.pager}><Button variant="quiet" disabled={page <= 1} onClick={() => update("page", String(page - 1))}>上一页</Button><span>{Math.min(page, maxPage)} / {maxPage}</span><Button variant="quiet" disabled={page >= maxPage} onClick={() => update("page", String(page + 1))}>下一页</Button></div>}
+            {maxPage > 1 && <div className={styles.pager}><Button variant="quiet" disabled={page <= 1} onClick={() => update("page", String(page - 1))}>上一页</Button><span>第{Math.min(page, maxPage)}页，共{maxPage}页</span><Button variant="quiet" disabled={page >= maxPage} onClick={() => update("page", String(page + 1))}>下一页</Button></div>}
           </section>
           <OverviewTransitOpening refresh={refresh} warehouse={warehouse} query={q} catalog={catalog.value?.items || []} enabled={!factory} retry={() => setRefresh(value => value+1)}/>
           <OverviewBatchProgress items={data.batches} error={data.batchError} warehouse={warehouse} query={q} catalog={catalog.value?.items || []} page={Math.max(1,Number(params.get("batch_page")) || 1)} changePage={value => update("batch_page",String(value))} refresh={refresh} saved={() => setRefresh(value => value+1)} canWrite={canWrite} linkState={linkState}/>

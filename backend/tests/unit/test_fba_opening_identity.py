@@ -124,7 +124,7 @@ def opening_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
             )
         )
     context: Any = SimpleNamespace(
-        site_id=1, principal_user_id=1, principal_roles={"admin"}
+        site_id=1, principal_user_id=1, principal_roles={"admin"}, store_id=None
     )
     settings: Any = SimpleNamespace(production_inventory_source_root=str(tmp_path))
     request: Any = SimpleNamespace(

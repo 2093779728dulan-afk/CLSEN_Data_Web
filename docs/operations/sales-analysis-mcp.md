@@ -1,5 +1,9 @@
 # 销售日报只读 MCP 开发接入
 
+## 网页与MCP的平台身份核对配置
+
+启用MCP overlay时，网页和MCP均使用 `APP_CATALOG_PRODUCTION_SOURCES_ENABLED=true`，与现有production overlay保持一致。该开关决定平台身份核对结果，参与 `source_reference` 的计算；数量相同但开关不同仍可能产生不同来源指纹。遇到差异先核对选择、发布/去重版本和这一运行配置，不忽略 `expected_source` 或强行混页。配置修正须在选定环境应用，不代表生产已经切换。
+
 ## 退货备注按范围读取（2026-12-12，本地候选）
 
 默认经营报告、原因排行和旧源字段工具继续不带买家备注。新增`read_sales_return_comments`及网页`GET /api/dashboard/return-comments`，共同规则见主合同7.2。销售工具从8项增加到9项，产品知识库工具不变。字段目录中的`customer_comments/restricted_not_exposed`仍指原源字段路径没有正文权限；新工具需另按现有角色和明确范围处理。

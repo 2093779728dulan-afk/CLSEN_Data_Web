@@ -3,11 +3,85 @@
 from datetime import datetime
 from io import BytesIO
 from typing import cast
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import openpyxl  # type: ignore[import-untyped]
 import pytest
 from app.api.errors import ApiError
-from app.production.order_tables import parse_order_table, render_order_table
+from app.production.order_tables import (
+    parse_order_table,
+    render_order_table,
+    standard_order_workbook,
+)
+
+
+def test_corrupted_worksheet_returns_a_localized_input_error() -> None:
+    raw = source(four=True)
+    stream = BytesIO()
+    with (
+        ZipFile(BytesIO(raw)) as original,
+        ZipFile(stream, "w", ZIP_DEFLATED) as damaged,
+    ):
+        for name in original.namelist():
+            damaged.writestr(
+                name,
+                b"<broken"
+                if name == "xl/worksheets/sheet1.xml"
+                else original.read(name),
+            )
+    with pytest.raises(ApiError) as error:
+        parse_order_table(stream.getvalue(), "broken.xlsx")
+    assert error.value.status_code == 422
+    assert "读取" in error.value.detail["message"]
+
+
+def test_mixed_demand_round_trip_keeps_two_rows_but_one_physical_sku() -> None:
+    catalog = {"1": {"style_code": "SIM", "code": "SIM-Blue-M"}}
+    document = {
+        "id": "7",
+        "revision": "1",
+        "store_attribution": "MIXED",
+        "order_view": "factory",
+        "business_date": "2026-12-18",
+        "lines": [
+            {
+                "sku_id": "1",
+                "expected_units": "100",
+                "store_demands": [
+                    {"store_id": "11", "expected_units": "60"},
+                    {"store_id": "12", "expected_units": "40"},
+                ],
+            }
+        ],
+    }
+    raw = render_order_table(document, catalog, site_id=1)
+    result = parse_order_table(raw, "mixed.xlsx")
+    assert result is not None and result["mixed_stores"] is True
+    assert result["issues"] == [] and result["source_units"] == "100"
+    assert result["export_source"]["order_view"] == "factory"
+    assert [row["store_id"] for row in result["rows"]] == ["11", "12"]
+    assert [row["source_ref"]["cells"]["store_id"] for row in result["rows"]] == [
+        "E2",
+        "E3",
+    ]
+    converted = openpyxl.load_workbook(BytesIO(standard_order_workbook(result)))
+    try:
+        assert converted.active.max_row == 2
+        assert converted.active.cell(2, 4).value == "100"
+    finally:
+        converted.close()
+
+
+@pytest.mark.parametrize("store", ["", "0", "=11"])
+def test_mixed_demand_does_not_guess_a_blank_or_invalid_store(store: str) -> None:
+    book = openpyxl.Workbook()
+    book.active.append(["下单日期", "款号", "SKU", "订单数量", "店铺ID"])
+    book.active.append(["2026-12-18", "SIM", "SIM-Blue-M", 2, store])
+    stream = BytesIO()
+    book.save(stream)
+    book.close()
+    result = parse_order_table(stream.getvalue(), "mixed.xlsx")
+    assert result is not None and result["issues"]
 
 
 def source(*, four: bool = False, second: bool = False, bad: bool = False) -> bytes:
@@ -90,6 +164,68 @@ def test_footer_before_formatted_empty_rows_and_missing_identity_are_distinct() 
     assert result is not None
     assert len(result["rows"]) == 2
     assert any(p["row"] == 3 for p in result["issues"])
+
+
+def test_dated_sum_footer_and_date_only_tail_do_not_create_order_lines() -> None:
+    book = openpyxl.load_workbook(BytesIO(source(four=True)))
+    ws = book.active
+    for row in (3, 4, 5):
+        ws.cell(row, 1, datetime(2026, 9, 7))
+    stream = BytesIO()
+    book.save(stream)
+    book.close()
+    result = parse_order_table(stream.getvalue(), "synthetic-dated-footer.xlsx")
+    assert result is not None
+    assert result["issues"] == []
+    assert [row["source_row"] for row in result["rows"]] == [2]
+    assert result["excluded_rows"] == [3, 4, 5]
+    assert result["business_date"] == "2026-10-30"
+    assert result["source_units"] == "7"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "no_footer",
+        "unknown_formula",
+        "numeric",
+        "extra_value",
+        "new_line",
+        "date_formula",
+        "store_only",
+    ],
+)
+def test_date_tail_recognition_does_not_hide_incomplete_or_later_business(
+    case: str,
+) -> None:
+    book = openpyxl.load_workbook(BytesIO(source(four=True)))
+    ws = book.active
+    ws["A3"] = datetime(2026, 9, 7)
+    ws["A4"] = datetime(2026, 9, 7)
+    if case == "no_footer":
+        ws["D3"] = None
+    elif case == "unknown_formula":
+        ws["D3"] = "=SUM(D2:D99)"
+    elif case == "numeric":
+        ws["D3"] = 7
+    elif case == "extra_value":
+        ws["E4"] = "待确认的商品说明"
+    elif case == "date_formula":
+        ws["A3"] = "=TODAY()"
+    elif case == "store_only":
+        ws["E1"] = "店铺ID"
+        ws["E2"] = "1"
+        ws["E4"] = "2"
+    else:
+        ws["B4"] = "OTHER"
+        ws["C4"] = "OTHER-M"
+        ws["D4"] = 2
+    stream = BytesIO()
+    book.save(stream)
+    book.close()
+    result = parse_order_table(stream.getvalue(), "synthetic-incomplete-tail.xlsx")
+    assert result is not None and result["issues"]
+    assert any(row["source_row"] == 4 for row in result["rows"])
 
 
 def test_two_business_sheets_are_not_silently_combined() -> None:

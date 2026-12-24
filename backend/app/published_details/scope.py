@@ -29,6 +29,12 @@ _SCOPE_FIELDS = frozenset(
         "user_id",
     }
 )
+_LEGACY_SCOPE_FIELDS = _SCOPE_FIELDS
+_SCOPE_FIELDS = _SCOPE_FIELDS | {
+    "store_id",
+    "report_source_scope_id",
+    "store_authorization_stamp",
+}
 _PUBLICATION_FIELDS = frozenset(
     {
         "dataset_id",
@@ -196,7 +202,10 @@ def _parse_scope(payload: bytes) -> PublishedDetailScope:
         )
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
         raise PublishedScopeInvalid("scope payload is malformed") from error
-    if not isinstance(raw_payload, dict) or set(raw_payload) != _SCOPE_FIELDS:
+    if not isinstance(raw_payload, dict) or set(raw_payload) not in (
+        _SCOPE_FIELDS,
+        _LEGACY_SCOPE_FIELDS,
+    ):
         raise PublishedScopeInvalid("scope payload fields are invalid")
     _validate_publication_payloads(raw_payload["publications"])
     if _canonical_json(raw_payload) != payload:

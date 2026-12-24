@@ -8,11 +8,11 @@ export type TraceNode = { id: string; stage: TraceStage; kind: "order" | "shipme
 export type TraceEdge = { id: string; source: string; target: string; planned: boolean; evidence: string; quantity?: string };
 export type TraceGraph = { nodes: TraceNode[]; edges: TraceEdge[] };
 export type ChainGroup = {id:string;orders:Document[];shipments:TransitItem[];related_shipments?:TransitItem[];completed:boolean};
-export type ChainPage = {items:ChainGroup[];total:number;page:number;page_size:number;chain_counts:{active:number;completed:number;all:number};detail_scope:string};
+export type ChainPage = {items:ChainGroup[];total:number;page:number;page_size:number;chain_counts:{active:number;completed:number;all:number};record_state?:string;detail_scope:string};
 export const known = (v: unknown): v is string => typeof v === "string" && /^[0-9]+$/.test(v);
 export const quantity = (v: string | null | undefined) => known(v) ? BigInt(v).toLocaleString("zh-CN") : "待核";
 export function progress(values: {actual?: string | null; expected?: string}[]) {
-  if (!values.length || values.some(v => !known(v.actual) || !known(v.expected))) return {amount: null, remaining: undefined, percent: undefined, tone: "unknown" as const, status: "尚未登记 / 待核"};
+  if (!values.length || values.some(v => !known(v.actual) || !known(v.expected))) return {amount: null, remaining: undefined, percent: undefined, tone: "unknown" as const, status: "尚未登记，数量待核"};
   const amount=values.reduce((n,v)=>n+BigInt(v.actual!),0n).toString();
   const total=values.reduce((n,v)=>n+BigInt(v.expected!),0n);
   const covered=values.reduce((n,v)=>n+(BigInt(v.actual!)<BigInt(v.expected!)?BigInt(v.actual!):BigInt(v.expected!)),0n);
@@ -57,7 +57,7 @@ export function orderStageProgress(order:Document):{label:string;percent?:number
  if(any(facts.map(f=>f.shipped_units)))return stage("部分发货",attributed?dispatch:[]);
  if(order.production_completion_state!==undefined){
   const incoming=receiptFacts(lines,true),remaining=lines.map(receiptSuggestion);
-  if(remaining.some(v=>v===undefined||v<0n))return stage(order.production_completion_state==="COMPLETED"?"生产已完成 · 数量待核":"生产/入库数量待核");
+  if(remaining.some(v=>v===undefined||v<0n))return stage(order.production_completion_state==="COMPLETED"?"生产已完成 · 数量待核":"生产与入库数量待核");
   if(remaining.some(v=>v!>0n))return stage(any(lines.map(l=>l.received_units))?"部分入库":"待成品入库",incoming);
   if(order.production_completion_state==="COMPLETED")return stage("生产已完成 · 当前无待入库",incoming);
   if(any(lines.map(l=>l.received_units)))return stage("已入库 · 发运待核",incoming);
@@ -78,7 +78,7 @@ export function orderTrace(order: Document, scope: string, catalog:Sku[]=[]): Tr
   const production=progress((order.lines||[]).map(l=>({actual:l.produced_units,expected:l.planned_production_units??l.expected_units})));
   const receipt=progress(receiptFacts(order.lines||[],order.production_completion_state!==undefined));
   const node=(stage:TraceStage,title:string,quantity:string,status:string,tone:TraceNode["tone"]):TraceNode=>({id:`${key}:${stage}`,rootId:order.id,kind:"order",stage,title,quantity,status,tone});
-  const nodes=[node("order","下单",`${planned ? "计划" : "整单"} ${quantity(order.expected_units)} 件`,planned ? order.status==="VOID" ? "已作废 / 仅历史" : "草稿 / 尚未确认" : "已确认",planned?"unknown":"done"),node("production","工厂生产",`${quantity(production.amount)} 件`,planned?"尚未确认":production.status,planned?"unknown":production.tone),node("receipt","生产入库",`${quantity(receipt.amount)} 件`,planned?"尚未确认":receipt.status,planned?"unknown":receipt.tone)];
+  const nodes=[node("order","下单",`${planned ? "计划" : "整单"} ${quantity(order.expected_units)} 件`,planned ? order.status==="VOID" ? "已作废，仅保留历史" : "草稿，尚未确认" : "已确认",planned?"unknown":"done"),node("production","工厂生产",production.amount===null?"数量待核":`${quantity(production.amount)} 件`,planned?"尚未确认":production.status,planned?"unknown":production.tone),node("receipt","生产入库",receipt.amount===null?"数量待核":`${quantity(receipt.amount)} 件`,planned?"尚未确认":receipt.status,planned?"unknown":receipt.tone)];
   nodes[0]!.styleCodes=orderStyleCodes([order],catalog);productionDecision(nodes[1]!,[order]);
   if(!planned){nodes[1]!.percent=production.percent;nodes[2]!.percent=receipt.percent;}
   const directOnly=!!order.lines?.length&&order.lines.every(l=>{
@@ -138,13 +138,13 @@ export function chainTrace(group:ChainGroup,scope:string,focusOrder?:string,cata
  const total=lines.length?lines.reduce((n,l)=>n+BigInt(l.expected_units),0n).toString():undefined;
  const make=(stage:TraceStage,title:string,values:{actual?:string|null;expected?:string}[],prefix=""):TraceNode=>{
   const p=progress(values);const partialKnown=values.filter(v=>known(v.actual));const unknown=values.length-partialKnown.length;
-  const node:TraceNode={...base,id:`${key}:${stage}`,stage,title,quantity:`${prefix}${quantity(p.amount)} 件`,status:planned?"草稿／作废不计实际":p.status,tone:planned?"unknown":p.tone,remaining:planned?undefined:p.remaining,percent:planned?undefined:p.percent};
+  const node:TraceNode={...base,id:`${key}:${stage}`,stage,title,quantity:p.amount===null?`${prefix}数量待核`:`${prefix}${quantity(p.amount)} 件`,status:planned?"草稿或作废不计实际":p.status,tone:planned?"unknown":p.tone,remaining:planned?undefined:p.remaining,percent:planned?undefined:p.percent};
   if(!planned&&unknown&&partialKnown.length){node.quantity=`${prefix}已登记 ${quantity(partialKnown.reduce((n,v)=>n+BigInt(v.actual!),0n).toString())} 件`;node.status=`${unknown} 项待核`;}
   return node;
  };
  let nodes:TraceNode[]=[];
  if(first){
-  nodes=[{...base,id:`${key}:order`,stage:"order",styleCodes:orderStyleCodes(orders,catalog),title:`下单 · ${orders.length} 单`,quantity:`${planned?"计划":"下单"} ${quantity(total)} 件`,status:planned?"含草稿／作废，请查看明细":"已确认",tone:planned?"unknown":"done"},make("production","工厂生产",lines.map(l=>({actual:l.produced_units,expected:l.planned_production_units??l.expected_units})))];
+  nodes=[{...base,id:`${key}:order`,stage:"order",styleCodes:orderStyleCodes(orders,catalog),title:`下单 · ${orders.length} 单`,quantity:`${planned?"计划":"下单"} ${quantity(total)} 件`,status:planned?"草稿或作废，不计实际":"已确认",tone:planned?"unknown":"done"},make("production","工厂生产",lines.map(l=>({actual:l.produced_units,expected:l.planned_production_units??l.expected_units})))];
   productionDecision(nodes[1]!,orders);
   const current=orders.some(o=>o.production_completion_state!==undefined);
   const warehouseLines=lines.filter(l=>!known(l.production_direct_units)||!known(l.produced_units)||BigInt(l.production_direct_units)<BigInt(current?l.produced_units:l.expected_units)||current&&(!known(l.received_units)||BigInt(l.received_units)>0n));
@@ -154,7 +154,7 @@ export function chainTrace(group:ChainGroup,scope:string,focusOrder?:string,cata
  const segments=batches.map(b=>shipmentTrace(b,scope));const transportNodes=segments.map(s=>s.nodes.find(n=>n.stage==="transport")!);
  const arrived=transportNodes.filter(n=>n.tone==="done").length;
  const warning=transportNodes.find(n=>n.warning)?.warning;
- nodes.push({...base,id:`${key}:transport`,stage:"transport",title:"运输",quantity:batches.length?`${batches.length} 批`:"尚无关联出货",status:!batches.length?"订单归属待核":batches.length===1?transportNodes[0]!.status:arrived===batches.length?(batches.every(b=>b.sources.length&&b.sources.every(s=>known(s.received_units)&&BigInt(s.received_units)>=BigInt(s.actual_units)))?"目的仓已收齐":"已到达／待核实收"):"分批跟进中",tone:!batches.length?"unknown":arrived===batches.length?"done":"partial",warning,location:batches.length===1?transportNodes[0]!.location:undefined});
+ nodes.push({...base,id:`${key}:transport`,stage:"transport",title:"运输",quantity:batches.length?`${batches.length} 批`:"尚无关联出货",status:!batches.length?"订单归属待核":batches.length===1?transportNodes[0]!.status:arrived===batches.length?(batches.every(b=>b.sources.length&&b.sources.every(s=>known(s.received_units)&&BigInt(s.received_units)>=BigInt(s.actual_units)))?"目的仓已收齐":"已到达，待核实收"):"分批跟进中",tone:!batches.length?"unknown":arrived===batches.length?"done":"partial",warning,location:batches.length===1?transportNodes[0]!.location:undefined});
  const destinationNames=batches.length?[...new Set(batches.map(b=>b.destination_name).filter(Boolean))]:[...new Set(orders.map(o=>o.destination).filter(Boolean))].map(name=>`计划 ${name}`);
  nodes.push(make("destination",destinationNames.length===1?destinationNames[0]!:`目的仓实收${destinationNames.length>1?` · ${destinationNames.length} 仓`:""}`,first?fulfillment.map(l=>({actual:l.received_units,expected:l.expected_units})):batches.flatMap(b=>b.sources.map(s=>({actual:s.received_units,expected:s.actual_units}))),first?"明确实收 ":"实收 "));
  if(first&&!batches.length){for(const n of nodes.filter(n=>["dispatch","destination"].includes(n.stage))){n.quantity=n.stage==="dispatch"?"尚无关联出货记录":"尚无关联实收记录";n.status="订单归属待核";n.tone="unknown";n.percent=undefined;n.remaining=undefined;}}
@@ -171,4 +171,40 @@ export function chainTrace(group:ChainGroup,scope:string,focusOrder?:string,cata
  if(!first&&batches.length===1)for(const node of nodes){node.summary=false;node.id=`${scope}:shipment:${batch!.id}:${node.stage}`;}
  if(orders.length===1)for(const node of nodes.filter(n=>["order","production","receipt"].includes(n.stage))){node.summary=false;node.id=`${scope}:order:${first!.id}:${node.stage}`;}
  return {nodes,edges:nodes.slice(1).map((n,i)=>({id:`${key}:edge:${i}`,source:nodes[i]!.id,target:n.id,planned:planned||n.tone==="unknown"||n.tone==="idle",evidence:first?"订单明细与明确分配；同路径只汇总展示，不补造货物归属":"独立出货及目的仓接收依据"}))};
+}
+
+
+export type ChainNotice = { text:string; tone:"done"|"attention"|"unknown"; stage:TraceStage };
+/** Counts stay within explicit order-line allocations; shared freight is never divided by ratio. */
+export function chainNotices(group:ChainGroup):ChainNotice[] {
+ if(group.orders.some(order=>order.status!=="CONFIRMED"))return [{text:group.orders.every(order=>order.status==="VOID")?"已作废，保留历史":"下单草稿，不计实际",tone:"unknown",stage:"order"}];
+ const notices:ChainNotice[]=[];
+ let unshipped:bigint|undefined,unreceived:bigint|undefined;
+ const settled=group.shipments.some(batch=>known(batch.settled_units)&&BigInt(batch.settled_units)>0n);
+ if(group.orders.length){
+  const linked=group.orders.every(order=>!!order.lines?.length&&order.fulfillment_lines?.length===order.lines.length&&order.lines.every(line=>order.fulfillment_lines?.some(f=>f.id===line.id&&f.sku_id===line.sku_id&&f.expected_units===line.expected_units)));
+  const facts=group.orders.flatMap(order=>order.fulfillment_lines||[]);
+  if(linked&&!group.related_shipments?.length&&facts.every(f=>known(f.expected_units)&&known(f.shipped_units))){
+   unshipped=facts.reduce((n,f)=>n+(BigInt(f.expected_units)>BigInt(f.shipped_units)?BigInt(f.expected_units)-BigInt(f.shipped_units):0n),0n);
+   if(!settled&&facts.every(f=>known(f.received_units)))unreceived=facts.reduce((n,f)=>n+(BigInt(f.shipped_units)>BigInt(f.received_units!)?BigInt(f.shipped_units)-BigInt(f.received_units!):0n),0n);
+  }else notices.push({text:"出货归属待核",tone:"unknown",stage:"dispatch"});
+ }else if(group.shipments.length&&group.shipments.every(batch=>known(batch.unreceived_units))){
+  unreceived=group.shipments.reduce((n,batch)=>n+BigInt(batch.unreceived_units!),0n);
+ }
+ if(unshipped!==undefined&&unshipped>0n)notices.push({text:`尚未发货 ${quantity(unshipped.toString())} 件`,tone:"attention",stage:"dispatch"});
+ if(unreceived!==undefined&&unreceived>0n)notices.push({text:`已发未收 ${quantity(unreceived.toString())} 件`,tone:"attention",stage:"destination"});
+ else if(group.shipments.length&&unreceived===0n)notices.push({text:settled?"本批差异已结案":"已发货物已收齐",tone:"done",stage:"destination"});
+ else if(group.shipments.length)notices.push({text:settled?"含差异结案，接收余量待核":"接收归属待核",tone:"unknown",stage:"destination"});
+ return notices;
+}
+
+export function chainNextStage(graph:TraceGraph,notices:ChainNotice[]):{stage:TraceStage;label:string} {
+ if(notices.some(n=>n.stage==="order"))return {stage:"order",label:"查看草稿"};
+ if(notices.some(n=>n.stage==="destination"&&n.tone!=="done"))return {stage:"destination",label:"核对接收"};
+ const receipt=graph.nodes.find(n=>n.stage==="receipt"),production=graph.nodes.find(n=>n.stage==="production");
+ if(receipt?.remaining&&known(receipt.remaining)&&BigInt(receipt.remaining)>0n)return {stage:"receipt",label:"办理入库"};
+ if(production&&(production.tone==="unknown"||production.remaining&&known(production.remaining)&&BigInt(production.remaining)>0n))return {stage:"production",label:"跟进生产"};
+ if(notices.some(n=>n.stage==="dispatch"))return {stage:"dispatch",label:"跟进发货"};
+ if(production?.status.includes("人工"))return {stage:"production",label:"核对生产完成"};
+ return {stage:"destination",label:"查看接收"};
 }

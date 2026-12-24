@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal, cast
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -52,6 +52,7 @@ from app.api.dependencies import (
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.site_context import CurrentSiteContext, resolve_current_site_context
+from app.stores import business_context
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -67,10 +68,18 @@ def _style_context(
         Depends(get_database_session, scope="function"),
     ],
     principal: Annotated[Principal, Depends(require_principal)],
+    store_id: Annotated[int | None, Header(alias="X-Store-Id", ge=1)] = None,
 ) -> CurrentSiteContext:
     """Resolve identity, then release the auth connection before RR analytics."""
 
     context = resolve_current_site_context(database_session, principal)
+    context = business_context(
+        database_session,
+        site=context,
+        principal=principal,
+        store_id=store_id,
+        reports=True,
+    )
     database_session.rollback()
     database_session.close()
     return context
@@ -436,10 +445,12 @@ def _analytics_error(error: Exception) -> ApiError:
     return _error(500, "analytics_internal_error", "The analytics request failed.")
 
 
-def _service(engine: Engine) -> StyleAnalyticsService:
+def _service(engine: Engine, context: CurrentSiteContext) -> StyleAnalyticsService:
     repository = cast(
         StyleAnalyticsRepository,
-        MySqlStyleAnalyticsRepository(engine),
+        MySqlStyleAnalyticsRepository(
+            engine, report_source_scope_id=context.report_source_scope_id
+        ),
     )
     return StyleAnalyticsService(repository)
 
@@ -458,10 +469,14 @@ def style_readiness(
     engine: CatalogEngine,
 ) -> AnalyticsReadiness:
     # Same read-only consistent snapshot as analytics; no caller-supplied site ID.
-    repository = MySqlStyleAnalyticsRepository(engine)
+    repository = MySqlStyleAnalyticsRepository(
+        engine, report_source_scope_id=context.report_source_scope_id
+    )
     connection = repository._begin()
     try:
-        return read_readiness(connection, context.site_id)
+        return read_readiness(
+            connection, context.site_id, context.report_source_scope_id
+        )
     finally:
         connection.rollback()
         connection.close()
@@ -517,7 +532,7 @@ def style_ledger(
         return_basis=return_basis,
     )
     try:
-        result = _service(engine).style_ledger(
+        result = _service(engine, context).style_ledger(
             query,
             permissions=_analytics_permissions(context),
         )
@@ -572,7 +587,7 @@ def style_card(
         return_basis=return_basis,
     )
     try:
-        result = _service(engine).style_card(
+        result = _service(engine, context).style_card(
             query,
             permissions=_analytics_permissions(context),
         )

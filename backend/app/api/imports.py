@@ -16,7 +16,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import Engine
 
-from app.api.dependencies import get_database_engine, require_write_roles
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_engine,
+    require_write_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.config import StorageSettings
@@ -47,11 +51,14 @@ from app.parsers.workflow import (
     ConfirmAndParseCommand,
     ParseWorkflow,
 )
+from app.report_scope import validated_report_scope
+from app.site_context import CurrentSiteContext
 
 router = APIRouter(prefix="/api/imports", tags=["imports"])
 _AMAZON_US_SITE_CODE = "amazon_us"
 _Manager = Annotated[Principal, Depends(require_write_roles("admin", "data_manager"))]
 _Engine = Annotated[Engine, Depends(get_database_engine)]
+_Context = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
 _IdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 
@@ -217,6 +224,7 @@ def _resolve_batch_site_config_version_id(
     },
 )
 async def upload_import(
+    context: _Context,
     request: Request,
     principal: _Manager,
     engine: _Engine,
@@ -282,6 +290,7 @@ async def upload_import(
                     created_by_user_id=principal.user_id,
                     site_config_version_id=frozen_site_config_version_id,
                     report_date=report_date,
+                    report_source_scope_id=context.report_source_scope_id,
                 ),
             )
         except UploadTooLargeError as error:
@@ -389,6 +398,32 @@ async def upload_import(
     )
 
 
+def _authorize_batch_scope(
+    engine: Engine, batch_id: int, context: CurrentSiteContext
+) -> None:
+    with engine.connect() as connection:
+        row = (
+            connection.execute(
+                sa.text(
+                    "SELECT site_id,report_source_scope_id "
+                    "FROM import_batches WHERE id=:batch"
+                ),
+                {"batch": batch_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None or int(row["site_id"]) != context.site_id:
+            raise ApiError(404, "import_not_found", "所选店铺下未找到该导入批次。")
+        source = validated_report_scope(
+            connection, context.site_id, row["report_source_scope_id"]
+        )
+        if source != context.report_source_scope_id:
+            raise ApiError(
+                403, "import_store_forbidden", "该导入批次不属于所选店铺来源。"
+            )
+
+
 def _parse_api_error(error: ParseRepositoryError) -> ApiError:
     if isinstance(error, BatchNotFound):
         return ApiError(404, "import_not_found", "The requested import was not found.")
@@ -405,10 +440,12 @@ def _parse_api_error(error: ParseRepositoryError) -> ApiError:
 
 @router.post("/{batch_id}/inspect", response_model=InspectionResponse)
 def inspect_import(
+    context: _Context,
     batch_id: int,
     _principal: _Manager,
     engine: _Engine,
 ) -> InspectionResponse:
+    _authorize_batch_scope(engine, batch_id, context)
     try:
         result = _workflow(engine).inspect(batch_id)
     except ParseRepositoryError as error:
@@ -425,6 +462,7 @@ def inspect_import(
 
 @router.post("/{batch_id}/confirm-parse")
 def confirm_parse(
+    context: _Context,
     batch_id: int,
     payload: ConfirmParseRequest,
     principal: _Manager,
@@ -436,6 +474,7 @@ def confirm_parse(
         batch_id,
         payload.site_config_version_id,
     )
+    _authorize_batch_scope(engine, batch_id, context)
     try:
         result = _workflow(engine).confirm_and_parse(
             ConfirmAndParseCommand(
@@ -455,12 +494,14 @@ def confirm_parse(
 
 @router.post("/{batch_id}/change-date", status_code=204)
 def change_import_date(
+    context: _Context,
     batch_id: int,
     payload: ChangeDateRequest,
     principal: _Manager,
     engine: _Engine,
     operation_token: _IdempotencyKey,
 ) -> None:
+    _authorize_batch_scope(engine, batch_id, context)
     try:
         _workflow(engine).change_report_date(
             ChangeReportDateCommand(

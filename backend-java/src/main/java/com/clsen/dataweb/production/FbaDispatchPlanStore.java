@@ -9,11 +9,14 @@ import tools.jackson.databind.JsonNode;
 final class FbaDispatchPlanStore {
     private static final String CURRENT_PLAN="EXISTS(SELECT 1 FROM production_revision v WHERE v.site_id=r.site_id AND v.document_kind='fba_dispatch' AND v.document_id=r.id AND v.revision=p.revision AND JSON_UNQUOTE(JSON_EXTRACT(v.after_value,'$.expected_shipment_revision'))=CAST(r.shipment_revision AS CHAR))";
     private final JdbcTemplate db;
-    FbaDispatchPlanStore(JdbcTemplate db){this.db=db;}
+    private final StoreAccess access;
+    FbaDispatchPlanStore(JdbcTemplate db){this(db,null);}
+    FbaDispatchPlanStore(JdbcTemplate db,StoreAccess access){this.db=db;this.access=access;}
     private List<Map<String,Object>> rows(String sql,Object... args){return db.queryForList(sql,args).stream().map(DestinationReceiptStore::normalized).toList();}
     private long positive(String value){try{long n=Long.parseLong(value);if(n>0)return n;}catch(RuntimeException ignored){}throw new ProductionError(422,"invalid_dispatch_plan","请选择有效的出货、货件及商品来源。");}
     private long n(Object value){return Long.parseLong(value.toString());}
     private Map<String,Object> context(ProductionContext c,long shipment,boolean lock){
+        if(access!=null)access.requireShipment(c,shipment);
         var found=rows("SELECT p.id,p.revision,p.destination_id,p.owner_id,f.id scope_id FROM production_shipment p JOIN fba_scope f ON f.site_id=p.site_id AND f.warehouse_id=p.destination_id AND f.owner_id=p.owner_id WHERE p.site_id=? AND p.id=? AND p.status='CONFIRMED'"+(lock?" FOR UPDATE":""),c.site(),shipment);
         if(found.size()!=1)throw new ProductionError(404,"fba_shipment_missing","请选择已确认的FBA出货。");
         return found.getFirst();
@@ -29,6 +32,7 @@ final class FbaDispatchPlanStore {
         var result=new LinkedHashMap<String,Object>(ctx);result.put("shipment_id",Long.toString(shipment));result.put("shipment_revision",ctx.get("revision"));result.put("bindings",bindings);result.put("references",refs);result.put("lines",lines);result.put("transport",transport.isEmpty()?null:transport.getFirst());return result;
     }
     Object receiptQuantities(ProductionContext c,long shipment) {
+        if(access!=null)access.requireShipment(c,shipment);
         var refs=rows("SELECT r.id,CASE WHEN "+CURRENT_PLAN+" THEN COALESCE(p.revision,0) ELSE 0 END revision FROM fba_reference r JOIN production_shipment s ON s.site_id=r.site_id AND s.id=r.shipment_id AND s.revision=r.shipment_revision LEFT JOIN fba_reference_dispatch p ON p.site_id=r.site_id AND p.reference_id=r.id WHERE r.site_id=? AND r.shipment_id=?",c.site(),shipment);
         var quantities=rows("""
             WITH refs AS (SELECT r.id FROM fba_reference r JOIN production_shipment s ON s.site_id=r.site_id AND s.id=r.shipment_id AND s.revision=r.shipment_revision WHERE r.site_id=? AND r.shipment_id=?),
@@ -77,6 +81,7 @@ final class FbaDispatchPlanStore {
     }
 
     Object referenceDetails(ProductionContext c,Map<String,String> q){
+        if(access!=null)access.requireFbaReference(c,positive(q.get("reference_id")));
         long shipment=positive(q.get("shipment_id")),reference=positive(q.get("reference_id"));
         var ctx=context(c,shipment,false);
         if(!ctx.get("destination_id").toString().equals(q.get("warehouse_id"))||!ctx.get("owner_id").toString().equals(q.get("owner_id")))throw new ProductionError(409,"fba_scope_conflict","仓库或货主与货件不一致。");
@@ -139,7 +144,7 @@ final class FbaDispatchPlanStore {
 
     Object currentTransitSources(ProductionContext c,Map<String,Object> scope,java.time.LocalDate asOf) {
         var args=new ArrayList<Object>(List.of(asOf,c.site(),asOf));
-        String filter="";if(scope!=null){filter=" AND f.warehouse_id=? AND f.owner_id=?";args.add(scope.get("warehouse_id"));args.add(scope.get("owner_id"));}
+        String filter=access==null?"":" AND "+access.documentPredicate(c,"s",false)+" AND "+access.warehousePredicate(c,"f.warehouse_id");if(scope!=null){filter+=" AND f.warehouse_id=? AND f.owner_id=?";args.add(scope.get("warehouse_id"));args.add(scope.get("owner_id"));}
         args.add(c.site());args.add(asOf);
         return rows("""
             WITH refs AS (
@@ -187,7 +192,8 @@ final class FbaDispatchPlanStore {
         String node=q.getOrDefault("node",""),state=q.getOrDefault("state","active"),search=q.getOrDefault("q","").trim(),order=q.getOrDefault("order_id",""),sku=q.getOrDefault("sku_id","");
         if(!Set.of("","UNREGISTERED","REGISTERED","DISPATCHED","IN_TRANSIT","ARRIVED","SIGNED","EXCEPTION").contains(node)||!Set.of("all","active","pending","partial","complete").contains(state))throw new ProductionError(422,"invalid_filter","筛选无效。");
         var args=new ArrayList<Object>(List.of(c.site(),warehouse,owner));
-        String filter="";
+        String filter=access==null?"":" AND "+access.documentPredicate(c,"s",false);
+        if(access!=null)access.requireWarehouse(c,warehouse);
         if(!order.isBlank()){filter+=" AND EXISTS(SELECT 1 FROM production_shipment_source_line x JOIN production_shipment_allocation a ON a.site_id=x.site_id AND a.source_line_id=x.id AND a.is_active=TRUE JOIN production_order_line l ON l.site_id=a.site_id AND l.id=a.order_line_id WHERE x.site_id=s.site_id AND x.shipment_id=s.id AND x.is_active=TRUE AND l.order_id=?)";args.add(positive(order));}
         String base="""
             WITH shipments AS (

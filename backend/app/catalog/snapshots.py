@@ -71,6 +71,7 @@ class FrozenCatalogExportPayload:
     candidates: CatalogCandidatePayload
     evidence: SourceEvidencePayload
     payload_digest: bytes
+    ownership_scope: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,6 +250,7 @@ def _combined_payload_digest(
     fact_tuple: FactSnapshotTuplePayload,
     candidates: CatalogCandidatePayload,
     evidence: SourceEvidencePayload,
+    ownership_scope: dict[str, Any] | None = None,
 ) -> bytes:
     return hashlib.sha256(
         canonical_json_bytes(
@@ -256,6 +258,11 @@ def _combined_payload_digest(
                 "fact_tuple_digest": fact_tuple.tuple_digest.hex(),
                 "candidate_payload_digest": candidates.payload_digest.hex(),
                 "evidence_payload_digest": evidence.payload_digest.hex(),
+                **(
+                    {"ownership_scope": ownership_scope}
+                    if ownership_scope is not None
+                    else {}
+                ),
             }
         )
     ).digest()
@@ -269,9 +276,11 @@ class MySqlCatalogSnapshotCoordinator:
         engine: Engine,
         *,
         after_pointer_read: Callable[[], None] | None = None,
+        report_source_scope_id: int | None = None,
     ) -> None:
         self._engine = engine
         self._after_pointer_read = after_pointer_read
+        self._selected_scope_id = report_source_scope_id
 
     def freeze(
         self,
@@ -329,9 +338,10 @@ class MySqlCatalogSnapshotCoordinator:
                     INNER JOIN report_source_scopes AS scopes
                         ON scopes.site_id = sites.id
                     WHERE sites.id = :site_id AND sites.status = 'active'
+                      AND (:selected_scope_id IS NULL OR scopes.id=:selected_scope_id)
                     """
                 ),
-                {"site_id": site_id},
+                {"site_id": site_id, "selected_scope_id": self._selected_scope_id},
             )
             .mappings()
             .all()
@@ -579,6 +589,26 @@ class MySqlCatalogSnapshotCoordinator:
             ordered_observations,
             existing_decisions=existing,
         )
+        store = connection.scalar(
+            sa.text(
+                "SELECT store_id FROM store_report_scopes "
+                "WHERE site_id=:site AND report_source_scope_id=:scope"
+            ),
+            {"site": site_id, "scope": scope_id},
+        )
+        ownership_scope = None
+        if store is not None:
+            from app.catalog.ownership import ownership_rows
+
+            owners = ownership_rows(connection, site_id)
+            ownership_scope = {
+                "store_id": int(store),
+                "styles": [
+                    [identity, int(owner["revision"])]
+                    for identity, owner in owners.items()
+                    if owner["store_id"] == store and owner["attribution"] == "BOUND"
+                ],
+            }
         return FrozenCatalogExportPayload(
             site_id=site_id,
             base_catalog_version_id=base_catalog_version_id,
@@ -589,10 +619,12 @@ class MySqlCatalogSnapshotCoordinator:
             observations=ordered_observations,
             candidates=candidates,
             evidence=evidence,
+            ownership_scope=ownership_scope,
             payload_digest=_combined_payload_digest(
                 fact_tuple=fact_tuple,
                 candidates=candidates,
                 evidence=evidence,
+                ownership_scope=ownership_scope,
             ),
         )
 
@@ -877,6 +909,8 @@ class MySqlCatalogSnapshotWriter:
         _positive(created_by_user_id)
         candidate_json = _candidate_payload_json(payload.candidates)
         evidence_json = _evidence_payload_json(payload.evidence)
+        if payload.ownership_scope is not None:
+            evidence_json["ownership_scope"] = payload.ownership_scope
         with self._engine.begin() as connection:
             existing = self._existing(connection, operation_token)
             if existing is not None:

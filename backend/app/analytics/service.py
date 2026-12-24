@@ -35,6 +35,8 @@ from app.analytics.models import (
     ReturnDashboard,
     SiteConfigurationReference,
 )
+from app.report_access import dataset_scope_predicate, report_scope_parameters
+from app.site_context import CurrentSiteContext
 
 type ReturnBasis = Literal["report_date", "event_date"]
 
@@ -53,8 +55,11 @@ class _SummaryAccumulator(TypedDict):
 class PublishedAnalyticsQueryService:
     """Read redacted analytics from the exact versions currently published."""
 
-    def __init__(self, database_session: Session) -> None:
+    def __init__(
+        self, database_session: Session, *, context: CurrentSiteContext | None = None
+    ) -> None:
         self._database_session = database_session
+        self._context = context
 
     def publication_references(
         self,
@@ -93,8 +98,7 @@ class PublishedAnalyticsQueryService:
         }
 
         business_rows = self._database_session.execute(
-            sa.text(
-                """
+            sa.text(f"""
                 SELECT datasets.report_date, publications.version_id,
                        COALESCE(SUM(report_rows.ordered_product_sales), 0) AS sales,
                        COALESCE(SUM(report_rows.units_ordered), 0) AS units_ordered,
@@ -108,13 +112,17 @@ class PublishedAnalyticsQueryService:
                 INNER JOIN business_report_rows AS report_rows
                     ON report_rows.version_row_id = version_rows.id
                    AND report_rows.version_id = publications.version_id
-                WHERE datasets.report_type = 'business_report'
+                WHERE {dataset_scope_predicate("datasets", self._context)}
+                  AND datasets.report_type = 'business_report'
                   AND datasets.report_date BETWEEN :from_date AND :to_date
                 GROUP BY datasets.report_date, publications.version_id
                 ORDER BY datasets.report_date
-                """
-            ),
-            {"from_date": from_date, "to_date": to_date},
+                """),
+            {
+                "from_date": from_date,
+                **report_scope_parameters(self._context),
+                "to_date": to_date,
+            },
         ).mappings()
         for row in business_rows:
             report_date = cast(date, row["report_date"])
@@ -128,8 +136,7 @@ class PublishedAnalyticsQueryService:
             )
 
         return_rows = self._database_session.execute(
-            sa.text(
-                """
+            sa.text(f"""
                 SELECT datasets.report_date, publications.version_id,
                        COALESCE(SUM(report_rows.quantity), 0) AS return_quantity
                 FROM daily_datasets AS datasets
@@ -141,13 +148,17 @@ class PublishedAnalyticsQueryService:
                 INNER JOIN return_report_rows AS report_rows
                     ON report_rows.version_row_id = version_rows.id
                    AND report_rows.version_id = publications.version_id
-                WHERE datasets.report_type = 'return_report'
+                WHERE {dataset_scope_predicate("datasets", self._context)}
+                  AND datasets.report_type = 'return_report'
                   AND datasets.report_date BETWEEN :from_date AND :to_date
                 GROUP BY datasets.report_date, publications.version_id
                 ORDER BY datasets.report_date
-                """
-            ),
-            {"from_date": from_date, "to_date": to_date},
+                """),
+            {
+                "from_date": from_date,
+                **report_scope_parameters(self._context),
+                "to_date": to_date,
+            },
         ).mappings()
         for row in return_rows:
             report_date = cast(date, row["report_date"])
@@ -201,8 +212,7 @@ class PublishedAnalyticsQueryService:
         if not 1 <= limit <= 200:
             raise ValueError("limit must be between 1 and 200")
         rows = self._database_session.execute(
-            sa.text(
-                """
+            sa.text(f"""
                 SELECT report_rows.sku, report_rows.child_asin AS asin,
                        COALESCE(SUM(report_rows.ordered_product_sales), 0) AS sales,
                        COALESCE(SUM(report_rows.units_ordered), 0) AS units_ordered,
@@ -216,14 +226,19 @@ class PublishedAnalyticsQueryService:
                 INNER JOIN business_report_rows AS report_rows
                     ON report_rows.version_row_id = version_rows.id
                    AND report_rows.version_id = publications.version_id
-                WHERE datasets.report_type = 'business_report'
+                WHERE {dataset_scope_predicate("datasets", self._context)}
+                  AND datasets.report_type = 'business_report'
                   AND datasets.report_date BETWEEN :from_date AND :to_date
                 GROUP BY report_rows.sku, report_rows.child_asin
                 ORDER BY sales DESC, units_ordered DESC, report_rows.sku
                 LIMIT :limit
-                """
-            ),
-            {"from_date": from_date, "to_date": to_date, "limit": limit},
+                """),
+            {
+                "from_date": from_date,
+                **report_scope_parameters(self._context),
+                "to_date": to_date,
+                "limit": limit,
+            },
         ).mappings()
         metrics: list[ProductMetric] = []
         for row in rows:
@@ -269,6 +284,7 @@ class PublishedAnalyticsQueryService:
             raise InvalidReturnBasis
         query_parameters: dict[str, object] = {
             "from_date": from_date,
+            **report_scope_parameters(self._context),
             "to_date": to_date,
         }
         if basis == "report_date":
@@ -455,21 +471,21 @@ class PublishedAnalyticsQueryService:
             expanding=True,
         )
         rows = self._database_session.execute(
-            sa.text(
-                """
+            sa.text(f"""
                 SELECT datasets.id AS dataset_id, datasets.site_id,
                        datasets.report_date, datasets.report_type,
                        publications.version_id, publications.published_at
                 FROM daily_datasets AS datasets
                 INNER JOIN dataset_publications AS publications
                     ON publications.dataset_id = datasets.id
-                WHERE datasets.report_date BETWEEN :from_date AND :to_date
+                WHERE {dataset_scope_predicate("datasets", self._context)}
+                  AND datasets.report_date BETWEEN :from_date AND :to_date
                   AND datasets.report_type IN :report_types
                 ORDER BY datasets.report_date, datasets.report_type, datasets.id
-                """
-            ).bindparams(report_type_bind),
+                """).bindparams(report_type_bind),
             {
                 "from_date": from_date,
+                **report_scope_parameters(self._context),
                 "to_date": to_date,
                 "report_types": report_types,
             },
@@ -509,17 +525,16 @@ class PublishedAnalyticsQueryService:
 
     def _published_site_ids(self, report_type: str) -> set[int]:
         rows = self._database_session.execute(
-            sa.text(
-                """
+            sa.text(f"""
                 SELECT DISTINCT datasets.site_id
                 FROM daily_datasets AS datasets
                 INNER JOIN dataset_publications AS publications
                     ON publications.dataset_id = datasets.id
-                WHERE datasets.report_type = :report_type
+                WHERE {dataset_scope_predicate("datasets", self._context)}
+                  AND datasets.report_type = :report_type
                 ORDER BY datasets.site_id
-                """
-            ),
-            {"report_type": report_type},
+                """),
+            {"report_type": report_type, **report_scope_parameters(self._context)},
         ).scalars()
         return {int(site_id) for site_id in rows}
 

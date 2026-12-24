@@ -1,0 +1,30 @@
+.records, .section { display:grid; gap:var(--space-3); min-width:0; }
+.records { gap:var(--space-5); }
+.section > header, .focus, .actions, .paging { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.section > header { justify-content:space-between; }
+.section h3 { margin:0; font-size:var(--font-size-base); }
+.section h3 span, .section > header > span, .focus > span, .paging > span:first-child { color:var(--color-text-muted); font-size:var(--font-size-sm); font-weight:400; }
+.section .table { table-layout:fixed; min-width:0; width:100%; }
+.table th, .table td { overflow-wrap:anywhere; padding:var(--space-2) var(--space-3); vertical-align:middle; }
+.table th:first-child { width:24%; }
+.table th:last-child { width:25%; }
+.table strong { font-weight:600; }
+.table tr[data-selected] { background:var(--color-info-bg); }
+.stage { font-size:var(--font-size-sm); }
+.stage[data-tone="done"] { color:var(--color-success); }
+.stage[data-tone="partial"], .stage[data-tone="unknown"] { color:var(--color-warning); }
+.actions { justify-content:flex-end; }
+.actions > button { min-height:32px; padding:var(--space-1) var(--space-2); }
+.paging { justify-content:flex-end; font-size:var(--font-size-sm); }
+@media(max-width:700px) {
+  .table thead { display:none; }
+  .table tbody { display:grid; gap:var(--space-3); }
+  .table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:var(--space-2); border:1px solid var(--color-border); border-radius:var(--radius-control); }
+  .table th, .table td { width:auto; border:0; padding:var(--space-2); min-width:0; }
+  .table th:first-child, .table td:last-child { grid-column:1 / -1; width:auto; }
+  .table td::before { content:attr(data-label); display:block; margin-bottom:var(--space-1); color:var(--color-text-muted); font-size:var(--font-size-xs); }
+  .table td:last-child::before { display:none; }
+  .actions > button { min-height:44px; }
+  .paging { justify-content:space-between; gap:var(--space-1); }
+  .paging > span:first-child { flex-basis:100%; }
+}

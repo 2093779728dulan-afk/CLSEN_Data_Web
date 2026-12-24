@@ -19,6 +19,7 @@ function accessError(error: unknown) {
   if (error instanceof ApiRequestError) {
     if (error.status === 401 || error.status === 403) return "当前账号或权限不可用，请重新登录或联系管理员。";
     if (error.code === "mcp_endpoint_unconfigured") return "接入地址尚未配置。";
+    if (error.code === "mcp_grant_exists") return "该默认店铺已有有效接入，请选择原接入管理；改变范围需明确撤销原接入，或选择其他默认店铺创建。";
     if (error.status === 409) return "接入信息已变化，请刷新状态后重试。";
   }
   return "请求未完成，请稍后重试。";
@@ -31,6 +32,9 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
   const [allMembers, setAllMembers] = useState(false);
   const [step, setStep] = useState(0);
   const [days, setDays] = useState(7);
+  const [selectedGrant, setSelectedGrant] = useState<string>();
+  const [storeIds, setStoreIds] = useState<number[]>([]);
+  const [defaultStore, setDefaultStore] = useState("");
   const [memberDays, setMemberDays] = useState(30);
   const [memberSearch, setMemberSearch] = useState("");
   const [memberFilter, setMemberFilter] = useState("all");
@@ -47,12 +51,17 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const info = loaded?.key === key ? loaded.info : undefined;
   const members = latestGrants(info?.grants ?? []);
-  const own = members.find(grant => grant.user_id === principal.id);
+  const ownGrants = members.filter(grant => grant.user_id === principal.id);
+  const own = selectedGrant === "" ? undefined : ownGrants.find(grant => grant.grant_id === selectedGrant) ?? ownGrants[0];
+  const choices = info?.available_stores ?? [];
+  const storeName = (id: number) => choices.find(store => store.store_id === id)?.display_name ?? `店铺 ${id}`;
+  const grantScope = (grant: GrantResponse) => (grant.allowed_store_ids ?? (grant.store_id ? [grant.store_id] : [])).map(id => `${storeName(id)}（ID ${id}）`).join("、") || "原固定来源（不会自动扩权）";
   const token = secret?.key === key && info?.grants.some(grant => grant.grant_id === secret.grantId && grant.state === "active") ? secret.token : undefined;
   useEffect(() => {
     const controller = new AbortController();
     currentKey.current = key;
     setSecret(undefined); setError(undefined); setNotice(undefined); setBusy(false); setReading(true); setConfirmation(undefined);
+    setSelectedGrant(undefined); setStoreIds([]); setDefaultStore("");
     const [, , members] = JSON.parse(key) as [unknown, unknown, boolean];
     void requestApi<AccessResponse>(`/api/analytics-access?all_members=${members}`, { signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) { setLoaded({ key, info: value }); setNeedsRefresh(false); } })
@@ -70,6 +79,7 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
       const grant = "grant" in result ? result.grant : result;
       setLoaded(current => current?.key === actor ? { key: actor, info: { ...current.info,
         grants: [grant, ...current.info.grants.filter(item => item.grant_id !== grant.grant_id && item.grant_id !== grant.replaces_grant_id)] } } : current);
+      setSelectedGrant(grant.grant_id);
       if ("access_token" in result && result.access_token) setSecret({ key: actor, grantId: grant.grant_id, token: result.access_token });
       setNotice("access_token" in result && result.access_token ? "凭证已生成，请复制保存；离开页面或刷新后无法再次查看。" : "接入状态已更新。");
       return true;
@@ -78,7 +88,7 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
       return false;
     } finally { if (currentKey.current === actor) setBusy(false); }
   }
-  const configuration = (credential = "YOUR_READ_ONLY_TOKEN") => JSON.stringify({ mcpServers: { "clsen-sales-analytics": {
+  const configuration = (credential = "YOUR_READ_ONLY_TOKEN") => JSON.stringify({ mcpServers: { "clsen-data-web": {
     url: info?.public_url, disabled: false, headers: { Authorization: `Bearer ${credential}` },
   } } }, null, 2);
   async function copy(value: string, label: string) {
@@ -98,6 +108,7 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
   const lastOwnCall = own && info ? recentCall(activity.items, principal.id, own.grant_id) : undefined;
   const editable = own && ["pending", "active", "expired"].includes(own.state);
   const canRecreate = !own || ["revoked", "account_changed"].includes(own.state);
+  const validStores = !choices.length || (storeIds.length > 0 && storeIds.includes(Number(defaultStore)));
   const visibleMembers = members.filter(grant => (memberFilter === "all" || grant.state === memberFilter)
     && `${grant.display_name} ${grant.username}`.toLocaleLowerCase().includes(memberSearch.trim().toLocaleLowerCase()));
   const activities = activity.items;
@@ -118,11 +129,22 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
         <ol className={css.steps} aria-label="MCP 接入步骤">{steps.map((label, index) => <li key={label}><button type="button" aria-current={step === index ? "step" : undefined} onClick={() => setStep(index)}><span>{index + 1}</span>{label}</button></li>)}</ol>
         {step === 0 && <div className={css.stepBody}>
           <div className={css.sectionHeading}><h2>获取接入信息</h2><span>{principal.display_name} · {info.site_code}</span></div>
-          <div className={css.scope}><ShieldCheck size={20} /><div><strong>个人只读 · 销售与退货</strong><p>范围随当前账号生效。具体来源、已发布日期和缺口可在供数范围核对；不提供金额统计或库存读取。</p></div><LinkButton variant="quiet" to="/products/availability" state={navigation}>查看供数范围</LinkButton></div>
+          <div className={css.scope}><ShieldCheck size={20} /><div><strong>个人只读 · 销售与退货</strong><p>凭证固定授权店铺，查询时仍核对当前账号权限；新增账号权限不会扩大旧凭证。具体来源、已发布日期和缺口可在供数范围核对；不提供金额统计或库存读取。</p></div><LinkButton variant="quiet" to="/products/availability" state={navigation}>查看供数范围</LinkButton></div>
+          {choices.length > 0 && <>
+            <FormField label="个人接入选择"><Select value={own?.grant_id ?? ""} disabled={locked} onChange={event => { setSelectedGrant(event.target.value); setSecret(undefined); setStoreIds([]); setDefaultStore(""); }}>
+              {ownGrants.map(grant => <option key={grant.grant_id} value={grant.grant_id}>{grantScope(grant)} · {grantLabels[grant.state]}</option>)}
+              <option value="">创建新的店铺接入</option>
+            </Select></FormField>
+            {own && <p>固定授权：{grantScope(own)}；默认：{own.store_id ? storeName(own.store_id) : "原固定来源"}。轮换保持这个范围。</p>}
+            {canRecreate && <fieldset disabled={locked}><legend>明确授权店铺</legend>{choices.map(store => <Checkbox key={store.store_id} label={`${store.display_name}${store.report_source_scope_id === null ? "（报表来源未就绪）" : ""}`} disabled={store.report_source_scope_id === null} checked={storeIds.includes(store.store_id)} onChange={event => { setStoreIds(current => event.target.checked ? [...current, store.store_id] : current.filter(id => id !== store.store_id)); if (!event.target.checked && defaultStore === String(store.store_id)) setDefaultStore(""); }} />)}
+              <FormField label="默认查询店铺"><Select value={defaultStore} onChange={event => setDefaultStore(event.target.value)}><option value="">请选择默认店铺</option>{choices.filter(store => storeIds.includes(store.store_id)).map(store => <option key={store.store_id} value={store.store_id}>{store.display_name}</option>)}</Select></FormField>
+              <p>每次查询只选择一个已授权店铺；不会跨店合计。旧凭证继续按原固定范围生效。</p>
+            </fieldset>}
+          </>}
           {info.public_url && <FormField label="服务地址"><div className={css.copyRow}><Input value={info.public_url} readOnly /><Button onClick={() => void copy(info.public_url!, "服务地址")}>复制地址</Button></div></FormField>}
           <div className={css.row}>{own && <><StatusBadge label={grantLabels[own.state]} tone={own.state === "active" ? "good" : "quiet"} /><span>到期：{date(own.expires_at)}</span></>}
             {(canRecreate || editable) && <FormField label="有效期"><Select value={days} onChange={event => setDays(Number(event.target.value))}>{terms.map(term => <option key={term} value={term}>{term}天</option>)}</Select></FormField>}
-            {canRecreate && <Button variant="primary" disabled={locked || !info.public_url} onClick={() => void mutate("/api/analytics-access/grants", { days })}>{own ? "重新创建个人接入" : "创建个人接入"}</Button>}
+            {canRecreate && <Button variant="primary" disabled={locked || !info.public_url || !validStores} onClick={() => void mutate("/api/analytics-access/grants", { days, ...(choices.length ? { store_id: Number(defaultStore), store_ids: storeIds } : {}) })}>{own ? "重新创建个人接入" : "创建个人接入"}</Button>}
             {own?.state === "pending" && <Button variant="primary" disabled={locked || !info.public_url} onClick={() => void mutate(`/api/analytics-access/grants/${own.grant_id}/activate`, { expected_version: own.version })}>生成个人凭证</Button>}
             {own?.state === "active" && <Button disabled={locked || !info.public_url} onClick={() => setConfirmation({ action: "rotate", grant: own })}>重新生成凭证</Button>}
             {editable && <Button variant="quiet" disabled={locked} onClick={() => void mutate(`/api/analytics-access/grants/${own.grant_id}/expiry`, { expected_version: own.version, days }, "PATCH")}>更新有效期</Button>}
@@ -133,7 +155,7 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
         {step === 1 && <div className={css.stepBody}><h2>配置 WorkBuddy</h2><ol className={css.instructions}><li>打开 WorkBuddy 的 MCP 设置，新增 HTTP / Streamable HTTP 服务。</li><li>填写服务地址，将本人凭证放入 Authorization。</li><li>保存并连接；保留已经配置的其他服务。</li></ol>
           {info.public_url ? <><Disclosure><summary>查看配置模板</summary><pre className={css.config} aria-label="WorkBuddy 配置模板">{configuration()}</pre></Disclosure><div className={css.row}><Button variant="primary" onClick={() => void copy(configuration(token), token ? "含个人凭证的配置" : "配置模板")}>{token ? "复制含凭证配置" : "复制配置模板"}</Button>{token && <Button variant="quiet" onClick={() => setSecret(undefined)}>隐藏并清除</Button>}</div><p>{token ? "复制内容含本人的凭证，请仅保存在受保护的客户端配置。" : "模板中的 YOUR_READ_ONLY_TOKEN 需要替换为本人凭证。"}</p></> : <p>服务地址配置后，这里会提供可复制的连接模板。</p>}
         </div>}
-        {step === 2 && <div className={css.stepBody}><h2>确认调用</h2><p>在 WorkBuddy 中连接 clsen-sales-analytics，核对预期的{Object.keys(toolLabels).length}个查询工具，然后执行一次供数范围查询。</p><Disclosure><summary>预期工具与用途</summary><dl className={css.tools}>{Object.entries(toolLabels).map(([name, label]) => <div key={name}><dt>{label}</dt><dd>{name}</dd></div>)}</dl></Disclosure>
+        {step === 2 && <div className={css.stepBody}><h2>确认调用</h2><p>在 WorkBuddy 中连接 clsen-data-web（协议标识 clsen-sales-analytics），核对预期的{Object.keys(toolLabels).length}个查询工具，然后执行一次供数范围查询。</p><Disclosure><summary>预期工具与用途</summary><dl className={css.tools}>{Object.entries(toolLabels).map(([name, label]) => <div key={name}><dt>{label}</dt><dd>{name}</dd></div>)}</dl></Disclosure>
           <div className={css.row}><StatusBadge label={ownCall!.label} tone={ownCall!.tone} /><Button disabled={busy || reading} onClick={refresh}>刷新调用状态</Button>{lastOwnCall && <span>{date(lastOwnCall.queried_at)} · {toolLabels[lastOwnCall.tool] ?? "查询工具"}</span>}</div>
           <p>凭证可用不代表客户端已连通。这里只依据当前凭证的实际工具调用记录；最近50条未出现记录时，无法判定从未调用或已断开。</p>
           <Disclosure><summary>连接问题怎么处理</summary><dl className={css.tools}><div><dt>认证失败</dt><dd>核对凭证和有效期；重新生成后，需要同步更新 WorkBuddy 配置。</dd></div><div><dt>地址无法访问</dt><dd>核对正式 HTTPS 地址、网络和证书。</dd></div><div><dt>未发现工具</dt><dd>在客户端刷新工具清单或重新连接，再核对服务名称。</dd></div></dl></Disclosure>
@@ -146,8 +168,8 @@ export function AnalyticsAccessPage({ principal }: { principal: Principal }) {
         <Disclosure><summary>记录范围</summary><p>本站点保留最近1000条业务工具记录，页面读取最近50条；不记录凭证或日报原文。传输层认证失败、工具执行前拒绝的参数请求不计入此列表。记录存在不保证此刻仍连接。</p></Disclosure>
       </section>
       {info.can_manage_members && <section className={css.card} aria-label="成员接入管理"><div className={css.sectionHeading}><h2>成员接入管理</h2><Checkbox label="查看本站点成员接入" checked={allMembers} onChange={event => setAllMembers(event.target.checked)} /></div>
-        {!allMembers ? <p>选择后查看已留存接入的成员。管理员可修改有效期或撤销接入，不能获取他人的完整凭证。</p> : <><div className={css.row}><FormField label="搜索成员"><Input value={memberSearch} onChange={event => setMemberSearch(event.target.value)} placeholder="姓名或账号" /></FormField><FormField label="授权状态"><Select value={memberFilter} onChange={event => setMemberFilter(event.target.value)}><option value="all">全部状态</option>{Object.entries(grantLabels).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</Select></FormField><span>{members.length} 名已留存接入成员</span></div>
-          <div className={css.tableScroll}><Table aria-label="成员接入列表"><thead><tr><th>成员</th><th>凭证状态</th><th>到期时间</th><th>最近实际调用</th><th>操作</th></tr></thead><tbody>{visibleMembers.map(grant => { const last = recentCall(activities, grant.user_id); return <tr key={grant.user_id}><th>{grant.display_name}<small>{grant.username}</small></th><td>{grantLabels[grant.state]}</td><td>{date(grant.expires_at)}</td><td>{activity.state === "unavailable" ? "记录暂不可读" : activity.state === "not_configured" ? "记录未配置" : last ? date(last.queried_at) : "未见于最近50条"}</td><td><div className={css.row}>{["pending", "active", "expired"].includes(grant.state) && <Button variant="quiet" disabled={locked} onClick={() => { setMemberDays(30); setConfirmation({ action: "expiry", grant }); }}>修改有效期</Button>}{grant.state !== "revoked" && <Button variant="quiet" disabled={locked} onClick={() => setConfirmation({ action: "revoke", grant })}>撤销 {grant.display_name} 的接入</Button>}</div></td></tr>; })}</tbody></Table></div>{!visibleMembers.length && <p>没有符合条件的成员接入。</p>}<p>本表不是员工目录；未创建过接入的员工不在列表中，仍可按原权限自行创建个人接入。</p>
+        {!allMembers ? <p>选择后查看已留存接入的成员。管理员可修改有效期或撤销接入，不能获取他人的完整凭证。</p> : <><div className={css.row}><FormField label="搜索成员"><Input value={memberSearch} onChange={event => setMemberSearch(event.target.value)} placeholder="姓名或账号" /></FormField><FormField label="授权状态"><Select value={memberFilter} onChange={event => setMemberFilter(event.target.value)}><option value="all">全部状态</option>{Object.entries(grantLabels).map(([state, label]) => <option key={state} value={state}>{label}</option>)}</Select></FormField><span>{members.length} 组已留存接入</span></div>
+          <div className={css.tableScroll}><Table aria-label="成员接入列表"><thead><tr><th>成员</th><th>凭证状态</th><th>到期时间</th><th>最近实际调用</th><th>操作</th></tr></thead><tbody>{visibleMembers.map(grant => { const last = recentCall(activities, grant.user_id, grant.grant_id); return <tr key={grant.grant_id}><th>{grant.display_name}<small>{grant.username}</small><small>{grantScope(grant)}</small></th><td>{grantLabels[grant.state]}</td><td>{date(grant.expires_at)}</td><td>{activity.state === "unavailable" ? "记录暂不可读" : activity.state === "not_configured" ? "记录未配置" : last ? date(last.queried_at) : "未见于最近50条"}</td><td><div className={css.row}>{["pending", "active", "expired"].includes(grant.state) && <Button variant="quiet" disabled={locked} onClick={() => { setMemberDays(30); setConfirmation({ action: "expiry", grant }); }}>修改有效期</Button>}{grant.state !== "revoked" && <Button variant="quiet" disabled={locked} onClick={() => setConfirmation({ action: "revoke", grant })}>撤销 {grant.display_name} 的接入</Button>}</div></td></tr>; })}</tbody></Table></div>{!visibleMembers.length && <p>没有符合条件的成员接入。</p>}<p>本表不是员工目录；未创建过接入的员工不在列表中，仍可按原权限自行创建个人接入。</p>
         </>}
       </section>}
       <Dialog open={confirmation !== undefined} onOpenChange={open => { if (!open) setConfirmation(undefined); }} dismissDisabled={busy} title={confirmation?.action === "rotate" ? "重新生成个人凭证" : confirmation?.action === "expiry" ? "修改接入有效期" : "撤销接入"}>

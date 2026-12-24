@@ -46,6 +46,9 @@ class PublishedDetailScope(BaseModel):
     issued_at: datetime
     expires_at: datetime
     publications: tuple[PublicationReference, ...]
+    store_id: int | None = None
+    report_source_scope_id: int | None = None
+    store_authorization_stamp: str | None = None
 
     @field_validator("roles")
     @classmethod

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { requestApi } from "../../api/client";
+import { workspaceStoreSearch } from "../../api/businessStore";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
 import { FormField, Input, StatusMessage, Table } from "../../design-system";
 import { SalesCenterHeader } from "./SalesCenterHeader";
@@ -36,7 +37,7 @@ export function SalesAvailabilityPage({ today }: { today: string }) {
   return <main id="main-content" className={css.page}>
     <SalesCenterHeader title="实际供数范围" />
     <p className={css.muted}>查看当前站点已发布日报的日期与缺口。目录可读不代表数量资料完整。</p>
-    <form className={css.row} onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); setPage(undefined); setParams({ from: form.get("from") as string, to: form.get("to") as string }, { state: location.state as unknown }); }}>
+    <form className={css.row} onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); setPage(undefined); setParams(workspaceStoreSearch(new URLSearchParams({ from: form.get("from") as string, to: form.get("to") as string })), { state: location.state as unknown }); }}>
       <FormField label="开始日期"><Input name="from" type="date" required defaultValue={from} key={`from:${from}`} max={today} /></FormField>
       <FormField label="结束日期"><Input name="to" type="date" required defaultValue={to} key={`to:${to}`} max={today} /></FormField>
       <SalesIconButton label="查询供数范围" icon={<Search />} type="submit" />

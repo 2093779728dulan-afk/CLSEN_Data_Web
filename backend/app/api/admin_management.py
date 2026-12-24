@@ -41,6 +41,10 @@ _AdminOperationKind = Literal[
     "create_user",
     "update_user",
     "create_site_config_version",
+    "create_store",
+    "update_store",
+    "set_store_access",
+    "bind_store_scope",
 ]
 _ROLE_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,31}", flags=re.ASCII)
 _CURRENCY_PATTERN = re.compile(r"[A-Z]{3}", flags=re.ASCII)

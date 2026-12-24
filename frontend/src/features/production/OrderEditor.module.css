@@ -45,7 +45,7 @@
 .editor[data-order-editor] section[data-compact-order-import] > div:first-child { display:flex; align-items:center; gap:var(--space-2); flex:1; }
 .editor[data-order-editor] section[data-compact-order-import] :is(button,a) { min-height:32px; padding:var(--space-1) var(--space-2); font-size:13px; }
 .editor[data-order-editor] section[data-compact-order-import] > p { order:2; flex-basis:100%; margin:0; color:var(--color-text-muted); font-size:12px; }
-.editor[data-order-editor] section[data-compact-order-import] > :is(section,[role=alert]),.editor[data-order-editor] section[data-compact-order-import][data-templates-open] > div:last-child { flex-basis:100%; }
+.editor[data-order-editor] section[data-compact-order-import] > :is(section,[role=alert]),.editor[data-order-editor] section[data-compact-order-import] > [data-order-template-help] { flex-basis:100%; }
 .editor[data-order-editor] .productTable { min-width:0; }
 .editor[data-order-editor] .productTable table { table-layout:fixed; min-width:580px; width:100%; font-variant-numeric:tabular-nums; }
 .editor[data-order-editor] .productTable th { font-size:var(--font-size-sm); line-height:1.5; color:var(--color-text-muted); font-weight:500; background:var(--color-page); }

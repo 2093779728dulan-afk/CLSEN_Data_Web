@@ -29,7 +29,7 @@ final class FbaReceiptReview {
              source_fingerprint VARCHAR(64) PATH '$.fingerprint',
              business_date VARCHAR(10) PATH '$.business_date')) source ON source.source_row=COALESCE(r.source_row,e.source_row)
             WHERE e.site_id=? AND e.scope_id=? AND e.sku_id=?
-             AND COALESCE(NULLIF(e.receipt_reference,''),CAST(ref.reference_key AS CHAR))=CAST(? AS CHAR) AND COALESCE(r.confirmed_units,e.units)>0
+             AND COALESCE(CAST(NULLIF(e.receipt_reference,'') AS BINARY),ref.reference_key)=? AND COALESCE(r.confirmed_units,e.units)>0
             ORDER BY (source.business_date=?) DESC,COALESCE(r.batch_id,e.batch_id) DESC,COALESCE(r.source_row,e.source_row)
             """,c.site(),scope,sku,reference.getBytes(java.nio.charset.StandardCharsets.UTF_8),row.path("business_date").asText()));
         var candidates=new ArrayList<Map<String,Object>>();

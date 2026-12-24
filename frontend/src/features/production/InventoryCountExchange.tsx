@@ -1,3 +1,4 @@
+import { businessStoreUrl } from "../../api/businessStore";
 import { useEffect, useRef, useState } from "react";
 import { writeApi } from "../../api/client";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
@@ -65,17 +66,17 @@ export function InventoryCountExchange({ warehouse, owner, canWrite, saved, onGu
     }
   }
   return <>
-    <LinkButton className={styles.trigger} variant="secondary" reloadDocument download to={`/api/production/inventory/count-exchange/export?${query}`}>导出库存</LinkButton>
+    <LinkButton className={styles.trigger} variant="secondary" reloadDocument download to={businessStoreUrl(`/api/production/inventory/count-exchange/export?${query}`)}>导出库存</LinkButton>
     {canWrite && <Button className={styles.trigger} variant="secondary" onClick={() => {setComplete(false);setOpen(true);}}>导入盘点</Button>}
     {complete && <StatusMessage kind="success" title="库存盘点已确认" />}
     <Dialog open={open} onOpenChange={value => {if (!value) dismiss();}} title="导入库存盘点" description="导入只核对差异，确认后才调整库存。实盘总数不是新增入库数量。" contentClassName={styles.dialog} size="large" dismissDisabled={locked} closeOnOutsideClick={false}>
       <div className={styles.body}>
-        <div className={styles.upload}><FormField label="选择导出的库存表"><Input type="file" accept=".xlsx" disabled={locked || !!draft} onChange={event => {const file = event.target.files?.[0];event.target.value = "";if (file) void upload(file);}} /></FormField><LinkButton variant="quiet" reloadDocument download to={`/api/production/inventory/count-exchange/export?${query}`}>重新导出当前库存</LinkButton></div>
+        <div className={styles.upload}><FormField label="选择导出的库存表"><Input type="file" accept=".xlsx" disabled={locked || !!draft} onChange={event => {const file = event.target.files?.[0];event.target.value = "";if (file) void upload(file);}} /></FormField><LinkButton variant="quiet" reloadDocument download to={businessStoreUrl(`/api/production/inventory/count-exchange/export?${query}`)}>重新导出当前库存</LinkButton></div>
         {uploading && <p role="status">正在核对仓库、商品、库存版本和盘点数量…</p>}
         {error && <StatusMessage kind="danger" title="导入未完成">{error}</StatusMessage>}
         {result && <>
           <p className={styles.summary}>{result.warehouse_name} · {result.rows.length}项数量变化 · {result.unchanged_rows}项未填写或未改动</p>
-          {result.table_baseline && <div><LinkButton variant="quiet" reloadDocument download to={`/api/production/table-baselines/${result.table_baseline.id}/original`}>下载本次盘点原件</LinkButton></div>}
+          {result.table_baseline && <div><LinkButton variant="quiet" reloadDocument download to={businessStoreUrl(`/api/production/table-baselines/${result.table_baseline.id}/original`)}>下载本次盘点原件</LinkButton></div>}
           {!!result.issues.length && <StatusMessage kind="danger" title="请修正以下问题后重新导入">{result.issues.map((issue, i) => <p key={i}>库存盘点 · {issue.row ? `第${issue.row}行：` : ""}{issue.message}</p>)}</StatusMessage>}
           {!result.issues.length && !result.rows.length && <StatusMessage kind="info" title="没有需要调整的数量">未修改的表格不会重复入库；可关闭或修改实盘总数后重新导入。</StatusMessage>}
           {!!result.rows.length && <><Table aria-label="库存盘点差异"><thead><tr><th>商品规格</th><th>状态</th><th>当前数量</th><th>实盘总数</th><th>差额</th></tr></thead><tbody>{result.rows.slice((page - 1) * 20, page * 20).map(row => <tr key={`${row.sku_id}:${row.quality}`}><th scope="row">{row.sku_label}</th><td>{row.quality_label}</td><td>{row.before_units}</td><td>{row.units}</td><td>{BigInt(row.delta_units) > 0n ? "+" : ""}{row.delta_units}</td></tr>)}</tbody></Table>{result.rows.length > 20 && <Pagination page={page} totalItems={result.rows.length} totalPages={Math.ceil(result.rows.length / 20)} onPageChange={setPage} />}</>}

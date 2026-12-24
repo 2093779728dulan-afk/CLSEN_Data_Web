@@ -17,7 +17,7 @@ def test_scope_and_original_authority_before_dispatch_preview(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: Any
 ) -> None:
     context: Any = SimpleNamespace(
-        site_id=1, principal_user_id=4, principal_roles={"admin"}
+        site_id=1, principal_user_id=4, principal_roles={"admin"}, store_id=None
     )
     settings: Any = SimpleNamespace(production_inventory_source_root=str(tmp_path))
     book = openpyxl.Workbook()
@@ -79,7 +79,7 @@ def test_scope_and_original_authority_before_dispatch_preview(
         == raw
     )
     other: Any = SimpleNamespace(
-        site_id=1, principal_user_id=5, principal_roles={"admin"}
+        site_id=1, principal_user_id=5, principal_roles={"admin"}, store_id=None
     )
     with pytest.raises(ApiError):
         api.warehouse_dispatch_original(result["source_id"], request, other)
@@ -94,7 +94,7 @@ def test_scope_and_original_authority_before_dispatch_preview(
     with pytest.raises(ApiError):
         api._dispatch_scope(request, context, cast(Any, None), 1, 7)
     viewer: Any = SimpleNamespace(
-        site_id=1, principal_user_id=4, principal_roles={"viewer"}
+        site_id=1, principal_user_id=4, principal_roles={"viewer"}, store_id=None
     )
     with pytest.raises(ApiError):
         asyncio.run(

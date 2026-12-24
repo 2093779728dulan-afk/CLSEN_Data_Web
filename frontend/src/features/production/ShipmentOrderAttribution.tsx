@@ -38,7 +38,7 @@ export function ShipmentOrderAttribution({ sources, shipment, catalog, selectedO
     return orders.filter(order => order.status === "CONFIRMED" &&
       order.receipt_warehouse_id === shipment.warehouse_id && order.receipt_owner_id === shipment.owner_id &&
       (!order.destination_id || order.destination_id === shipment.destination_id))
-      .flatMap(order => (order.lines || []).filter(line => line.sku_id === sku && line.tracking_state !== "CLOSED").map(line => {
+      .flatMap(order => (order.lines || []).filter(line => line.sku_id === sku && line.tracking_state !== "CLOSED" && (!line.destination_id || line.destination_id === shipment.destination_id)).map(line => {
         const former = confirmedSources.flatMap(source => source.allocations).filter(allocation => allocation.order_line_id === line.id).reduce((sum, allocation) => sum + BigInt(allocation.units), 0n);
         const remaining = line.expected_units == null || line.actual_units == null ? null : BigInt(line.expected_units) - BigInt(line.actual_units) + former;
         return { order, line, remaining: remaining == null ? null : remaining > 0n ? remaining : 0n };
@@ -65,7 +65,7 @@ export function ShipmentOrderAttribution({ sources, shipment, catalog, selectedO
       }
       const allocation = source.allocations[0];
       if (source.allocations.length === 1 && allocation?.order_line_id === line.id && allocation.units === source.actual_units) return;
-      change(index,{allocations:[{order_line_id:line.id,units:source.actual_units}],order_attribution:"automatic"});
+      change(index,{allocations:[{order_line_id:line.id,store_demand_id:line.store_demand_id,units:source.actual_units}],order_attribution:"automatic"});
     });
   },[autoFill,complete,locked,sources,suggestion,change]);
   function setAllocations(index:number,allocations:Allocation[]) {
@@ -74,7 +74,7 @@ export function ShipmentOrderAttribution({ sources, shipment, catalog, selectedO
   function suggest() {
     sources.forEach((source, index) => {
       const line = suggestion(source, true);
-      if (line && !source.allocations.length) change(index, { allocations: [{ order_line_id: line.id, units: source.actual_units }] });
+      if (line && !source.allocations.length) change(index, { allocations: [{ order_line_id: line.id, store_demand_id: line.store_demand_id, units: source.actual_units }] });
     });
   }
   const completedCount = new Set(sources.flatMap(source => candidates(source.sku_id).filter(item => item.remaining === 0n).map(item => item.line.id))).size;
@@ -93,7 +93,7 @@ export function ShipmentOrderAttribution({ sources, shipment, catalog, selectedO
             search(index,position);
           } else if (event.target.value === "__split__") {
             setAllocations(index,[...allocations,{order_line_id:"",units:""}]);
-          } else setAllocations(index,allocations.map((item,n)=>n===position?{...item,order_line_id:event.target.value}:item));
+          } else setAllocations(index,allocations.map((item,n)=>n===position?{...item,order_line_id:event.target.value,store_demand_id:candidates(source.sku_id).find(candidate=>candidate.line.id===event.target.value)?.line.store_demand_id}:item));
         }}>
           <option value="">请选择来源订单</option>
           {allocation.order_line_id && !candidates(source.sku_id).some(item => item.line.id === allocation.order_line_id) && <option value={allocation.order_line_id}>{allocation.order_business_number || allocation.order_number || `明细 ${allocation.order_line_id}`}</option>}

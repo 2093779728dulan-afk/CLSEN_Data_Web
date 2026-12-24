@@ -29,7 +29,7 @@ export function FbaSalesAccounting({ open, close, scope, catalog, saved, onGuard
     <div className={`${styles.workspace} ${styles.qualityForm}`}>
       {completed ? <StatusMessage kind="success" title="销售已入账，已启用FBA账面负库存">可在库存页查看账面缺口与流水。后续已发布日报自动记账；实物退回待核记录继续保留。</StatusMessage> : <>
         <p className={styles.qualityHelp}>本次仅按已发布日报补齐销售扣账，负数表示账面缺口。实际发货仍受可发量限制，后续真实收货、退回和盘点沿原流程办理。</p>
-        <p className={styles.qualityHelp}>仓库 {scope.warehouse_id} · 货主 {scope.owner_id} · {scope.seller_account} / {scope.marketplace}</p>
+        <p className={styles.qualityHelp}>仓库 {scope.warehouse_id} · {scope.seller_account} / {scope.marketplace}</p>
         {preview.loading && <p role="status">正在核对日报、逐规格盘点和当前余额…</p>}
         {preview.error && <StatusMessage kind="danger" title="预览读取未完成">{preview.error}</StatusMessage>}
         {value && <>

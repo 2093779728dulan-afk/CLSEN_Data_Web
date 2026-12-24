@@ -26,22 +26,26 @@ final class DestinationReceiptStore {
         return result;
     }
 
-    private Map<String,Object> receipt(long site,long id,boolean lock){
+    private Map<String,Object> receipt(ProductionContext c,long id,boolean lock){
+        long site=c.site();
         var rows=db.queryForList("SELECT * FROM destination_receipt WHERE site_id=? AND id=?"+(lock?" FOR UPDATE":""),site,id);
         if(rows.isEmpty())throw conflict("接收记录不存在或不属于当前站点。");
         var result=normalized(rows.getFirst());
+        inventory.storeAccess().requireShipment(c,n(result.get("shipment_id")));
+        inventory.storeAccess().requireWarehouse(c,n(result.get("warehouse_id")));
         result.put("lines",db.queryForList("SELECT * FROM destination_receipt_line WHERE site_id=? AND receipt_id=? ORDER BY id",site,id).stream().map(DestinationReceiptStore::normalized).toList());
         return result;
     }
 
     Object get(ProductionContext c,long id){
-        var result=receipt(c.site(),id,false);
+        var result=receipt(c,id,false);
         result.put("bindings",db.queryForList("SELECT b.*,s.sku_label,l.catalog_version FROM destination_receipt_line l JOIN destination_shipment_binding b ON b.site_id=l.site_id AND b.id=l.binding_id JOIN production_shipment_source_line s ON s.site_id=b.site_id AND s.id=b.source_line_id WHERE l.site_id=? AND l.receipt_id=? ORDER BY l.id",c.site(),id).stream().map(DestinationReceiptStore::normalized).toList());
         result.put("history",db.queryForList("SELECT revision,actor_id,actor_name,reason,operation_kind,created_at FROM production_revision WHERE site_id=? AND document_kind='destination' AND document_id=? ORDER BY revision DESC",c.site(),id).stream().map(DestinationReceiptStore::normalized).toList());
         return result;
     }
 
     Object state(ProductionContext c,long shipment){
+        inventory.storeAccess().requireShipment(c,shipment);
         var headers=db.queryForList("SELECT id,status,revision,destination_id,destination_type FROM production_shipment WHERE site_id=? AND id=?",c.site(),shipment);
         if(headers.isEmpty())throw conflict("来源出货不存在或不属于当前站点。");
         var bindings=db.queryForList("SELECT b.*,s.sku_label,s.catalog_version,o.id AS order_id,COALESCE(NULLIF(o.business_number,''),o.system_number) AS order_number,COALESCE((SELECT SUM(l.qualified_units+l.pending_units+l.defective_units) FROM destination_receipt_line l JOIN destination_receipt r ON r.site_id=l.site_id AND r.id=l.receipt_id WHERE l.site_id=b.site_id AND l.binding_id=b.id AND r.status='POSTED'),0)+COALESCE((SELECT SUM(f.units) FROM fba_event_allocation f WHERE f.site_id=b.site_id AND f.binding_id=b.id),0) AS received_units,COALESCE((SELECT SUM(x.units) FROM destination_receipt_settlement x WHERE x.site_id=b.site_id AND x.binding_id=b.id AND x.status='ACTIVE'),0) AS settled_units FROM destination_shipment_binding b JOIN production_shipment_source_line s ON s.site_id=b.site_id AND s.id=b.source_line_id LEFT JOIN production_shipment_allocation a ON a.site_id=b.site_id AND a.id=b.allocation_id LEFT JOIN production_order_line ol ON ol.site_id=a.site_id AND ol.id=a.order_line_id LEFT JOIN production_order o ON o.site_id=ol.site_id AND o.id=ol.order_id WHERE b.site_id=? AND b.shipment_id=? AND b.is_active=TRUE ORDER BY b.id",c.site(),shipment);
@@ -50,12 +54,13 @@ final class DestinationReceiptStore {
         var settlements=db.queryForList("SELECT x.* FROM destination_receipt_settlement x JOIN destination_shipment_binding b ON b.site_id=x.site_id AND b.id=x.binding_id WHERE b.site_id=? AND b.shipment_id=? ORDER BY x.id DESC",c.site(),shipment);
         var result=new LinkedHashMap<String,Object>();
         result.put("shipment",normalized(headers.getFirst()));result.put("bindings",bindings.stream().map(DestinationReceiptStore::normalized).toList());result.put("receipts",receipts.stream().map(DestinationReceiptStore::normalized).toList());result.put("settlements",settlements.stream().map(DestinationReceiptStore::normalized).toList());
-        if(db.queryForObject("SELECT COUNT(*) FROM fba_scope WHERE site_id=? AND warehouse_id=?",Long.class,c.site(),headers.getFirst().get("destination_id"))>0)result.put("reference_dispatch",new FbaDispatchPlanStore(db).receiptQuantities(c,shipment));
+        if(db.queryForObject("SELECT COUNT(*) FROM fba_scope WHERE site_id=? AND warehouse_id=?",Long.class,c.site(),headers.getFirst().get("destination_id"))>0)result.put("reference_dispatch",new FbaDispatchPlanStore(db,inventory.storeAccess()).receiptQuantities(c,shipment));
         return result;
     }
 
     Object saveDraft(ProductionContext c,Long receiptId,JsonNode input,String token){
         long shipment=id(input,"shipment_id"), sourceRevision=id(input,"expected_shipment_revision");
+        inventory.storeAccess().requireShipment(c,shipment);
         var headers=db.queryForList("SELECT status,revision FROM production_shipment WHERE site_id=? AND id=? FOR UPDATE",c.site(),shipment);
         if(headers.isEmpty() || !"CONFIRMED".equals(headers.getFirst().get("status")) || n(headers.getFirst().get("revision"))!=sourceRevision)
             throw conflict("来源出货状态或修订已变化，请保留输入并重新核对。");
@@ -67,7 +72,7 @@ final class DestinationReceiptStore {
         if(warehouse!=null && db.queryForObject("SELECT COUNT(*) FROM inventory_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",Long.class,c.site(),warehouse,owner)==0)
             throw conflict("目的仓及货权未建账或不属于当前站点，请重新选择。");
         JsonNode lines=input.path("lines");if(!lines.isArray()||lines.size()>5000)throw new ProductionError(422,"invalid_lines","接收明细应为不超过5000行的列表。");
-        var before=receiptId==null?null:receipt(c.site(),receiptId,true);
+        var before=receiptId==null?null:receipt(c,receiptId,true);
         if(before!=null && (!"DRAFT".equals(before.get("status")) || n(before.get("revision"))!=id(input,"expected_revision") || n(before.get("shipment_id"))!=shipment))
             throw conflict("草稿状态、来源或修订已变化，请重新读取。");
         String upload=input.hasNonNull("upload_id")?ProductionService.text(input,"upload_id",36):before==null?"":Objects.toString(before.get("upload_id"),"");
@@ -90,11 +95,11 @@ final class DestinationReceiptStore {
             String catalogVersion=ProductionService.text(line,"catalog_version",64);
             db.update("INSERT INTO destination_receipt_line(site_id,receipt_id,binding_id,sku_id,catalog_version,qualified_units,pending_units,defective_units) VALUES(?,?,?,?,?,?,?,?)",c.site(),receiptId,binding,sku,catalogVersion,qualified,pending,defective);
         }
-        var after=receipt(c.site(),receiptId,false);inventory.audit(c,"destination",receiptId,n(after.get("revision")),token,before==null?"CREATE_DRAFT":"UPDATE_DRAFT",reason,before,after);return after;
+        var after=receipt(c,receiptId,false);inventory.audit(c,"destination",receiptId,n(after.get("revision")),token,before==null?"CREATE_DRAFT":"UPDATE_DRAFT",reason,before,after);return after;
     }
 
     Object confirm(ProductionContext c,long receiptId,JsonNode input,String token){
-        var before=receipt(c.site(),receiptId,true);
+        var before=receipt(c,receiptId,true);
         if(!"DRAFT".equals(before.get("status")) || n(before.get("revision"))!=id(input,"expected_revision"))throw conflict("草稿状态或修订已变化，请重新读取。");
         if(before.get("warehouse_id")==null || before.get("owner_id")==null || before.get("business_date")==null || before.get("reason").toString().isBlank())
             throw new ProductionError(422,"receipt_incomplete","确认前请填写目的仓、货权、日期和依据。");
@@ -129,11 +134,11 @@ final class DestinationReceiptStore {
         long revision=n(before.get("revision"))+1;
         inventory.apply(c,deltas,"destination",receiptId,revision,token,before.get("reason").toString(),before.get("business_date").toString(),false);
         db.update("UPDATE destination_receipt SET status='POSTED',revision=? WHERE site_id=? AND id=?",revision,c.site(),receiptId);
-        var after=receipt(c.site(),receiptId,false);inventory.audit(c,"destination",receiptId,revision,token,"CONFIRM",before.get("reason").toString(),before,after);return after;
+        var after=receipt(c,receiptId,false);inventory.audit(c,"destination",receiptId,revision,token,"CONFIRM",before.get("reason").toString(),before,after);return after;
     }
 
     Object reverse(ProductionContext c,long receiptId,JsonNode input,String token){
-        var before=receipt(c.site(),receiptId,true);
+        var before=receipt(c,receiptId,true);
         if(!"POSTED".equals(before.get("status")) || n(before.get("revision"))!=id(input,"expected_revision"))throw conflict("接收状态或修订已变化，请重新读取。");
         String reason=ProductionService.text(input,"reason",2000);
         if(reason.isBlank())throw new ProductionError(422,"reason_required","请填写撤销依据。");
@@ -150,21 +155,21 @@ final class DestinationReceiptStore {
         long revision=n(before.get("revision"))+1;
         inventory.apply(c,deltas,"destination",receiptId,revision,token,reason,before.get("business_date").toString(),true);
         db.update("UPDATE destination_receipt SET status='REVERSED',revision=? WHERE site_id=? AND id=?",revision,c.site(),receiptId);
-        var after=receipt(c.site(),receiptId,false);inventory.audit(c,"destination",receiptId,revision,token,"REVERSE",reason,before,after);return after;
+        var after=receipt(c,receiptId,false);inventory.audit(c,"destination",receiptId,revision,token,"REVERSE",reason,before,after);return after;
     }
 
     Object abandon(ProductionContext c,long receiptId,JsonNode input,String token){
-        var before=receipt(c.site(),receiptId,true);
+        var before=receipt(c,receiptId,true);
         if(!"DRAFT".equals(before.get("status")) || n(before.get("revision"))!=id(input,"expected_revision"))throw conflict("草稿状态或修订已变化，请重新读取。");
         String reason=ProductionService.text(input,"reason",2000);
         if(reason.isBlank())throw new ProductionError(422,"reason_required","请填写放弃草稿的原因。");
         long revision=n(before.get("revision"))+1;
         db.update("UPDATE destination_receipt SET status='REVERSED',revision=? WHERE site_id=? AND id=?",revision,c.site(),receiptId);
-        var after=receipt(c.site(),receiptId,false);inventory.audit(c,"destination",receiptId,revision,token,"ABANDON_DRAFT",reason,before,after);return after;
+        var after=receipt(c,receiptId,false);inventory.audit(c,"destination",receiptId,revision,token,"ABANDON_DRAFT",reason,before,after);return after;
     }
 
     Object correct(ProductionContext c,long receiptId,JsonNode input,String token){
-        var original=receipt(c.site(),receiptId,true);
+        var original=receipt(c,receiptId,true);
         if(!"POSTED".equals(original.get("status")) || n(original.get("revision"))!=id(input,"expected_revision"))throw conflict("接收状态或修订已变化，请重新读取。");
         if(n(original.get("shipment_id"))!=id(input,"shipment_id") || n(original.get("warehouse_id"))!=id(input,"warehouse_id") || n(original.get("owner_id"))!=id(input,"owner_id"))
             throw conflict("更正不能改换来源出货、目的仓或货权；请先按下游依赖处理原记录。");
@@ -182,6 +187,7 @@ final class DestinationReceiptStore {
 
     Object settle(ProductionContext c,JsonNode input,String token){
         long binding=id(input,"binding_id"),quantity=id(input,"units");
+        inventory.storeAccess().requireDestinationBinding(c,binding);
         String reason=ProductionService.text(input,"reason",2000);
         if(reason.isBlank())throw new ProductionError(422,"reason_required","少收结案需要明确的依据和原因。");
         var rows=db.queryForList("SELECT b.*,s.status AS shipment_status,s.revision AS current_revision FROM destination_shipment_binding b JOIN production_shipment s ON s.site_id=b.site_id AND s.id=b.shipment_id WHERE b.site_id=? AND b.id=? AND b.is_active=TRUE FOR UPDATE",c.site(),binding);
@@ -201,6 +207,7 @@ final class DestinationReceiptStore {
         var rows=db.queryForList("SELECT * FROM destination_receipt_settlement WHERE site_id=? AND id=? FOR UPDATE",c.site(),settlementId);
         if(rows.isEmpty())throw conflict("少收结案记录不存在或不属于当前站点。");
         var before=normalized(rows.getFirst());
+        inventory.storeAccess().requireDestinationBinding(c,n(before.get("binding_id")));
         if(!"ACTIVE".equals(before.get("status")) || n(before.get("revision"))!=id(input,"expected_revision"))throw conflict("结案状态或修订已变化，请重新读取。");
         String reason=ProductionService.text(input,"reason",2000);
         if(reason.isBlank())throw new ProductionError(422,"reason_required","请填写撤销结案的依据。");

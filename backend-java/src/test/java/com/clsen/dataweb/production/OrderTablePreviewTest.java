@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 class OrderTablePreviewTest {
     @Test void sourcePreviewKeepsOriginalBytesAndCannotConfirmSourceProblems() throws Exception {
         var db=mock(JdbcTemplate.class);var service=mock(ProductionService.class);var json=new ObjectMapper();
+        when(service.storeAccess()).thenReturn(new StoreAccess(db,new CatalogAuthority(db,json,"demo_fixed","","")));
         var files=new ProductionFiles(db,service,json);
         when(db.queryForObject(anyString(),eq(Long.class),anyLong(),anyLong())).thenReturn(1L);
         when(db.queryForObject(anyString(),eq(Long.class),anyLong(),anyLong(),anyLong())).thenReturn(1L);

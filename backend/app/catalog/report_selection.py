@@ -422,10 +422,31 @@ def selection_context(
         }
 
 
-def recheck_source(engine: Engine, site: int, import_id: int) -> dict[str, Any]:
+def recheck_source(
+    engine: Engine,
+    site: int,
+    import_id: int,
+    *,
+    report_source_scope_id: int | None = None,
+) -> dict[str, Any]:
     from app.catalog.production_sources import production_evidence
 
     with engine.connect() as connection:
+        if report_source_scope_id is not None:
+            source_scope = connection.scalar(
+                sa.text(
+                    "SELECT JSON_UNQUOTE(JSON_EXTRACT(p.evidence_payload_json, "
+                    "'$.production_source.report_selection.request.scope_id')) "
+                    "FROM catalog_imports i JOIN catalog_export_payloads p "
+                    "ON p.export_id=i.export_id AND p.site_id=i.site_id "
+                    "WHERE i.id=:id AND i.site_id=:site"
+                ),
+                {"id": import_id, "site": site},
+            )
+            if str(source_scope) != str(report_source_scope_id):
+                raise ApiError(
+                    403, "catalog_scope_forbidden", "候选来源不属于当前有权店铺。"
+                )
         source = production_evidence(connection, import_id=import_id, site_id=site)
         proof = source.get("report_selection") if source else None
         if not isinstance(proof, dict) or proof.get("version") != 1:

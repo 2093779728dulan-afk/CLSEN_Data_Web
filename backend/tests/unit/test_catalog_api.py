@@ -329,3 +329,72 @@ def test_scope_confirmation_requires_closed_marketplace_and_uuid4() -> None:
                 "reason": "Confirm the only configured seller account",
             }
         )
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["list_catalog_variant_seller_skus", "list_catalog_variant_evidence"]
+)
+def test_no_store_variant_read_forwards_explicit_ownership(
+    monkeypatch: pytest.MonkeyPatch, endpoint: str
+) -> None:
+    from app.api import catalog_queries
+
+    repository = MagicMock()
+    method = (
+        repository.variant_seller_skus
+        if endpoint.endswith("seller_skus")
+        else repository.variant_evidence
+    )
+    method.return_value = {"items": [], "page": 1, "page_size": 50, "total_items": 0}
+    monkeypatch.setattr(
+        catalog_queries, "MySqlCatalogQueries", lambda *_args, **_kwargs: repository
+    )
+    getattr(catalog_queries, endpoint)(
+        sku_id=4,
+        context=_context("viewer"),
+        engine=MagicMock(),
+        page=1,
+        page_size=50,
+        ownership="unassigned",
+    )
+    method.assert_called_once_with(
+        site_id=1, sku_id=4, page=1, page_size=50, ownership="unassigned"
+    )
+
+
+@pytest.mark.parametrize(
+    "ownership,attribution,store,allowed",
+    [
+        ("unassigned", "UNASSIGNED", None, True),
+        ("unassigned", "BOUND", 1, False),
+        ("store", "UNASSIGNED", None, False),
+        ("store", "BOUND", 1, True),
+        ("store", "BOUND", 2, False),
+    ],
+)
+def test_variant_read_ownership_keeps_store_boundary(
+    ownership: str, attribution: str, store: int | None, allowed: bool
+) -> None:
+    from dataclasses import replace
+
+    from app.api.errors import ApiError
+    from app.catalog.queries import MySqlCatalogQueries
+
+    context = replace(_context("viewer"), store_id=1)
+    connection = MagicMock()
+    connection.scalar.side_effect = [4, 1]
+    connection.execute.return_value.mappings.return_value.one_or_none.return_value = {
+        "attribution": attribution,
+        "store_id": store,
+    }
+    query = MySqlCatalogQueries(MagicMock(), context=context)
+    if allowed:
+        assert query._variant_is_current(
+            connection, site_id=1, version_id=6, sku_id=4, ownership=ownership
+        )
+    else:
+        with pytest.raises(ApiError) as caught:
+            query._variant_is_current(
+                connection, site_id=1, version_id=6, sku_id=4, ownership=ownership
+            )
+        assert caught.value.status_code == 403

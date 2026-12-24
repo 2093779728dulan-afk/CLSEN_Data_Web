@@ -32,6 +32,8 @@ def test_empty_to_initialized_readiness_preserves_site_boundary() -> None:
             "status TEXT)",
             "CREATE TABLE daily_datasets "
             "(id INTEGER, site_id INTEGER, report_date TEXT, report_type TEXT)",
+            "CREATE TABLE report_dataset_scope_assignments "
+            "(dataset_id INTEGER, site_id INTEGER, report_source_scope_id INTEGER)",
             "CREATE TABLE dataset_publications "
             "(dataset_id INTEGER, version_id INTEGER)",
             "CREATE TABLE dataset_versions "
@@ -107,7 +109,7 @@ def test_missing_context_is_classified_in_the_same_connection(
             return_basis="event_date",
         )
     assert type(caught.value) is expected
-    reader.assert_called_once_with(connection, 7)
+    reader.assert_called_once_with(connection, 7, None)
     response = _analytics_error(caught.value)
     assert response.status_code == 409
     detail: object = response.detail

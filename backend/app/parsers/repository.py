@@ -183,7 +183,9 @@ class MySqlParseRepository:
                 connection.execute(
                     sa.text(
                         """
-                    SELECT batches.id, files.original_filename,
+                    SELECT batches.id,
+                           COALESCE(batches.source_original_filename,
+                                    files.original_filename) AS original_filename,
                            files.storage_key, HEX(files.sha256) AS sha256_hex,
                            files.size_bytes, integrity.status AS integrity_status
                     FROM import_batches AS batches
@@ -643,7 +645,9 @@ class MySqlParseRepository:
                            batches.confirmation_revision,
                            batches.confirmed_report_type,
                            batches.report_date,
-                           files.original_filename, files.storage_key,
+                           COALESCE(batches.source_original_filename,
+                                    files.original_filename) AS original_filename,
+                           files.storage_key,
                            HEX(files.sha256) AS sha256_hex, files.size_bytes,
                            integrity.status AS integrity_status,
                            configs.source_timezone

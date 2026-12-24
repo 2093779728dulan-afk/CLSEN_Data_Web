@@ -93,7 +93,11 @@ def preview_dispatch_sources(
     result["source_digest"] = hashlib.sha256(
         json.dumps(result["source_files"], sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
-    for preview in previews:
+    for source_index, preview in enumerate(previews, 1):
+        result["cartons"].extend(
+            {**box, "number": f"原表{source_index} · {box['number']}"}
+            for box in preview["cartons"]
+        )
         positions = {}
         for row in preview["source_rows"]:
             number = len(result["source_rows"]) + 2
@@ -118,6 +122,9 @@ def preview_dispatch_sources(
             }
             for issue in preview["issues"]
         )
+    if any(preview.get("source_profile") == "legacy_two_box" for preview in previews):
+        result["source_profile"] = "legacy_two_box"
+    result["box_count"] = len(result["cartons"])
     result["total_units"] = str(
         sum(int(preview["total_units"]) for preview in previews)
     )

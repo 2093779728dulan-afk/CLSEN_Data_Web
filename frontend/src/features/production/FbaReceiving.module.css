@@ -8,6 +8,8 @@
 .recordTable th:first-child { width:50%; }
 .recordTable tbody th { overflow-wrap:anywhere; white-space:normal; }
 .recordTable td { overflow-wrap:anywhere; }
+.recordStatus { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); }
+.recordHint { color:var(--color-text-muted); }
 .recordAction { min-width:6em; white-space:nowrap; }
 .records small { display:block; margin-top:4px; font-weight:400; color:var(--color-text-muted); }
 .event { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-block:12px; border-bottom:1px solid var(--color-border); }
@@ -46,7 +48,9 @@
  .recordTable th,.recordTable td { padding-inline:6px; }
  .recordTable th:first-child { width:40%; }
  .recordTable th:last-child,.recordTable td:last-child { width:96px; }
- .recordAction { padding-inline:var(--space-2); }
+ .recordStatus { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); }
+.recordHint { color:var(--color-text-muted); }
+.recordAction { padding-inline:var(--space-2); }
  .session { height:calc(100dvh - 240px); }
  .steps { align-items:flex-start; }
  .steps strong { font-size:16px; }
@@ -58,3 +62,11 @@
 
 .contentFrame { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
 .contentFrame[hidden] { display:none; }
+
+/* Receiving cards share the approved Google-style surfaces and spacing. */
+.sourceShares { grid-column:1 / -1; }
+.segment { margin-block:var(--space-4); padding:var(--space-5); border:1px solid var(--color-border); border-radius:calc(var(--radius-card) * 2); background:var(--color-surface); }
+.segment > summary { font-size:var(--font-size-base); font-weight:600; }
+.segment > fieldset { margin-top:var(--space-5); }
+.segment > button { margin-top:var(--space-4); border-radius:var(--radius-pill); }
+.segment :is(p,label,select,input) { font-size:var(--font-size-base); }

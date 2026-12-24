@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { catalogContextSearch } from "./CatalogNavigationContext";
 import { ContentReveal, Dialog, EmptyState, ErrorState, Button, LinkButton, Skeleton, StatusBadge, Table } from "../../design-system";
 import { getCatalogStyle, type CatalogStyle } from "./catalogApi";
 import { catalogReadError } from "./catalogReadError";
@@ -13,6 +15,7 @@ export function CatalogProductDrawer({ item, open, onOpenChange, onOpenStyle, lo
   scopeId?: number; item: CatalogStyle; open: boolean; onOpenChange: (open: boolean) => void;
   onOpenStyle: () => void; loadStyle?: CatalogStyleLoader;
 }) {
+  const [search] = useSearchParams();
   const [detail, setDetail] = useState<Detail>();
   const [failure, setFailure] = useState<ReturnType<typeof catalogReadError>>();
   const [attempt, setAttempt] = useState(0);
@@ -36,7 +39,7 @@ export function CatalogProductDrawer({ item, open, onOpenChange, onOpenStyle, lo
           <section><h4>实际变体</h4>{detail.skus.length ? <Table className={styles.variantTable} aria-label="商品快速查看变体"><thead><tr><th scope="col">正式SKU</th><th scope="col">颜色 / 尺码</th><th scope="col">状态</th></tr></thead><tbody>{detail.skus.map(sku => { const state = catalogStatusDisplay(sku.status); return <tr key={sku.sku_id}><td>{sku.internal_display_sku || "正式SKU待补"}</td><td>{sku.standard_color} / {sku.standard_size}</td><td><StatusBadge label={state.label} tone={state.tone} /></td></tr>; })}</tbody></Table> : <EmptyState title="暂无实际变体" description="当前商品尚未记录已确认的颜色与尺码变体。" />}</section>
           <p className={styles.note}>来源观察：{detail.style.source_summary.first_seen_date ?? "暂无日期"} 至 {detail.style.source_summary.latest_seen_date ?? "暂无日期"}。销售别名与详细来源请查看完整商品卡。</p>
         </ContentReveal>}
-      <footer className={styles.footer}><Button onClick={() => onOpenChange(false)} variant="quiet">返回列表</Button>{detail && !failure && <LinkButton to={`/catalog/styles/${item.style_id}${scopeId ? `?scope=${scopeId}` : ""}`} onClick={onOpenStyle} variant="primary">打开完整商品卡</LinkButton>}</footer>
+      <footer className={styles.footer}><Button onClick={() => onOpenChange(false)} variant="quiet">返回列表</Button>{detail && !failure && <LinkButton to={`/catalog/styles/${item.style_id}${catalogContextSearch(scopeId, search)}`} onClick={onOpenStyle} variant="primary">打开完整商品卡</LinkButton>}</footer>
     </div>
   </Dialog>;
 }

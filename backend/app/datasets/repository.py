@@ -23,6 +23,7 @@ from app.catalog.scope_repository import (
     ensure_dataset_scope_assignment,
 )
 from app.imports.types import ReportType
+from app.report_scope import validated_report_scope
 from app.workbench.repository import (
     MySqlWorkbenchSnapshotRepository,
     SchemaMember,
@@ -189,6 +190,7 @@ class _Dataset:
     site_id: int
     report_date: date
     report_type: ReportType
+    report_source_scope_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,6 +250,7 @@ class _Baseline:
     report_type: ReportType
     ruleset_version: str
     rows: tuple[_StoredRow, ...]
+    report_source_scope_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -385,10 +388,23 @@ class MySqlDatasetRepository:
         engine: Engine,
         *,
         retry_waiter: Callable[[int], None] | None = None,
+        report_source_scope_id: int | None = None,
+        site_id: int | None = None,
     ) -> None:
         self._engine = engine
+        self._report_source_scope_id = report_source_scope_id
+        self._site_id = site_id
         self._retry_waiter = retry_waiter or _wait_for_transaction_retry
         self._workbench_snapshots = MySqlWorkbenchSnapshotRepository()
+
+    def _check_scope(self, site_id: int, scope_id: int | None) -> None:
+        if (self._site_id is not None and self._site_id != site_id) or (
+            self._report_source_scope_id is not None
+            and self._report_source_scope_id != scope_id
+        ):
+            raise DatasetPermissionDenied(
+                "dataset does not belong to the selected store source"
+            )
 
     def preview_merge_conflicts(
         self,
@@ -425,6 +441,27 @@ class MySqlDatasetRepository:
                         lock=False,
                     )
                 else:
+                    source_batch = (
+                        connection.execute(
+                            sa.text("""
+                        SELECT b.site_id,b.report_source_scope_id
+                        FROM parse_baselines p
+                        JOIN parse_attempts a ON a.id=p.parse_attempt_id
+                        JOIN import_batches b ON b.id=a.batch_id WHERE p.id=:baseline
+                    """),
+                            {"baseline": source_id},
+                        )
+                        .mappings()
+                        .one_or_none()
+                    )
+                    if source_batch is None:
+                        raise BaselineNotFound("parse baseline does not exist")
+                    source_scope = validated_report_scope(
+                        connection,
+                        int(source_batch["site_id"]),
+                        source_batch["report_source_scope_id"],
+                    )
+                    self._check_scope(int(source_batch["site_id"]), source_scope)
                     baseline_report_type = connection.scalar(
                         sa.text(
                             """
@@ -784,6 +821,7 @@ class MySqlDatasetRepository:
                 )
             return None
         result_dataset_id = int(result["result_dataset_id"])
+        self._dataset_by_id(connection, dataset_id=result_dataset_id, lock=False)
         result_version_id = int(result["result_version_id"])
         superseded_ids = tuple(
             int(value)
@@ -892,6 +930,7 @@ class MySqlDatasetRepository:
         dataset, dataset_created = self._lock_or_create_dataset(
             connection,
             site_id=baseline.site_id,
+            report_source_scope_id=baseline.report_source_scope_id,
             report_date=baseline.report_date,
             report_type=baseline.report_type,
             occurred_at=occurred_at,
@@ -1216,6 +1255,8 @@ class MySqlDatasetRepository:
             raise TargetConflict("target report date must differ from source date")
         target_preview = self._dataset_for_key(
             connection,
+            site_id=source_preview.site_id,
+            report_source_scope_id=source_preview.report_source_scope_id,
             report_date=command.target_report_date,
             report_type=source_preview.report_type,
             lock=False,
@@ -1244,6 +1285,7 @@ class MySqlDatasetRepository:
             target_dataset, target_created = self._lock_or_create_dataset(
                 connection,
                 site_id=source_dataset.site_id,
+                report_source_scope_id=source_dataset.report_source_scope_id,
                 report_date=command.target_report_date,
                 report_type=source_dataset.report_type,
                 occurred_at=occurred_at,
@@ -1582,7 +1624,12 @@ class MySqlDatasetRepository:
             connection.execute(
                 sa.text(
                     """
-                    SELECT id, site_id, report_date, report_type
+                    SELECT id, site_id, report_date, report_type,
+                           COALESCE(report_source_scope_id, (
+                             SELECT a.report_source_scope_id
+                             FROM report_dataset_scope_assignments a
+                             WHERE a.dataset_id=daily_datasets.id
+                           )) AS effective_scope_id
                     FROM daily_datasets
                     WHERE id IN :dataset_ids
                     ORDER BY id
@@ -1716,7 +1763,7 @@ class MySqlDatasetRepository:
                 sa.text(
                     """
                     SELECT id, site_id, report_date, report_type, status,
-                           current_successful_parse_attempt_id
+                           report_source_scope_id, current_successful_parse_attempt_id
                     FROM import_batches
                     WHERE id = :batch_id
                     FOR UPDATE
@@ -1729,6 +1776,12 @@ class MySqlDatasetRepository:
         )
         if batch is None:
             raise BaselineNotFound("import batch does not exist")
+        if batch["site_id"] is None:
+            raise BaselineConflict("import batch site has not been confirmed")
+        source = validated_report_scope(
+            connection, int(batch["site_id"]), batch["report_source_scope_id"]
+        )
+        self._check_scope(int(batch["site_id"]), source)
         baseline = (
             connection.execute(
                 sa.text(
@@ -1794,6 +1847,7 @@ class MySqlDatasetRepository:
         return _Baseline(
             batch_id=batch_id,
             baseline_id=baseline_id,
+            report_source_scope_id=source,
             site_id=int(batch["site_id"]),
             report_date=report_date,
             report_type=report_type,
@@ -1806,12 +1860,19 @@ class MySqlDatasetRepository:
         connection: Connection,
         *,
         site_id: int,
+        report_source_scope_id: int | None,
         report_date: date,
         report_type: ReportType,
         occurred_at: datetime,
     ) -> tuple[_Dataset, bool]:
+        report_source_scope_id = validated_report_scope(
+            connection, site_id, report_source_scope_id
+        )
+        self._check_scope(site_id, report_source_scope_id)
         existing = self._dataset_for_key(
             connection,
+            site_id=site_id,
+            report_source_scope_id=report_source_scope_id,
             report_date=report_date,
             report_type=report_type,
             lock=True,
@@ -1826,14 +1887,16 @@ class MySqlDatasetRepository:
                     sa.text(
                         """
                         INSERT INTO daily_datasets (
-                            site_id, report_date, report_type, created_at
+                            site_id, report_source_scope_id,
+                            report_date, report_type, created_at
                         ) VALUES (
-                            :site_id, :report_date, :report_type, :created_at
+                            :site_id, :scope_id, :report_date, :report_type, :created_at
                         )
                         """
                     ),
                     {
                         "site_id": site_id,
+                        "scope_id": report_source_scope_id,
                         "report_date": report_date,
                         "report_type": report_type,
                         "created_at": occurred_at,
@@ -1874,6 +1937,8 @@ class MySqlDatasetRepository:
                 # UPDATE on the immutable daily_datasets table.
                 existing = self._current_dataset_for_key(
                     connection,
+                    site_id=site_id,
+                    report_source_scope_id=report_source_scope_id,
                     report_date=report_date,
                     report_type=report_type,
                 )
@@ -1891,6 +1956,7 @@ class MySqlDatasetRepository:
             dataset_id=existing.dataset_id,
             site_id=existing.site_id,
             occurred_at=occurred_at,
+            report_source_scope_id=report_source_scope_id,
         )
         return existing, created
 
@@ -1910,6 +1976,8 @@ class MySqlDatasetRepository:
         self,
         connection: Connection,
         *,
+        site_id: int,
+        report_source_scope_id: int | None,
         report_date: date,
         report_type: ReportType,
         lock: bool,
@@ -1922,10 +1990,21 @@ class MySqlDatasetRepository:
                     FROM daily_datasets
                     WHERE report_date = :report_date
                       AND report_type = :report_type
+                      AND site_id=:site_id
+                      AND COALESCE(report_source_scope_id, (
+                        SELECT a.report_source_scope_id
+                        FROM report_dataset_scope_assignments a
+                        WHERE a.dataset_id=daily_datasets.id
+                      )) <=> :scope_id
                     LIMIT 1
                     """
                 ),
-                {"report_date": report_date, "report_type": report_type},
+                {
+                    "report_date": report_date,
+                    "report_type": report_type,
+                    "site_id": site_id,
+                    "scope_id": report_source_scope_id,
+                },
             )
             if dataset_id is None:
                 return None
@@ -1946,14 +2025,30 @@ class MySqlDatasetRepository:
             connection.execute(
                 sa.text(
                     """
-                    SELECT id, site_id, report_date, report_type
+                    SELECT id, site_id, report_date, report_type,
+                           COALESCE(report_source_scope_id, (
+                             SELECT a.report_source_scope_id
+                             FROM report_dataset_scope_assignments a
+                             WHERE a.dataset_id=daily_datasets.id
+                           )) AS effective_scope_id
                     FROM daily_datasets
                     WHERE report_date = :report_date
                       AND report_type = :report_type
+                      AND site_id=:site_id
+                      AND COALESCE(report_source_scope_id, (
+                        SELECT a.report_source_scope_id
+                        FROM report_dataset_scope_assignments a
+                        WHERE a.dataset_id=daily_datasets.id
+                      )) <=> :scope_id
                     LIMIT 1
                     """
                 ),
-                {"report_date": report_date, "report_type": report_type},
+                {
+                    "report_date": report_date,
+                    "report_type": report_type,
+                    "site_id": site_id,
+                    "scope_id": report_source_scope_id,
+                },
             )
             .mappings()
             .first()
@@ -1964,6 +2059,8 @@ class MySqlDatasetRepository:
         self,
         connection: Connection,
         *,
+        site_id: int,
+        report_source_scope_id: int | None,
         report_date: date,
         report_type: ReportType,
     ) -> _Dataset | None:
@@ -1971,15 +2068,31 @@ class MySqlDatasetRepository:
             connection.execute(
                 sa.text(
                     """
-                    SELECT id, site_id, report_date, report_type
+                    SELECT id, site_id, report_date, report_type,
+                           COALESCE(report_source_scope_id, (
+                             SELECT a.report_source_scope_id
+                             FROM report_dataset_scope_assignments a
+                             WHERE a.dataset_id=daily_datasets.id
+                           )) AS effective_scope_id
                     FROM daily_datasets
                     WHERE report_date = :report_date
                       AND report_type = :report_type
+                      AND site_id=:site_id
+                      AND COALESCE(report_source_scope_id, (
+                        SELECT a.report_source_scope_id
+                        FROM report_dataset_scope_assignments a
+                        WHERE a.dataset_id=daily_datasets.id
+                      )) <=> :scope_id
                     LIMIT 1
                     FOR SHARE
                     """
                 ),
-                {"report_date": report_date, "report_type": report_type},
+                {
+                    "report_date": report_date,
+                    "report_type": report_type,
+                    "site_id": site_id,
+                    "scope_id": report_source_scope_id,
+                },
             )
             .mappings()
             .first()
@@ -2013,7 +2126,12 @@ class MySqlDatasetRepository:
             connection.execute(
                 sa.text(
                     """
-                    SELECT id, site_id, report_date, report_type
+                    SELECT id, site_id, report_date, report_type,
+                           COALESCE(report_source_scope_id, (
+                             SELECT a.report_source_scope_id
+                             FROM report_dataset_scope_assignments a
+                             WHERE a.dataset_id=daily_datasets.id
+                           )) AS effective_scope_id
                     FROM daily_datasets
                     WHERE id = :dataset_id
                     LIMIT 1
@@ -2029,8 +2147,8 @@ class MySqlDatasetRepository:
             raise TargetConflict("daily dataset disappeared after its lock")
         return dataset
 
-    @staticmethod
     def _dataset_from_row(
+        self,
         row: Mapping[str, Any] | RowMapping | None,
     ) -> _Dataset | None:
         if row is None:
@@ -2038,7 +2156,11 @@ class MySqlDatasetRepository:
         report_date = row["report_date"]
         if not isinstance(report_date, date):
             raise DatasetError("daily dataset contains an invalid report date")
+        source = row.get("effective_scope_id")
+        source = int(source) if source is not None else None
+        self._check_scope(int(row["site_id"]), source)
         return _Dataset(
+            report_source_scope_id=source,
             dataset_id=int(cast(Any, row["id"])),
             site_id=int(cast(Any, row["site_id"])),
             report_date=report_date,
@@ -2158,6 +2280,7 @@ class MySqlDatasetRepository:
         )
         if dataset_id is None:
             raise ActiveDraftConflict("expected dataset version does not exist")
+        self._dataset_by_id(connection, dataset_id=int(dataset_id), lock=False)
         return self._version_by_id(
             connection,
             dataset_id=int(dataset_id),

@@ -1,3 +1,4 @@
+import { businessStoreHeaders } from "../../api/businessStore";
 import { Disclosure } from "../../design-system";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -228,7 +229,7 @@ export function InventorySnapshotPage({ sourceOnly = false }: { sourceOnly?: boo
     const ticket = gate.current.begin(["export"], generation);
     setExporting(true); setError(undefined);
     try {
-      const response = await fetch(path, { credentials: "same-origin", signal: ticket.signal });
+      const response = await fetch(path, { credentials: "same-origin", headers: businessStoreHeaders(), signal: ticket.signal });
       if (response.status === 401) { revokeSessionBoundary(); throw new Error("登录已失效，请重新登录后导出。"); }
       if (!response.ok) {
         const payload = await response.json().catch(() => ({})) as { error?: { message?: string } };

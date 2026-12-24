@@ -6,14 +6,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** Paged inbound follow-up; receipts are attributed only by explicit bindings. */
 final class FbaInboundFollowupStore {
     private final JdbcTemplate db;
-    FbaInboundFollowupStore(JdbcTemplate db){this.db=db;}
+    private final StoreAccess access;
+    FbaInboundFollowupStore(JdbcTemplate db){this(db,null);}
+    FbaInboundFollowupStore(JdbcTemplate db,StoreAccess access){this.db=db;this.access=access;}
     Object read(ProductionContext c,Map<String,String> q){
+        if(access!=null&&q.containsKey("warehouse_id"))access.requireWarehouse(c,number(q.get("warehouse_id")));
         long warehouse=number(q.get("warehouse_id")),owner=number(q.get("owner_id"));
         if(db.queryForObject("SELECT COUNT(*) FROM production_warehouse WHERE site_id=? AND id=? AND type='FBA'",Long.class,c.site(),warehouse)!=1)throw new ProductionError(404,"warehouse_not_found","请选择FBA仓库。");
         int page=page(q.getOrDefault("page","1")),size=20;
         String group=q.getOrDefault("group","shipment");
         if(!Set.of("shipment","order","reference").contains(group))throw new ProductionError(422,"invalid_group","查看方式无效。");
-        if(group.equals("reference"))return new FbaDispatchPlanStore(db).followup(c,q);
+        if(group.equals("reference"))return new FbaDispatchPlanStore(db,access).followup(c,q);
         boolean orders=group.equals("order");
         String filter=q.getOrDefault("state","active"),search=q.getOrDefault("q","").trim();
         String node=q.getOrDefault("node","");

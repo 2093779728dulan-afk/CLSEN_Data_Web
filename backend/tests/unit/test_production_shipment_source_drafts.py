@@ -203,3 +203,22 @@ def test_formulas_in_box_counts_cannot_become_shipment_units(
     with pytest.raises(ApiError) as formula:
         read_packing_source(root)
     assert cast(dict[str, object], formula.value.detail)["code"] == "invalid_box_units"
+
+
+def test_sku_after_total_is_reported_instead_of_silently_excluded(
+    sample: tuple[Settings, Path],
+) -> None:
+    _, root = sample
+    path = root / "inputs" / PACKING_FILENAME
+    book = openpyxl.load_workbook(path)
+    book["Sheet1"].append(["TAIL-SKU", "TAIL-ASIN", "TAIL-FNSKU", 7, 7, 0])
+    number = book["Sheet1"].max_row
+    book.save(path)
+    book.close()
+    source = read_packing_source(root)
+    assert source["source_units"] == "11"
+    assert number not in source["excluded_rows"]
+    assert any(
+        issue["row"] == number and "合计行后" in issue["message"]
+        for issue in source["issues"]
+    )

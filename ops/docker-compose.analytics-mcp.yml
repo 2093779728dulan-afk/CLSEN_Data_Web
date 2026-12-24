@@ -17,6 +17,7 @@ services:
     command: [analytics-mcp]
     environment:
       APP_DEPLOYMENT_DATABASE: ${APP_DEPLOYMENT_DATABASE:-clsen_data}
+      APP_CATALOG_PRODUCTION_SOURCES_ENABLED: "true"
       CLSEN_ANALYTICS_SITE_ID: ${CLSEN_ANALYTICS_SITE_ID:?explicit MCP site is required}
       CLSEN_ANALYTICS_MCP_PUBLIC_URL: ${CLSEN_ANALYTICS_MCP_PUBLIC_URL:?MCP HTTPS URL is required}
       CLSEN_ANALYTICS_MCP_ACTIVITY_DB: /var/lib/clsen/mcp/activity.sqlite3
@@ -44,6 +45,7 @@ services:
 
   backend:
     environment:
+      APP_CATALOG_PRODUCTION_SOURCES_ENABLED: "true"
       APP_DATABASE_POOL_SIZE: "8"
       APP_DATABASE_MAX_OVERFLOW: "2"
       APP_ANALYTICS_READ_CONCURRENCY: "2"

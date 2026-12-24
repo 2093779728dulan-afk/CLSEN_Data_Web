@@ -18,7 +18,7 @@ export function WarehouseOrderPanel({ mode, record, owner, stock, canWrite, clos
   if(mode==="receive"&&!params.get("receipt_draft")&&!orderId)return <Navigate replace to={`/production/orders/receipts/new?${new URLSearchParams({warehouse_id:record.id,owner_id:owner,return_to:`/production/warehouses/${record.id}?tab=records&mode=receive&owner=${owner}`})}`}/>;
   const chosen = source.value; const sameWarehouse = chosen?.receipt_warehouse_id === record.id && chosen.receipt_owner_id === owner;
   const action = mode === "receive" ? "入库" : "出货装箱";
-  return <ProductionOperationDialog title={mode === "receive" ? action : "新建出货单"} description={`${record.name} · ${stock.scopes.find(s => s.owner_id === owner)?.owner_name || "货权待核"}`} close={close}>
+  return <ProductionOperationDialog title={mode === "receive" ? action : "新建出货单"} description={record.name} close={close}>
     {choosing || !orderId ? <section className={styles.operationSourcePicker} aria-label={`${action}来源生产单`}>
       <div><h2>先选择来源生产单</h2><p>本次实际入库或出货须关联已确认生产单；选择只建立来源关系，不会自动改变库存。</p></div>
       <FormField label="查找生产单"><Input type="search" value={query} placeholder="输入订单号 / 工厂 / SKU" onChange={e => { setQuery(e.target.value); setPage(1); }} /></FormField>

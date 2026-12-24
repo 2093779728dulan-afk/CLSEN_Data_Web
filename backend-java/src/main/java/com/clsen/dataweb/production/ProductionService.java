@@ -22,6 +22,7 @@ public class ProductionService {
     private final ObjectMapper json;
     private final String authorityMode;
     private final InventoryService inventory;
+    StoreAccess storeAccess(){return inventory.storeAccess();}
     private final CatalogAuthority catalogAuthority;
     public ProductionService(JdbcTemplate db,ObjectMapper json,String authorityMode) { this(db,json,authorityMode,"",""); }
     @org.springframework.beans.factory.annotation.Autowired
@@ -78,11 +79,17 @@ public class ProductionService {
         catch(java.security.NoSuchAlgorithmException error){throw new IllegalStateException(error);}
     }
     static final Map<String,Integer> SOURCE_FIELDS=Map.of("source_system",120,"source_event_kind",64,"external_event_id",120,"source_batch",120,"manual_source_note",2000);
-    private String sourceKey(JsonNode body) {
+    private String sourceKey(ProductionContext context,String kind,JsonNode body) {
         String system=text(body,"source_system",120),event=text(body,"source_event_kind",64),external=text(body,"external_event_id",120),batch=text(body,"source_batch",120);
         if(system.isEmpty()&&event.isEmpty()&&external.isEmpty()&&batch.isEmpty())return "";
         if(system.isBlank()||event.isBlank()||external.isBlank())throw new ProductionError(422,"source_key_incomplete","可靠来源需同时填写来源单位/系统、事件类别和外部事件号；没有凭据请保留空白并填写人工来源说明。");
-        return hash(List.of(system,event,external,batch));
+        String legacy=hash(List.of(system,event,external,batch));
+        var store=inventory.storeAccess().current(context);
+        if(store==null)return legacy;
+        boolean legacyAccess=db.queryForObject("SELECT COUNT(*) FROM `"+catalogAuthority.schema()+"`.store_legacy_defaults WHERE site_id=? AND store_id=?",Long.class,context.site(),store.id())==1;
+        if(legacyAccess&&db.queryForObject("SELECT COUNT(*) FROM production_business_source source JOIN "+table(kind)+" original ON original.site_id=source.site_id AND original.id=source.document_id WHERE source.site_id=? AND source.document_kind=? AND source.source_key=? AND original.store_attribution='LEGACY_UNKNOWN'",Long.class,context.site(),kind,legacy)>0)return legacy;
+        if(kind.equals("orders")&&body.path("store_attribution").asText().equals("MIXED"))return hash(List.of("order_stores",body.has("lines")?orderStores().requestedStores(context,body):orderStores().stores(context.site(),positive(body.get("id"),"订单")),legacy));
+        return hash(List.of("store",store.id(),legacy));
     }
     private String fulfillmentMode(JsonNode source) {
         String mode=source.hasNonNull("fulfillment_mode")?source.path("fulfillment_mode").asText():"WAREHOUSE_STOCK";
@@ -104,6 +111,7 @@ public class ProductionService {
         var content=new ArrayList<Object>(List.of(text(body,"business_date",10),quantities,includeAllocation?allocation:Map.of()));
         // Keep the legacy warehouse-only signature stable; direct production changes inventory meaning.
         if(!direct.isEmpty())content.add(direct);
+        if(kind.equals("orders")){var demands=new TreeMap<String,Object>();for(var line:body.path("lines"))if(line.has("store_demands")){var parts=new TreeMap<String,Object>();for(var demand:line.path("store_demands"))parts.put(demand.path("store_id").asText(),List.of(demand.path("expected_units").asText(),demand.path("destination_id").asText()));demands.put(line.path("sku_id").asText(),parts);}if(!demands.isEmpty())content.add(demands);}
         if(kind.equals("orders")&&body.hasNonNull("factory_id"))content.add(List.of("factory",text(body,"factory_id",19)));
         if(!text(body,"destination",255).isEmpty())content.add(List.of("destination",text(body,"destination",255)));
         if(body.hasNonNull("destination_id"))content.add(List.of("destination_object",text(body,"destination_type",16),text(body,"destination_id",19)));
@@ -115,7 +123,7 @@ public class ProductionService {
     }
     @Transactional(readOnly=true)
     public Map<String,Object> checkSource(ProductionContext context,String kind,JsonNode input) {
-        table(kind);String key=sourceKey(input);String signature=contentHash(kind,input,false);
+        table(kind);String key=sourceKey(context,kind,input);String signature=contentHash(kind,input,false);
         var result=new LinkedHashMap<String,Object>();result.put("candidates",List.of());
         if(!key.isEmpty()) {
             var known=rows("SELECT document_id,content_hash FROM production_business_source WHERE site_id=? AND document_kind=? AND source_key=? AND document_id IS NOT NULL",context.site(),kind,key);
@@ -127,7 +135,7 @@ public class ProductionService {
             String child=kind.equals("orders")?"production_order_line":"production_shipment_source_line",parent=kind.equals("orders")?"order_id":"shipment_id";
             var args=new ArrayList<Object>(List.of(context.site(),date(text(input,"business_date",10)),signature,context.site(),totals.size()));
             String having="COUNT(DISTINCT sku_id)=?";for(var entry:totals.entrySet()){having+=" AND SUM(CASE WHEN sku_id=? THEN "+quantity+" ELSE 0 END)=?";args.add(entry.getKey());args.add(entry.getValue());}
-            result.put("candidates",rows("SELECT id,system_number,business_number,business_date,status FROM "+table(kind)+" WHERE site_id=? AND business_date=? AND status='CONFIRMED' AND (source_signature=? OR (source_signature IS NULL AND id IN (SELECT "+parent+" FROM "+child+" WHERE site_id=? AND is_active=TRUE GROUP BY "+parent+" HAVING "+having+"))) ORDER BY id DESC LIMIT 10",args.toArray()));
+            result.put("candidates",rows("SELECT id,system_number,business_number,business_date,status FROM "+table(kind)+" WHERE site_id=? AND "+inventory.storeAccess().documentPredicate(context,table(kind),false)+" AND business_date=? AND status='CONFIRMED' AND (source_signature=? OR (source_signature IS NULL AND id IN (SELECT "+parent+" FROM "+child+" WHERE site_id=? AND is_active=TRUE GROUP BY "+parent+" HAVING "+having+"))) ORDER BY id DESC LIMIT 10",args.toArray()));
         }
         return result;
     }
@@ -148,7 +156,7 @@ public class ProductionService {
     private List<Map<String,Object>> rows(String sql,Object... args){return db.query(sql,this::row,args);}
     private Map<String,Object> document(ProductionContext context,String kind,long id,boolean lock) {
         var values=rows("SELECT * FROM "+table(kind)+" WHERE site_id=? AND id=?"+(lock?" FOR UPDATE":""),context.site(),id);
-        if(values.isEmpty())throw new ProductionError(404,"document_not_found","记录不存在或不在当前站点。");return values.getFirst();
+        if(values.isEmpty())throw new ProductionError(404,"document_not_found","记录不存在或不在当前站点。");if(kind.equals("orders")&&"MIXED".equals(values.getFirst().get("store_attribution")))inventory.storeAccess().requireOrderRead(context,id);else inventory.storeAccess().requireDocument(context,values.getFirst(),false);return values.getFirst();
     }
     private static String marks(int count){return String.join(",",Collections.nCopies(count,"?"));}
     List<Map<String,Object>> orderLinesFor(long site,List<Object> ids) {
@@ -212,6 +220,7 @@ public class ProductionService {
             new BigInteger(line.get("received_units").toString()).compareTo(new BigInteger(productionTarget(line)))>=0);
         value.put("production_completion_ready",ready);
     }
+    private OrderStores orderStores(){return new OrderStores(db,inventory.storeAccess(),json);}
     private Map<String,Object> detail(ProductionContext context,String kind,long id) {
         Map<String,Object> value=document(context,kind,id,false);
         if(kind.equals("orders")) {
@@ -239,7 +248,7 @@ public class ProductionService {
         } else {
             var sources=rows("SELECT id,sku_id,sku_label,catalog_version,actual_units,replaces_source_id,plan_id,fulfillment_mode FROM production_shipment_source_line WHERE site_id=? AND shipment_id=? AND is_active=TRUE ORDER BY id",context.site(),id);
             for(var source:sources)source.put("allocations",rows("""
-                SELECT a.id,a.order_line_id,a.units,l.order_id,o.system_number AS order_number
+                SELECT a.id,a.order_line_id,a.store_demand_id,a.units,l.order_id,o.system_number AS order_number
                 FROM production_shipment_allocation a
                 JOIN production_order_line l ON l.site_id=a.site_id AND l.id=a.order_line_id
                 JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id
@@ -247,14 +256,17 @@ public class ProductionService {
                 """,context.site(),source.get("id")));
             value.put("sources",sources);value.put("actual_units",sum(sources,"actual_units").toString());
         }
+        if(kind.equals("orders"))orderStores().attach(context,value);
         var history=rows("SELECT revision,actor_id,actor_name,reason,operation_kind,effective_date,before_value,after_value,created_at FROM production_revision WHERE site_id=? AND document_kind=? AND document_id=? ORDER BY revision DESC",context.site(),kind,id);
         if(kind.equals("orders"))productionCompletion(value,history.stream().filter(item->Set.of("COMPLETE_PRODUCTION","REOPEN_PRODUCTION").contains(item.get("operation_kind"))).toList());
         for(var item:history){for(String field:List.of("before_value","after_value"))if(item.get(field)!=null)item.put(field,json.readTree(item.get(field).toString()));}
         value.put("history",history);
-        value.put("file_sources",rows("SELECT DISTINCT p.id AS preview_id,p.filename,p.digest,p.created_at FROM production_preview p JOIN production_source s ON s.site_id=p.site_id AND s.document_kind=p.document_kind AND s.digest=p.digest WHERE s.site_id=? AND s.document_kind=? AND s.document_id=? ORDER BY p.created_at",context.site(),kind,id));return value;
+        value.put("file_sources",rows("SELECT DISTINCT p.id AS preview_id,p.filename,p.digest,p.created_at FROM production_preview p JOIN production_source s ON s.site_id=p.site_id AND s.document_kind=p.document_kind AND s.digest=p.digest AND (s.store_id <=> p.store_id) WHERE s.site_id=? AND s.document_kind=? AND s.document_id=? ORDER BY p.created_at",context.site(),kind,id));return value;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public Map<String,Object> get(ProductionContext context,String kind,long id){return detail(context,kind,id);}
+    public Map<String,Object> get(ProductionContext context,String kind,long id){return get(context,kind,id,false);}
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> get(ProductionContext context,String kind,long id,boolean factory){var result=detail(context,kind,id);if(kind.equals("orders")){orderStores().attach(context,result);orderStores().project(context,result,factory);}return result;}
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> chains(ProductionContext context,Map<String,String> query){return new ProductionChainStore(db,json,this,inventory).read(context,query);}
@@ -280,6 +292,7 @@ public class ProductionService {
         if(!progress.isEmpty()&&(!kind.equals("orders")||!Set.of("active","completed","all").contains(progress)))throw new ProductionError(422,"invalid_production_progress","生产完成筛选无效。");
         if(page<1 || pageSize<1 || pageSize>100)throw new ProductionError(422,"invalid_page","分页参数无效。");
         StringBuilder where=new StringBuilder(" WHERE site_id=?");List<Object> args=new ArrayList<>(List.of(context.site()));
+        if(inventory.storeAccess().current(context)!=null)where.append(" AND "+(kind.equals("orders")?inventory.storeAccess().orderReadPredicate(context,table(kind)):inventory.storeAccess().documentPredicate(context,table(kind),false)));
         if(kind.equals("shipments"))for(var filter:Map.of("warehouse_id",warehouse,"owner_id",owner).entrySet())if(!filter.getValue().isEmpty()){where.append(" AND "+filter.getKey()+"=?");args.add(positive(json.getNodeFactory().textNode(filter.getValue()),filter.getKey()));}
         if(kind.equals("orders")&&!warehouse.isEmpty()) {
             long warehouseId=positive(json.getNodeFactory().textNode(warehouse),"仓库");
@@ -351,11 +364,12 @@ public class ProductionService {
             var decisions=ids.isEmpty()?List.<Map<String,Object>>of():rows("SELECT document_id,operation_kind FROM production_revision WHERE site_id=? AND document_kind='orders' AND operation_kind IN ('COMPLETE_PRODUCTION','REOPEN_PRODUCTION') AND document_id IN ("+marks(ids.size())+") ORDER BY revision DESC",decisionArgs.toArray());
             for(var item:items)productionCompletion(item,decisions);
             new ProductionChainStore(db,json,this,inventory).annotateOrders(context,items);
+            for(var item:items){orderStores().attach(context,item);orderStores().project(context,item,false);}
         } else if(!ids.isEmpty()) {
             var childArgs=new ArrayList<Object>(List.of(context.site()));childArgs.addAll(ids);
             var all=rows("SELECT * FROM production_shipment_source_line WHERE site_id=? AND is_active=TRUE AND shipment_id IN ("+marks(ids.size())+") ORDER BY id",childArgs.toArray());
             var allocations=rows("""
-                SELECT a.source_line_id,a.order_line_id,a.units,l.order_id,o.system_number AS order_number,o.business_number AS order_business_number
+                SELECT a.source_line_id,a.order_line_id,a.store_demand_id,a.units,l.order_id,o.system_number AS order_number,o.business_number AS order_business_number
                 FROM production_shipment_allocation a
                 JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id
                 JOIN production_order_line l ON l.site_id=a.site_id AND l.id=a.order_line_id
@@ -370,8 +384,11 @@ public class ProductionService {
         return result;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public Map<String,Object> summary(ProductionContext context,String from,String to,String shipmentFrom,String shipmentTo,String skuFilter,String order) {
-        String dates="";List<Object> args=new ArrayList<>(List.of(context.site()));
+    public Map<String,Object> summary(ProductionContext context,String from,String to,String shipmentFrom,String shipmentTo,String skuFilter,String order) {return summary(context,from,to,shipmentFrom,shipmentTo,skuFilter,order,false);}
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> summary(ProductionContext context,String from,String to,String shipmentFrom,String shipmentTo,String skuFilter,String order,boolean factory) {
+        if(factory){if(order.isBlank())throw new ProductionError(422,"factory_order_selection_required","工厂整单汇总须明确选择一张订单。");for(var header:rows("SELECT id FROM production_order o WHERE o.site_id=? AND o.system_number=? AND "+inventory.storeAccess().orderReadPredicate(context,"o"),context.site(),order))orderStores().requireFull(context,Long.parseLong(header.get("id").toString()));}
+        String dates=" AND "+inventory.storeAccess().orderReadPredicate(context,"o");List<Object> args=new ArrayList<>(List.of(context.site()));
         if(!from.isEmpty()){dates+=" AND o.business_date>=?";args.add(date(from));}
         if(!to.isEmpty()){dates+=" AND o.business_date<=?";args.add(date(to));}
         if(!skuFilter.isEmpty()){dates+=" AND l.sku_id=?";args.add(positive(json.getNodeFactory().textNode(skuFilter),"SKU"));}
@@ -380,8 +397,8 @@ public class ProductionService {
         if(!shipmentFrom.isEmpty()){period+=" AND s.business_date>=?";readArgs.add(date(shipmentFrom));}
         if(!shipmentTo.isEmpty()){period+=" AND s.business_date<=?";readArgs.add(date(shipmentTo));}
         readArgs.add(context.site());readArgs.addAll(args);
-        var lines=rows("""
-            SELECT l.*,o.system_number AS order_number,COALESCE(t.full_units,0) AS cumulative_actual_units,
+        var lines=rows(("""
+            SELECT l.*,o.store_attribution AS order_store_attribution,o.system_number AS order_number,COALESCE(t.full_units,0) AS cumulative_actual_units,
                 COALESCE(t.period_units,0) AS actual_units
             FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id
             LEFT JOIN (SELECT a.order_line_id,SUM(a.units) AS full_units,SUM(CASE WHEN 1=1
@@ -389,11 +406,12 @@ public class ProductionService {
                 THEN a.units ELSE 0 END) AS period_units FROM production_shipment_allocation a
                 JOIN production_shipment_source_line x ON x.site_id=a.site_id AND x.id=a.source_line_id
                 JOIN production_shipment s ON s.site_id=x.site_id AND s.id=x.shipment_id
-                WHERE a.site_id=? AND x.is_active=TRUE AND a.is_active=TRUE AND s.status='CONFIRMED' GROUP BY a.order_line_id
+                WHERE a.site_id=? AND x.is_active=TRUE AND a.is_active=TRUE AND s.status='CONFIRMED' AND %s GROUP BY a.order_line_id
             ) t ON t.order_line_id=l.id
             WHERE l.site_id=? AND l.is_active=TRUE AND o.status='CONFIRMED'
-            """+dates+" ORDER BY o.id,l.id",readArgs.toArray());
+            """+dates+" ORDER BY o.id,l.id").formatted(factory?"1=1":inventory.storeAccess().documentPredicate(context,"s",false)),readArgs.toArray());
         for(var line:lines){
+            if(!factory&&"MIXED".equals(line.get("order_store_attribution"))){long selected=inventory.storeAccess().current(context).id();var own=orderStores().demands(context,Long.parseLong(line.get("id").toString())).stream().filter(d->Long.parseLong(d.get("store_id").toString())==selected).findFirst().orElseThrow();for(String field:List.of("expected_units","tracking_state","closed_units"))line.put(field,own.get(field));for(String field:List.of("produced_units","planned_production_units","production_plan_reason"))line.put(field,null);}
             line.put("difference_units",new BigInteger(line.get("expected_units").toString()).subtract(new BigInteger(line.get("actual_units").toString())).toString());
             trackingMetrics(line,"cumulative_actual_units");
             line.put("cumulative_difference_units",new BigInteger(line.get("expected_units").toString()).subtract(new BigInteger(line.get("cumulative_actual_units").toString())).toString());
@@ -409,8 +427,23 @@ public class ProductionService {
     }
     @Transactional(readOnly=true)
     public Object commandResult(ProductionContext context,String token) {
-        var found=rows("SELECT result FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=? AND result IS NOT NULL",context.site(),context.actor(),token);
-        if(found.isEmpty())throw new ProductionError(404,"command_result_unknown","尚未查询到已提交结果；请保持原操作ID。");return json.readTree(found.getFirst().get("result").toString());
+        var found=rows("SELECT store_id,result FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=? AND result IS NOT NULL",context.site(),context.actor(),token);
+        if(found.isEmpty())throw new ProductionError(404,"command_result_unknown","尚未查询到已提交结果；请保持原操作ID。");
+        var stores=inventory.storeAccess();stores.requireCommandStore(context,found.getFirst().get("store_id"));
+        var result=json.readTree(found.getFirst().get("result").toString());
+        if(result.path("access_settings_only").asBoolean()){
+            if(!context.roles().contains("admin"))throw new ProductionError(403,"role_forbidden","仓库设置回执仅供管理员核对。");
+            return result;
+        }
+        if(result.has("store_attribution"))stores.requireDocument(context,result,!result.path("store_attribution").asText().equals("MIXED")||result.has("warehouse_id"));
+        if(result.hasNonNull("warehouse_id"))stores.requireWarehouse(context,result.path("warehouse_id").asLong());
+        if(result.hasNonNull("type")&&result.hasNonNull("id"))stores.requireWarehouse(context,result.path("id").asLong());
+        if(result.hasNonNull("scope_id"))stores.requireFbaScope(context,result.path("scope_id").asLong());
+        if(result.hasNonNull("batch_id"))stores.requireFbaBatch(context,result.path("batch_id").asLong());
+        if(result.hasNonNull("shipment_id"))stores.requireShipment(context,result.path("shipment_id").asLong());
+        if(result.hasNonNull("binding_id"))stores.requireDestinationBinding(context,result.path("binding_id").asLong());
+        if(stores.current(context)!=null){ProductionDirectory.stripFactoryMetrics(result);for(var item:result.path("history"))for(String field:List.of("before_value","after_value"))ProductionDirectory.stripFactoryMetrics(item.path(field));}
+        return result;
     }
     private JsonNode catalog(long site,JsonNode body,long sku,boolean confirmed) {
         if(confirmed && catalogAuthority.enabled())return catalogAuthority.current(site,body,sku);
@@ -483,12 +516,15 @@ public class ProductionService {
             long warehouse=positive(body.get("warehouse_id"),"来源仓"),owner=positive(body.get("owner_id"),"货权");
             ProductionDirectory.requireOperational(db,context.site(),warehouse);
             if(db.queryForObject("SELECT COUNT(*) FROM inventory_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",Long.class,context.site(),warehouse,owner)!=1)throw new ProductionError(409,"inventory_not_ready","来源仓及本货权未建立库存账，不能确认仓间出库。");
+            if(body.path("destination_type").asText().equals("WAREHOUSE")&&body.hasNonNull("destination_id"))inventory.storeAccess().requireFbaDestination(context,positive(body.get("destination_id"),"目的仓"),owner);
         }
         JsonNode sources=body.path("sources");if(!sources.isArray() || sources.isEmpty() || sources.size()>500)throw new ProductionError(422,"shipment_sources_required","请填写实际出货来源明细。");
         var previous=rows("SELECT * FROM production_shipment_source_line WHERE site_id=? AND shipment_id=? AND is_active=TRUE ORDER BY id",context.site(),id);
         Set<Long> used=new HashSet<>();
         for(JsonNode source:sources) {
             long sku=positive(source.get("sku_id"),"SKU"),units=positive(source.get("actual_units"),"本次实际数量");JsonNode identity=catalog(context.site(),body,sku,confirmed);
+            var productAccess=new StoreAccess(db,catalogAuthority);
+            productAccess.requireProduct(context,sku,productAccess.selectedStoreId(context),body.path("store_attribution").asText().equals("UNASSIGNED"));
             Long sourceId=source.hasNonNull("id")?positive(source.get("id"),"来源行"):null;
             if(sourceId!=null){long checkId=sourceId;var old=previous.stream().filter(l->l.get("id").toString().equals(Long.toString(checkId))).findFirst().orElseThrow(()->new ProductionError(409,"source_identity_invalid","来源行不属于当前出货修订。"));if(!old.get("sku_id").toString().equals(Long.toString(sku)))throw new ProductionError(409,"source_identity_replacement_required","SKU改变需明确替换来源行，不能复用旧身份。");}
             else if(!source.hasNonNull("replaces_source_id")) {
@@ -517,13 +553,14 @@ public class ProductionService {
                 var target=rows("SELECT l.sku_id,l.is_active,o.status FROM production_order_line l JOIN production_order o ON o.site_id=l.site_id AND o.id=l.order_id WHERE l.site_id=? AND l.id=?",context.site(),line);
                 if(target.isEmpty() || !target.getFirst().get("sku_id").toString().equals(Long.toString(sku)) || !Boolean.parseBoolean(target.getFirst().get("is_active").toString()) || !target.getFirst().get("status").equals("CONFIRMED"))throw new ProductionError(409,"order_link_invalid","必须选择当前站点已确认订单的同一SKU有效明细。");
                 if(confirmed)requireOpenLine(context.site(),line);
-                allocated=allocated.add(BigInteger.valueOf(count));db.update("INSERT INTO production_shipment_allocation(site_id,source_line_id,order_line_id,units,is_active) VALUES(?,?,?,?,TRUE) ON DUPLICATE KEY UPDATE units=VALUES(units),is_active=TRUE",context.site(),sourceId,line,count);
+                Long demand=orderStores().allocation(context,line,allocation);allocated=allocated.add(BigInteger.valueOf(count));db.update("INSERT INTO production_shipment_allocation(site_id,source_line_id,order_line_id,store_demand_id,units,is_active) VALUES(?,?,?,?,?,TRUE) ON DUPLICATE KEY UPDATE units=VALUES(units),store_demand_id=VALUES(store_demand_id),is_active=TRUE",context.site(),sourceId,line,demand,count);
             }
             if(allocated.compareTo(BigInteger.valueOf(units))>0 || (confirmed&&!Set.of("LOGISTICS_TRANSFER","WAREHOUSE_DISPATCH").contains(text(body,"dispatch_purpose",32))&&!allocated.equals(BigInteger.valueOf(units))))throw new ProductionError(422,"allocation_incomplete","分配合计必须等于来源实际数量；未分配部分可先保存草稿。");
         }
         for(var old:previous)if(!used.contains(Long.parseLong(old.get("id").toString()))){db.update("UPDATE production_shipment_source_line SET is_active=FALSE WHERE site_id=? AND id=?",context.site(),old.get("id"));db.update("UPDATE production_shipment_allocation SET is_active=FALSE WHERE site_id=? AND source_line_id=?",context.site(),old.get("id"));}
     }
     private void tracking(ProductionContext context,long id,JsonNode input,boolean close) {
+        if("MIXED".equals(db.queryForObject("SELECT store_attribution FROM production_order WHERE site_id=? AND id=?",String.class,context.site(),id))){orderStores().tracking(context,id,input,close);return;}
         var lines=orderLines(context.site(),id);Set<String> wanted=new HashSet<>();
         if(input.has("line_ids")){if(!input.path("line_ids").isArray()||input.path("line_ids").isEmpty())throw new ProductionError(422,"tracking_lines_required","请选择订单行。");for(JsonNode line:input.path("line_ids"))wanted.add(Long.toString(positive(line,"订单行")));if(!lines.stream().map(l->l.get("id").toString()).collect(java.util.stream.Collectors.toSet()).containsAll(wanted))throw new ProductionError(409,"order_link_invalid","选择的行不属于该订单。");}
         int changed=0;for(var line:lines){if(!wanted.isEmpty()&&!wanted.contains(line.get("id").toString()))continue;boolean isClosed="CLOSED".equals(line.get("tracking_state"));if(isClosed==close)continue;
@@ -541,11 +578,13 @@ public class ProductionService {
         for(JsonNode source:body.path("sources"))for(JsonNode allocation:source.path("allocations")) {
             long line=positive(allocation.get("order_line_id"),"订单明细");var found=rows("SELECT order_id FROM production_order_line WHERE site_id=? AND id=?",context.site(),line);
             if(found.isEmpty())throw new ProductionError(409,"order_link_invalid","关联订单不存在或不在当前站点。");orders.add(Long.parseLong(found.getFirst().get("order_id").toString()));
-        }return orders;
+        }
+        for(long order:orders)document(context,"orders",order,false);
+        return orders;
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Object command(ProductionContext context,String kind,Long id,String action,String key,JsonNode input) {
-        context.requireWrite();String table=table(kind);inventory.lockSite(context.site());
+        context.requireWrite();inventory.storeAccess().current(context);String table=table(kind);inventory.lockSite(context.site());
         Set<String> allowed=new HashSet<>(Set.of("create","update","delete","confirm","correct","void"));
         allowed.addAll(kind.equals("orders")?Set.of("demand-changes","close-tracking","reopen-tracking","production-progress","complete-production","reopen-production"):Set.of("allocation-corrections"));
         if(!allowed.contains(action))throw new ProductionError(404,"not_found","操作不存在。");
@@ -553,14 +592,14 @@ public class ProductionService {
         if(action.equals("create") && !Set.of("draft","confirm").contains(text(input,"save_mode",16)))throw new ProductionError(422,"invalid_save_mode","请选择草稿或确认。");
         String token=text(input,"operation_token",36);
         var stored=begin(context,kind+"/"+id+"/"+action,key,input);
-        if(stored.get("result")!=null)return json.readTree(stored.get("result").toString());
+        if(stored.get("result")!=null){var prior=json.readTree(stored.get("result").toString());inventory.storeAccess().requireDocument(context,prior,false);return prior;}
         JsonNode provenance=action.equals("confirm")?json.valueToTree(detail(context,kind,id)):input;
         boolean binding=action.equals("confirm")||(action.equals("create")&&text(input,"save_mode",16).equals("confirm"));
         if(binding&&!(authorityMode.equals("demo_fixed")||authorityMode.equals("qa_catalog")||catalogAuthority.enabled()))throw new ProductionError(503,"catalog_confirmation_disabled","真实主档确认合同尚未接入；仅允许草稿。");
         validatePurpose(kind,provenance,binding);
         String businessKey="";Long sourceOriginal=null;boolean duplicateReview=false;
         if(binding) {
-            businessKey=sourceKey(provenance);
+            businessKey=sourceKey(context,kind,provenance);
             if(!businessKey.isEmpty()) {
                 String content=contentHash(kind,provenance,true);
                 db.update("INSERT INTO production_business_source(site_id,document_kind,source_key,content_hash,source_system,source_event_kind,external_event_id,source_batch) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE source_key=source_key",context.site(),kind,businessKey,content,text(provenance,"source_system",120),text(provenance,"source_event_kind",64),text(provenance,"external_event_id",120),text(provenance,"source_batch",120));
@@ -576,18 +615,18 @@ public class ProductionService {
         }
         String digest=text(input,"_source_digest",64);
         if(!digest.isEmpty()) {
-            db.update("INSERT INTO production_source(site_id,document_kind,digest,document_id) VALUES(?,?,?,NULL) ON DUPLICATE KEY UPDATE digest=digest",context.site(),kind,digest);
-            var source=rows("SELECT document_id FROM production_source WHERE site_id=? AND document_kind=? AND digest=? FOR UPDATE",context.site(),kind,digest).getFirst();
+            var fileStores=kind.equals("orders")?orderStores().requestedStores(context,input):Set.<Long>of();boolean mixedFile=input.path("store_attribution").asText().equals("MIXED")||fileStores.size()>1;db.update("INSERT INTO production_source(site_id,store_id,document_kind,digest,document_id,source_store_ids) VALUES(?,?,?,?,NULL,?) ON DUPLICATE KEY UPDATE digest=digest",context.site(),mixedFile?null:inventory.storeAccess().selectedStoreId(context),kind,digest,mixedFile?json.writeValueAsString(fileStores):null);
+            var source=rows("SELECT document_id FROM production_source WHERE site_id=? AND document_kind=? AND digest=? AND "+inventory.storeAccess().sourcePredicate(context,"production_source")+" ORDER BY (document_id IS NOT NULL) DESC,store_id DESC LIMIT 1 FOR UPDATE",context.site(),kind,digest).getFirst();
             if(source.get("document_id")!=null) {
                 long original=Long.parseLong(source.get("document_id").toString());
-                if(!businessKey.isEmpty()&&!businessKey.equals(sourceKey(json.valueToTree(document(context,kind,original,false)))))throw new ProductionError(409,"file_source_conflict","完全相同文件已属于另一来源，请核对；不同批次请使用包含真实来源字段的v2模板。");
+                if(!businessKey.isEmpty()&&!businessKey.equals(sourceKey(context,kind,json.valueToTree(document(context,kind,original,false)))))throw new ProductionError(409,"file_source_conflict","完全相同文件已属于另一来源，请核对；不同批次请使用包含真实来源字段的v2模板。");
                 if(id!=null && id!=original)throw new ProductionError(409,"source_target_conflict","该来源已关联另一张单据。");
                 var prior=detail(context,kind,original);complete(context,token,prior);return prior;
             }
         }
         if(sourceOriginal!=null&&(id==null||!id.equals(sourceOriginal))) {
             var prior=detail(context,kind,sourceOriginal);
-            if(!digest.isEmpty())db.update("UPDATE production_source SET document_id=? WHERE site_id=? AND document_kind=? AND digest=?",sourceOriginal,context.site(),kind,digest);
+            if(!digest.isEmpty())db.update("UPDATE production_source SET document_id=? WHERE site_id=? AND document_kind=? AND digest=? AND "+inventory.storeAccess().sourcePredicate(context,"production_source"),sourceOriginal,context.site(),kind,digest);
             complete(context,token,prior);return prior;
         }
         if(duplicateReview)throw new ProductionError(409,"suspected_duplicate_review_required","发现同日期/SKU/数量记录，请核对候选并填写人工来源及区别说明后重试；相同数量不等于重复事件。");
@@ -598,6 +637,7 @@ public class ProductionService {
             if(!locked.contains(order)||!document(context,"orders",order,false).get("revision").toString().equals(expected.getValue().asText()))throw new ProductionError(409,"revision_conflict","关联订单在预览后已变化，请重新预览并核对当前数量和跟进状态。");
         }
         Map<String,Object> before=id==null?null:document(context,kind,id,true);
+        if(before!=null&&!(kind.equals("orders")&&action.equals("demand-changes")&&input.path("store_attribution").asText().equals("MIXED")))inventory.storeAccess().retainAttribution(before,input);
         if(kind.equals("shipments") && !locked.containsAll(shipmentOrders(context,id,input)))throw new ProductionError(409,"revision_conflict","关联已变化，请刷新后重新更正。");
         if(id!=null && positive(input.get("expected_revision"),"修订号")!=Long.parseLong(before.get("revision").toString()))throw new ProductionError(409,"revision_conflict","记录已被修改，请刷新后核对当前版本。");
         Map<Long,Map<String,Object>> relatedBefore=new LinkedHashMap<>();
@@ -616,6 +656,7 @@ public class ProductionService {
         if(Set.of("correct","demand-changes","close-tracking","reopen-tracking","allocation-corrections","production-progress","complete-production","reopen-production").contains(action) && !oldConfirmed)throw new ProductionError(409,"invalid_state","只有已确认记录可以更正或跟进。");
         if(action.equals("update") && oldConfirmed)throw new ProductionError(409,"correction_required","已确认记录请使用更正操作。");
         if(action.equals("confirm") && oldConfirmed)throw new ProductionError(409,"already_confirmed","记录已经确认。");
+        if(kind.equals("orders")&&id!=null)orderStores().requireFull(context,id);
         Map<String,Object> oldSnapshot=id==null?null:detail(context,kind,id);if(oldSnapshot!=null)oldSnapshot.remove("history");
         if(Set.of("complete-production","reopen-production").contains(action)) {
             boolean completing=action.equals("complete-production");
@@ -684,15 +725,15 @@ public class ProductionService {
                 effectiveBody.put(field.getKey(),value);
             }
             if(kind.equals("shipments"))effectiveBody.put("dispatch_purpose",body.has("dispatch_purpose")?text(body,"dispatch_purpose",32):before==null?"LEGACY_UNCLASSIFIED":before.get("dispatch_purpose").toString());
-            body=effectiveBody;sourceKey(body);validatePurpose(kind,body,confirmed);
+            body=effectiveBody;sourceKey(context,kind,body);validatePurpose(kind,body,confirmed);
             if(kind.equals("shipments")&&oldConfirmed&&!Objects.equals(before.get("dispatch_purpose"),text(body,"dispatch_purpose",32))&&(Objects.equals(before.get("dispatch_purpose"),"LOGISTICS_TRANSFER")||text(body,"dispatch_purpose",32).equals("LOGISTICS_TRANSFER")))throw new ProductionError(409,"transfer_purpose_immutable","已确认仓间发运与订单发运不能互相转换，请保留原腿和历史。");
             String date=text(body,"business_date",10);LocalDate parsed=null;
             try{if(!date.isEmpty())parsed=LocalDate.parse(date);}catch(java.time.DateTimeException error){throw new ProductionError(422,"invalid_date","业务日期格式无效。");}
             if(confirmed && parsed==null)throw new ProductionError(422,"date_required","确认前请填写业务日期。");
             String business=text(body,"business_number",120),notes=text(body,"notes",2000),status=confirmed?"CONFIRMED":"DRAFT";
-            if(id==null){db.update("INSERT INTO "+table+"(site_id,system_number,business_number,business_date,notes,status) VALUES(?,?,?,?,?,?)",context.site(),(kind.equals("orders")?"PO-":"SH-")+UUID.randomUUID().toString(),business,parsed,notes,status);id=insertedId();}
+            if(id==null){var attribution=kind.equals("orders")?orderStores().attribution(context,body):inventory.storeAccess().newDocument(context,body,false);db.update("INSERT INTO "+table+"(site_id,system_number,business_number,business_date,notes,status,store_id,store_attribution) VALUES(?,?,?,?,?,?,?,?)",context.site(),(kind.equals("orders")?"PO-":"SH-")+UUID.randomUUID().toString(),business,parsed,notes,status,attribution.storeId(),attribution.state());id=insertedId();}
             else db.update("UPDATE "+table+" SET business_number=?,business_date=?,notes=?,status=?,revision=revision+1 WHERE site_id=? AND id=?",business,parsed,notes,status,context.site(),id);
-            if(kind.equals("orders")){if(oldConfirmed&&Set.of("correct","demand-changes").contains(action))inventory.requireReservationsHandled(context.site(),id);saveOrder(context,id,body,confirmed,action);}else saveShipment(context,id,body,confirmed);
+            if(kind.equals("orders")){if(action.equals("demand-changes")&&body.path("store_attribution").asText().equals("MIXED")){orderStores().attribution(context,body);db.update("UPDATE production_order SET store_attribution='MIXED',store_id=NULL,destination_id=NULL WHERE site_id=? AND id=?",context.site(),id);}if(oldConfirmed&&Set.of("correct","demand-changes").contains(action))inventory.requireReservationsHandled(context.site(),id);saveOrder(context,id,body,confirmed,action);orderStores().save(context,id,body,confirmed);orderStores().bindLegacyAllocations(context,id,before!=null&&"BOUND".equals(before.get("store_attribution"))?Long.valueOf(before.get("store_id").toString()):null);}else saveShipment(context,id,body,confirmed);
             saveWorkbench(context,kind,id,body,before,confirmed);
             for(var field:SOURCE_FIELDS.entrySet())db.update("UPDATE "+table+" SET "+field.getKey()+"=? WHERE site_id=? AND id=?",text(body,field.getKey(),field.getValue()),context.site(),id);
             db.update("UPDATE "+table+" SET source_signature=? WHERE site_id=? AND id=?",contentHash(kind,body,false),context.site(),id);
@@ -731,7 +772,7 @@ public class ProductionService {
             if(!quantityChanged){operation="PRODUCTION_STATUS";effective="";}
         }
         record(context,kind,id,token,explanation,operation,effective,oldSnapshot,result);
-        if(!digest.isEmpty())db.update("UPDATE production_source SET document_id=? WHERE site_id=? AND document_kind=? AND digest=?",id,context.site(),kind,digest);
+        if(!digest.isEmpty())db.update("UPDATE production_source SET document_id=? WHERE site_id=? AND document_kind=? AND digest=? AND "+inventory.storeAccess().sourcePredicate(context,"production_source"),id,context.site(),kind,digest);
         var delivered=detail(context,kind,id);complete(context,token,delivered);return delivered;
     }
     @Transactional(readOnly=true)
@@ -767,22 +808,44 @@ public class ProductionService {
         return directorySave(context,"factories",null,key,input);
     }
     @Transactional(readOnly=true)
-    public Object directoryList(ProductionContext c,String kind,String q,String status,int page,String type,String country){return new ProductionDirectory(db,json).list(c,kind,q,status,page,type,country);}
+    public Object directoryList(ProductionContext c,String kind,String q,String status,int page,String type,String country){return new ProductionDirectory(db,json,inventory.storeAccess()).list(c,kind,q,status,page,type,country);}
     @Transactional(readOnly=true)
-    public Map<String,Object> directoryDetail(ProductionContext c,String kind,long id){return new ProductionDirectory(db,json).detail(c,kind,id,true);}
+    public Map<String,Object> directoryDetail(ProductionContext c,String kind,long id){return new ProductionDirectory(db,json,inventory.storeAccess()).detail(c,kind,id,true);}
+    @Transactional(readOnly=true)
+    public Object warehouseAccess(ProductionContext c){return new ProductionDirectory(db,json,inventory.storeAccess()).warehouseAccess(c);}
+    @Transactional(readOnly=true)
+    public Object fbaWarehouseBindings(ProductionContext c){return new ProductionDirectory(db,json,inventory.storeAccess()).fbaWarehouseBindings(c);}
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object bindFbaWarehouse(ProductionContext c,long id,String key,JsonNode input){
+        c.requireWrite();inventory.lockSite(c.site());
+        var directory=new ProductionDirectory(db,json,inventory.storeAccess());directory.requireAccessAdministrator(c);
+        var saved=begin(c,"fba-warehouse-bindings/"+id,key,input);
+        if(saved.get("result")!=null)return json.readTree(saved.get("result").toString());
+        var result=directory.bindFbaWarehouse(c,id,input);complete(c,key,result);return result;
+    }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object warehouseAccessSave(ProductionContext c,long id,String key,JsonNode input){
+        c.requireWrite();inventory.lockSite(c.site());
+        var directory=new ProductionDirectory(db,json,inventory.storeAccess());directory.requireAccessAdministrator(c);
+        var saved=begin(c,"warehouse-access/"+id,key,input);
+        if(saved.get("result")!=null)return json.readTree(saved.get("result").toString());
+        var result=directory.saveWarehouseAccess(c,id,input);complete(c,key,result);return result;
+    }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Object directorySave(ProductionContext c,String kind,Long id,String key,JsonNode input){
         c.requireWrite();inventory.lockSite(c.site());var saved=begin(c,"directory/"+kind+"/"+id,key,input);
-        if(saved.get("result")!=null)return json.readTree(saved.get("result").toString());
-        Object result=new ProductionDirectory(db,json).save(c,kind,id,input);complete(c,key,result);return result;
+        if(saved.get("result")!=null){var prior=json.readTree(saved.get("result").toString());if(kind.equals("warehouses"))inventory.storeAccess().requireWarehouse(c,prior.path("id").asLong());else if(inventory.storeAccess().current(c)!=null){ProductionDirectory.stripFactoryMetrics(prior);for(var item:prior.path("history"))for(String field:List.of("before_value","after_value"))ProductionDirectory.stripFactoryMetrics(item.path(field));}return prior;}
+        Object result=new ProductionDirectory(db,json,inventory.storeAccess()).save(c,kind,id,input);complete(c,key,result);return result;
     }
     Map<String,Object> begin(ProductionContext context,String path,String key,JsonNode input) {
         if(!input.isObject())throw new ProductionError(422,"invalid_command","命令必须是JSON对象。");
         String token=text(input,"operation_token",36);
         try{if(UUID.fromString(token).version()!=4||!UUID.fromString(token).toString().equals(token)||!token.equals(key))throw new IllegalArgumentException();}catch(IllegalArgumentException e){throw new ProductionError(422,"idempotency_key_mismatch","操作ID与Idempotency-Key必须一致。");}
         String fingerprint=fingerprint(path,input);
-        db.update("INSERT INTO production_command(site_id,actor_id,operation_token,fingerprint) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE operation_token=operation_token",context.site(),context.actor(),token,fingerprint);
-        var stored=rows("SELECT fingerprint,result FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=? FOR UPDATE",context.site(),context.actor(),token).getFirst();
+        db.update("INSERT INTO production_command(site_id,actor_id,operation_token,fingerprint,store_id) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE operation_token=operation_token",context.site(),context.actor(),token,fingerprint,inventory.storeAccess().selectedStoreId(context));
+        var stored=rows("SELECT fingerprint,result,store_id FROM production_command WHERE site_id=? AND actor_id=? AND operation_token=? FOR UPDATE",context.site(),context.actor(),token).getFirst();
+        inventory.storeAccess().requireCommandStore(context,stored.get("store_id"));
+        if(stored.get("result")!=null){var prior=json.readTree(stored.get("result").toString());if(prior.path("store_attribution").asText().equals("MIXED"))inventory.storeAccess().requireDocument(context,prior,prior.has("warehouse_id"));}
         if(!stored.get("fingerprint").equals(fingerprint))throw new ProductionError(409,"idempotency_content_conflict","同一操作ID不能用于不同内容。");
         return stored;
     }
@@ -824,7 +887,7 @@ public class ProductionService {
             destinationId=input.hasNonNull("destination_id")?positive(input.get("destination_id"),"收货地点"):null;
             destinationType=destinationId==null?null:text(input,"destination_type",16);
             if(destinationId!=null){
-                var place=new ProductionDirectory(db,json).detail(context,"warehouses",Long.parseLong(destinationId.toString()),false);
+                var place=new ProductionDirectory(db,json,inventory.storeAccess()).detail(context,"warehouses",Long.parseLong(destinationId.toString()),false);
                 String expected=place.get("type").equals("LOCATION")?"LOCATION":"WAREHOUSE";
                 if(!expected.equals(destinationType))throw new ProductionError(422,"destination_type_invalid","收货地点类型与档案不一致。");
                 boolean same=before!=null&&Objects.equals(before.get("destination_id"),destinationId.toString());
@@ -842,7 +905,7 @@ public class ProductionService {
                 warehouse=input.hasNonNull("receipt_warehouse_id")?positive(input.get("receipt_warehouse_id"),"计划入库仓库"):null;
                 owner=warehouse==null?null:input.hasNonNull("receipt_owner_id")?positive(input.get("receipt_owner_id"),"货权"):1L;
                 if(warehouse!=null){
-                    var target=new ProductionDirectory(db,json).detail(context,"warehouses",Long.parseLong(warehouse.toString()),false);
+                    var target=new ProductionDirectory(db,json,inventory.storeAccess()).detail(context,"warehouses",Long.parseLong(warehouse.toString()),false);
                     boolean established=db.queryForObject("SELECT COUNT(*) FROM inventory_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",Long.class,context.site(),warehouse,owner)>0;
                     boolean ordinary=Set.of("FACTORY","OWN","THIRD_PARTY").contains(target.get("type"))||"UNCLASSIFIED".equals(target.get("type"))&&established;
                     if(!"ACTIVE".equals(target.get("status"))||!ordinary||!"1".equals(owner.toString())&&!established)throw new ProductionError(409,"warehouse_scope_invalid","请选择本站点已启用的普通仓库与有效货权。");

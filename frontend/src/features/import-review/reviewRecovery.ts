@@ -14,6 +14,7 @@ type RecoveryIdentity = {
   reportDate: string;
   siteId: number;
   userId: number;
+  storeId?: number;
 };
 
 type RecoveryEnvelope = ReviewRecovery & RecoveryIdentity & {
@@ -105,7 +106,7 @@ function validState(value: unknown): value is ImportReviewState {
 }
 
 export function reviewRecoveryKey(identity: RecoveryIdentity) {
-  return `${ROOT_PREFIX}:v${REVIEW_RECOVERY_SCHEMA_VERSION}:site:${identity.siteId}:user:${identity.userId}:date:${identity.reportDate}`;
+  return `${ROOT_PREFIX}:v${REVIEW_RECOVERY_SCHEMA_VERSION}:site:${identity.siteId}:user:${identity.userId}:${identity.storeId === undefined ? "" : `store:${identity.storeId}:`}date:${identity.reportDate}`;
 }
 
 export function decodeReviewRecovery(raw: string, identity: RecoveryIdentity): ReviewRecovery | undefined {
@@ -115,6 +116,7 @@ export function decodeReviewRecovery(raw: string, identity: RecoveryIdentity): R
       || value.schemaVersion !== REVIEW_RECOVERY_SCHEMA_VERSION
       || value.siteId !== identity.siteId
       || value.userId !== identity.userId
+      || value.storeId !== identity.storeId
       || value.reportDate !== identity.reportDate
       || !validState(value.reviewState)
       || typeof value.materializeReason !== "string"
@@ -155,7 +157,7 @@ export function removeReviewRecovery(identity: RecoveryIdentity, storage: Storag
 }
 
 export function clearReviewRecoveryForIdentity(siteId: number, userId: number, storage: Storage = window.sessionStorage) {
-  const prefix = `${ROOT_PREFIX}:v${REVIEW_RECOVERY_SCHEMA_VERSION}:site:${siteId}:user:${userId}:date:`;
+  const prefix = `${ROOT_PREFIX}:v${REVIEW_RECOVERY_SCHEMA_VERSION}:site:${siteId}:user:${userId}:`;
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
     .filter((key): key is string => key !== null && key.startsWith(prefix));
   for (const key of keys) storage.removeItem(key);

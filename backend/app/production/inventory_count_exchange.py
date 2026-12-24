@@ -126,11 +126,13 @@ def inventory_count_workbook(
     info = book.create_sheet("导出说明")
     for key, value in _metadata(scope).items():
         info.append([key, value])
+        if key == "货主ID":
+            info.row_dimensions[info.max_row].hidden = True
     info.append(["仓库", scope["warehouse_name"]])
     info.append(
         [
             "导出范围",
-            "当前仓库及货主的全部已建账规格，不受页面搜索和分页影响；库存汇总页仅供查看。",
+            "当前仓库范围的全部已建账规格，不受页面搜索和分页影响；库存汇总页仅供查看。",
         ]
     )
     info.append(
@@ -243,7 +245,7 @@ def preview_inventory_count(
             raise ApiError(
                 409,
                 "count_scope_conflict",
-                "库存表不属于当前站点、仓库或货主，请在对应仓库导入。",
+                "库存表不属于当前站点或库存范围，请在对应仓库导入。",
             )
         if [c.value for c in sheet[1]] != HEADERS:
             raise ApiError(422, "invalid_header", "库存盘点表头已变化，请重新导出。")

@@ -20,9 +20,9 @@ export function ArrivalVerification({ item, refresh, canWrite, saved, onGuardCha
   const warehouse = useLoad<DirectoryRecord>(`/api/production/warehouses/${item.destination_id}`, refresh, !!item.destination_id, true);
   const record = warehouse.value;
   if (!canWrite) return <StatusMessage kind="info" title="当前账号只读">到仓核验需要相应办理权限。</StatusMessage>;
-  if (!item.destination_id || !item.owner_id) return <StatusMessage kind="warning" title="目的仓范围尚未就绪">本批尚未关联明确仓库及货权，请先核对原出货资料。</StatusMessage>;
-  if (!record) return <StatusMessage kind={warehouse.error ? "danger" : "info"} title={warehouse.error ? "目的仓读取未完成" : "正在确认目的仓范围"}>{warehouse.error || "批次、仓库和货权核实后即可填写。"}</StatusMessage>;
-  if (record.id !== item.destination_id || record.status !== "ACTIVE" || !record.scopes?.some(scope => scope.owner_id === item.owner_id && scope.warehouse_id === record.id) || !["FBA", "FACTORY", "OWN", "THIRD_PARTY"].includes(record.type || "")) return <StatusMessage kind="warning" title="目的仓范围尚未就绪">请核对目的仓身份、启用状态及本批货权；不会改用其他仓库办理。</StatusMessage>;
+  if (!item.destination_id || !item.owner_id) return <StatusMessage kind="warning" title="目的仓范围尚未就绪">本批尚未关联明确仓库及库存范围，请先核对原出货资料。</StatusMessage>;
+  if (!record) return <StatusMessage kind={warehouse.error ? "danger" : "info"} title={warehouse.error ? "目的仓读取未完成" : "正在确认目的仓范围"}>{warehouse.error || "批次与仓库范围核实后即可填写。"}</StatusMessage>;
+  if (record.id !== item.destination_id || record.status !== "ACTIVE" || !record.scopes?.some(scope => scope.owner_id === item.owner_id && scope.warehouse_id === record.id) || !["FBA", "FACTORY", "OWN", "THIRD_PARTY"].includes(record.type || "")) return <StatusMessage kind="warning" title="目的仓范围尚未就绪">请核对目的仓身份、启用状态及本批库存范围；不会改用其他仓库办理。</StatusMessage>;
   return <>
     <div className={styles.batchHeader}>
       <div className={styles.route}>

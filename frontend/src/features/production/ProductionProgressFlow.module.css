@@ -189,3 +189,44 @@
 .receiptDrawer .details > div { min-width:0; }
 @media(max-width:700px) { .traceDrawer.receiptDrawer[role="dialog"] > header { padding:var(--space-3) var(--space-4); } }
 @media(pointer:coarse) { .traceDrawer.receiptDrawer[role="dialog"] > header > button { width:44px; height:44px; min-height:44px; } }
+
+/* Scope, facts and next actions share the existing overview surface. */
+.scopeBar { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; color:var(--color-text-muted); font-size:12px; }
+.scopeBar strong { color:var(--color-text); font-weight:600; }
+.recordSwitch { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--color-border); padding-bottom:8px; }
+.recordSwitch button { min-height:32px; padding:4px 12px; }
+.recordSwitch button[aria-pressed="true"] { color:var(--color-primary); background:var(--color-info-bg); }
+.rootHeader { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px 16px; padding:8px 12px; }
+.rootHeader > .chainIdentity:first-child { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; min-width:0; }
+.chainIdentity strong { display:block; max-width:42ch; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.chainCodes { color:var(--color-text-muted); font-size:12px; }
+.chainNotices { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:12px; font-variant-numeric:tabular-nums; }
+.chainNotices [data-tone="attention"] { color:var(--color-warning); font-weight:600; }
+.chainNotices [data-tone="done"] { color:var(--color-success); }
+.chainNotices [data-tone="unknown"] { color:var(--color-text-muted); }
+.chainActions { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+.node { min-height:92px; padding:6px 8px; gap:3px; line-height:1.35; }
+.node strong { font-size:13px; line-height:18px; }
+.node .stateBadge { font-size:11px; padding:1px 4px; gap:3px; line-height:18px; }
+.node .percent { font-size:12px; }
+.nodeProgress { height:4px; }
+.warehouseGroup + .warehouseGroup { margin-top:12px; padding-top:10px; border-top:1px solid var(--color-border); }
+.warehouseGroup h3 { margin:0 0 4px; color:var(--color-text-muted); font-size:12px; font-weight:500; }
+.warehouseGroup p { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0; }
+.warehouseGroup p button { min-width:0; max-width:75%; text-align:left; overflow-wrap:anywhere; }
+.warehouseGroup p strong { font-size:13px; font-weight:500; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.mobileChain { padding:10px; }
+.mobileChain ol { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding:0; list-style:none; }
+.mobileChain li { min-width:0; }
+.mobileChain .node { width:100%; height:100%; }
+@media(max-width:1150px) { .rootHeader { grid-template-columns:minmax(0,1fr) auto; } .chainNotices { grid-row:2; grid-column:1; } .chainActions { grid-row:1 / span 2; grid-column:2; } }
+@media(max-width:700px) {
+ .scopeBar { gap:4px 12px; }
+ .scopeBar strong { flex-basis:100%; }
+ .recordSwitch { gap:2px; }
+ .recordSwitch button { padding-inline:10px; }
+ .rootHeader { grid-template-columns:minmax(0,1fr); gap:6px; padding:10px; }
+ .chainNotices,.chainActions { grid-column:auto; grid-row:auto; justify-content:flex-start; }
+ .chainIdentity strong { max-width:100%; }
+}
+@media(pointer:coarse) { .recordSwitch button,.chainActions button { min-height:44px; } }

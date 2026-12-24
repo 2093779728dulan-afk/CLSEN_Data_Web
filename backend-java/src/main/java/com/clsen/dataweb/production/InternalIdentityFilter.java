@@ -14,7 +14,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-record ProductionContext(long site, long actor, Set<String> roles, String actorName) {
+record ProductionContext(long site, long actor, Set<String> roles, String actorName, Long storeId) {
+    ProductionContext(long site,long actor,Set<String> roles,String actorName){this(site,actor,roles,actorName,null);}
     ProductionContext(long site,long actor,Set<String> roles){this(site,actor,roles,"账号"+actor);}
     void requireWrite() {
         if (!roles.contains("admin") && !roles.contains("data_manager"))
@@ -60,7 +61,10 @@ class InternalIdentityFilter extends OncePerRequestFilter {
             String name=request.getHeader("X-Production-Actor-Name");
             if(name!=null)name=new String(java.util.Base64.getUrlDecoder().decode(name),StandardCharsets.UTF_8);
             if(name!=null&&name.length()>255)throw new IllegalArgumentException();
-            request.setAttribute("production.context",new ProductionContext(site,actor,Arrays.stream(roles.split(",")).collect(Collectors.toUnmodifiableSet()),name==null?"账号"+actor:name));
+            String selected=request.getHeader("X-Production-Store");
+            Long store=selected==null?null:Long.parseLong(selected);
+            if(store!=null&&store<1)throw new IllegalArgumentException();
+            request.setAttribute("production.context",new ProductionContext(site,actor,Arrays.stream(roles.split(",")).collect(Collectors.toUnmodifiableSet()),name==null?"账号"+actor:name,store));
         } catch(IllegalArgumentException error) {
             response.setStatus(403);response.setContentType("application/json");
             response.getWriter().write("{\"error\":{\"code\":\"service_context_invalid\",\"message\":\"Internal context invalid.\"}}");return;

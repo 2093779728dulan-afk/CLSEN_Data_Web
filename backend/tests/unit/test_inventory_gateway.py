@@ -311,6 +311,9 @@ def test_operation_tables_are_bound_to_the_current_order_and_preview_only_reads(
     path = f"/api/production/orders/81/tables/{kind}"
     response = client.get(path + "/template?expected_revision=6")
     assert response.status_code == 200
+    assert calls[-1]["query"] == (
+        [("order_view", "factory")] if kind == "receipt" else None
+    )
     book = openpyxl.load_workbook(BytesIO(response.content))
     sheet = book.worksheets[0]
     if kind == "receipt":
@@ -433,21 +436,38 @@ def test_latest_order_preview_preserves_original_and_checks_catalog_style(
 
 
 @pytest.mark.parametrize("changed", [False, True])
+@pytest.mark.parametrize("mixed", [False, True])
 def test_exported_order_reimport_reads_original_without_writing_a_second_preview(
     gateway: tuple[TestClient, list[dict[str, Any]], FastAPI],
     monkeypatch: pytest.MonkeyPatch,
     changed: bool,
+    mixed: bool,
 ) -> None:
     from app.production.order_tables import render_order_table
 
-    client, calls, _ = gateway
-    document = {
+    client, calls, app = gateway
+    document: dict[str, Any] = {
         "id": "81",
         "revision": "2",
         "business_date": "2026-10-30",
         "status": "CONFIRMED",
         "lines": [{"sku_id": "1001", "expected_units": "7"}],
     }
+    if mixed:
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+
+        from app import stores
+
+        document.update(store_attribution="MIXED", order_view="factory")
+        document["lines"][0]["store_demands"] = [
+            {"store_id": "1", "expected_units": "4"},
+            {"store_id": "2", "expected_units": "3"},
+        ]
+        app.dependency_overrides[get_database_engine] = lambda: SimpleNamespace(
+            connect=lambda: nullcontext(object())
+        )
+        monkeypatch.setattr(stores, "resolve_store_context", lambda *a, **k: None)
     catalog = {
         "1001": {
             "sku_id": "1001",
@@ -471,7 +491,11 @@ def test_exported_order_reimport_reads_original_without_writing_a_second_preview
     monkeypatch.setattr(production, "production_request", send)
     raw = render_order_table(document, catalog, site_id=1)
     if changed:
-        document["revision"] = "3"
+        if mixed:
+            document["lines"][0]["store_demands"][0]["expected_units"] = "5"
+            document["lines"][0]["store_demands"][1]["expected_units"] = "2"
+        else:
+            document["revision"] = "3"
     response = client.post(
         "/api/production/files/orders/preview?mode=create&workbench_order=true&filename=qa.xlsx",
         content=raw,
@@ -481,6 +505,7 @@ def test_exported_order_reimport_reads_original_without_writing_a_second_preview
     assert bool(response.json()["issues"]) == changed
     assert response.json()["preview_id"] == ""
     assert [c["args"][2:] for c in calls] == [("GET", "orders/81")]
+    assert calls[0]["query"] == ([("order_view", "factory")] if mixed else None)
 
 
 def test_order_table_preview_forwards_explicit_context_without_trusting_authority(
@@ -1197,3 +1222,97 @@ def test_explicit_first_transit_page_does_not_receive_unbound_opening(
     assert response.status_code == 200
     assert calls[-1]["args"][2:4] == ("GET", "inventory/transit-batches")
     assert not response.json().get("opening_balances")
+
+
+@pytest.mark.parametrize("source_present", [False, True])
+def test_store_display_edit_range_is_derived_on_server(
+    gateway: Any, monkeypatch: pytest.MonkeyPatch, source_present: bool
+) -> None:
+    from app.production import inventory_sheet_source
+
+    client, calls, app = gateway
+    context = CurrentSiteContext(
+        4,
+        frozenset({"admin"}),
+        1,
+        "SIM",
+        "SIM",
+        1,
+        1,
+        "UTC",
+        "UTC",
+        "USD",
+        store_id=11,
+        report_source_scope_id=21,
+    )
+    app.dependency_overrides[catalog_write_context] = lambda: context
+    catalog = {
+        "1": {
+            "style_id": "1001",
+            "status": "active",
+            "store_id": "11",
+            "store_attribution": "BOUND",
+        },
+        "2": {
+            "style_id": "1002",
+            "status": "active",
+            "store_id": "11",
+            "store_attribution": "BOUND",
+        },
+        "3": {
+            "style_id": "2001",
+            "status": "active",
+            "store_id": "12",
+            "store_attribution": "BOUND",
+        },
+        "4": {
+            "style_id": "3001",
+            "status": "active",
+            "store_id": None,
+            "store_attribution": "NO_STORE",
+        },
+    }
+    monkeypatch.setattr(production, "production_skus", lambda *_: catalog)
+    monkeypatch.setattr(
+        inventory_sheet_source,
+        "load_sheet_source",
+        lambda *_: {} if source_present else None,
+    )
+
+    def report_scope(_engine: Any, _context: Any, selected: Any, scope: int) -> Any:
+        assert scope == 21 and set(selected) == {"1", "2"}
+        return {"1": selected["1"]}
+
+    monkeypatch.setattr(production, "catalog_for_report_scope", report_scope)
+    key = str(uuid4())
+    response = client.post(
+        "/api/production/inventory/display-settings",
+        headers={"Idempotency-Key": key},
+        json={
+            "operation_token": key,
+            "expected_revision": "3",
+            "style_ids": ["1001"],
+            "_display_style_ids": ["2001"],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert calls[-1]["body"]["_display_style_ids"] == (
+        ["1001", "1002"] if source_present else ["1001"]
+    )
+    assert calls[-1]["body"]["_catalog"] == catalog
+    key = str(uuid4())
+    response = client.post(
+        "/api/production/inventory/display-settings",
+        headers={"Idempotency-Key": key},
+        json={
+            "operation_token": key,
+            "expected_revision": "4",
+            "sku_alert_settings": {},
+            "_display_style_ids": ["2001"],
+        },
+    )
+    assert response.status_code == 200
+    assert (
+        "style_ids" not in calls[-1]["body"]
+        and "_display_style_ids" not in calls[-1]["body"]
+    )

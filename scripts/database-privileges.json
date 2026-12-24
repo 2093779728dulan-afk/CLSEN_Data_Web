@@ -77,7 +77,9 @@
       "manual_table_operations",
       "manual_table_profiles",
       "production_inventory_review_revisions",
-      "analytics_knowledge_links"
+      "analytics_knowledge_links",
+      "store_report_scopes",
+      "store_legacy_defaults"
     ],
     "mutable_insert": [
       "users",
@@ -119,7 +121,10 @@
       "catalog_style_change_drafts",
       "manual_table_batches",
       "production_inventory_reviews",
-      "analytics_mcp_grants"
+      "analytics_mcp_grants",
+      "business_stores",
+      "store_user_access",
+      "product_style_ownership"
     ],
     "update": [
       "users",
@@ -192,6 +197,22 @@
         "version",
         "activated_at",
         "revoked_at"
+      ],
+      "business_stores": [
+        "display_name",
+        "status",
+        "revision"
+      ],
+      "product_style_ownership": [
+        "store_id",
+        "attribution",
+        "revision",
+        "confirmed_by",
+        "reason"
+      ],
+      "store_user_access": [
+        "enabled",
+        "revision"
       ]
     },
     "delete": [

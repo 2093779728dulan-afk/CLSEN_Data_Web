@@ -1,3 +1,4 @@
+import { setBusinessStore } from "../../api/businessStore";
 import { selectChoice } from "../../test/selectChoice";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -148,12 +149,13 @@ beforeEach(() => {
     throw Error("Unexpected request " + path);
   });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-async function fillQualityWizard() {
+afterEach(() => { setBusinessStore(undefined); cleanup(); vi.unstubAllGlobals(); });
+async function fillQualityWizard(storeAttribution?: string) {
   installWarehouseCenterMocks();
   const router = mount("warehouses", "/production/warehouses/1?owner=1&q=广州&tab=adjust&adjust_view=quality&operation=new&editor=1&sku_id=1001");
   const dialog = await screen.findByRole("dialog", { name: "登记质量变化" });
   await waitFor(() => expect(within(dialog).getAllByText("短袖T恤 Blue M").length).toBeGreaterThan(0));
+  if (storeAttribution) await userEvent.selectOptions(within(dialog).getByLabelText("货物店铺标记"), storeAttribution);
   await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
   await userEvent.selectOptions(within(dialog).getByLabelText(/^货品状态/), "QUALIFIED");
   await userEvent.selectOptions(within(dialog).getByLabelText(/^目标货品状态/), "PENDING");
@@ -1095,4 +1097,26 @@ it("does not hide an unresolved warehouse owner from an existing link",async()=>
  installWarehouseCenterMocks();mount("warehouses","/production/warehouses/1?owner=9&tab=profile");
  expect(await screen.findByRole("combobox",{name:"货主"})).toHaveValue("9");
  expect(screen.getByRole("option",{name:"货权范围待核"})).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+});
+
+it("formal store selection keeps the complete shared warehouse balance visible", async () => {
+  setBusinessStore(11);
+  installShopStock();
+  mount("warehouses", "/production/warehouses/1?owner=1");
+  const table = await screen.findByRole("table", { name: "本仓款色尺码库存" });
+  expect(screen.getByRole("button", { name: "全部共同库存" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(table).getByText("White")).toBeVisible();
+  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("7");
+  await userEvent.click(screen.getByRole("button", { name: "当前店铺已关联商品" }));
+  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("6");
+  expect(api.write).not.toHaveBeenCalled();
+});
+
+it("saves an explicitly unassigned stock document without giving it the current store", async () => {
+  setBusinessStore(11);
+  const { dialog } = await fillQualityWizard("UNASSIGNED");
+  api.write.mockImplementation(path => Promise.resolve(path.endsWith("/preview") ? { id: "51", revision: "1", preview_hash: "sim-preview", changes: [], impacts: [] } : { id: "51", status: "DRAFT", revision: "1", store_attribution: "UNASSIGNED", store_id: null }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "保存草稿并核对" }));
+  await waitFor(() => expect(api.write).toHaveBeenCalled());
+  expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ store_attribution: "UNASSIGNED", store_id: null });
 });

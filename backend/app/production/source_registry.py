@@ -12,7 +12,11 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, Literal, cast
 from uuid import uuid4
+from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
+
+from defusedxml import ElementTree as SafeET  # type: ignore[import-untyped]
+from defusedxml.common import DefusedXmlException  # type: ignore[import-untyped]
 
 from app.api.errors import ApiError
 from app.site_context import CurrentSiteContext
@@ -51,26 +55,71 @@ def validate_upload(filename: str, raw: bytes) -> str:
     return name
 
 
-def _area(root: Path, context: CurrentSiteContext) -> Path:
+def worksheet_hidden_rows(raw: bytes, worksheet_path: str) -> set[int]:
+    """Read row visibility without expanding a read-only worksheet into cells."""
+    hidden = set()
+    try:
+        with (
+            ZipFile(BytesIO(raw)) as archive,
+            archive.open(worksheet_path.lstrip("/")) as stream,
+        ):
+            for _, element in SafeET.iterparse(stream, events=("end",)):
+                if element.tag.endswith("}row") and element.get("hidden") in {
+                    "1",
+                    "true",
+                }:
+                    hidden.add(int(element.attrib["r"]))
+                element.clear()
+    except (ParseError, DefusedXmlException, KeyError, ValueError) as error:
+        raise ApiError(
+            422, "invalid_workbook", "表格内容无法读取，请另存为XLSX后重新导入。"
+        ) from error
+    return hidden
+
+
+def legacy_sources_allowed(context: CurrentSiteContext) -> bool:
+    # Retain an explicit historical access path; this does not attribute goods.
+    return context.store_id is None or context.is_legacy_store
+
+
+def _legacy_area(root: Path, context: CurrentSiteContext) -> Path:
     return root / "uploads" / str(context.site_id) / str(context.principal_user_id)
+
+
+def _area(root: Path, context: CurrentSiteContext) -> Path:
+    area = _legacy_area(root, context)
+    return area if context.store_id is None else area / "stores" / str(context.store_id)
 
 
 def _directory(
     root: Path, context: CurrentSiteContext, source_id: str, kind: SourceKind
 ) -> Path:
     if not re.fullmatch(rf"upload-{kind}-[a-f0-9]{{64}}", source_id):
-        raise ApiError(404, "source_not_found", "当前账号没有这份原表来源。")
-    return _area(root, context) / source_id
+        raise ApiError(404, "source_not_found", "当前店铺和账号没有这份原表来源。")
+    selected = _area(root, context) / source_id
+    if (
+        not selected.exists()
+        and context.store_id is not None
+        and legacy_sources_allowed(context)
+    ):
+        historical = _legacy_area(root, context) / source_id
+        if historical.is_dir():
+            return historical
+    return selected
 
 
 def registered_sources(
     root: Path, context: CurrentSiteContext
 ) -> list[dict[str, object]]:
-    area = _area(root, context)
-    return [
-        json.loads(path.read_text(encoding="utf-8"))
-        for path in sorted(area.glob("upload-*/source.json"))
-    ]
+    areas = [_area(root, context)]
+    if context.store_id is not None and legacy_sources_allowed(context):
+        areas.append(_legacy_area(root, context))
+    found: dict[str, dict[str, object]] = {}
+    for area in areas:
+        for path in sorted(area.glob("upload-*/source.json")):
+            value = json.loads(path.read_text(encoding="utf-8"))
+            found.setdefault(str(value["sample_id"]), value)
+    return list(found.values())
 
 
 def uploaded_source(
@@ -115,6 +164,7 @@ def register_upload(
             "kind": kind,
             "origin": "UPLOAD",
             "uploaded_at": datetime.now(UTC).isoformat(),
+            "business_store_id": context.store_id,
         }
         directory.parent.mkdir(parents=True, exist_ok=True)
         temporary = directory.parent / f".{uuid4().hex}.tmp"
@@ -166,6 +216,16 @@ def uploaded_review(
     if not re.fullmatch(r"dispatch-review-[a-f0-9]{64}", review_id):
         raise ApiError(404, "review_not_found", "当前账号没有这份原表修改记录。")
     path = _area(root, context) / "dispatch-reviews" / f"{review_id}.json"
+    if (
+        not path.is_file()
+        and context.store_id is not None
+        and legacy_sources_allowed(context)
+    ):
+        historical = (
+            _legacy_area(root, context) / "dispatch-reviews" / f"{review_id}.json"
+        )
+        if historical.is_file():
+            path = historical
     if not path.is_file():
         raise ApiError(404, "review_not_found", "当前账号没有这份原表修改记录。")
     raw = path.read_bytes()

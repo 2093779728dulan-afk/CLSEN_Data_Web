@@ -3,17 +3,22 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { getCatalogStyle, getCatalogStylePendingItems, type CatalogPendingItem } from "./catalogApi";
 import type { CatalogNameSuggestion } from "./catalogTypes";
 import { catalogReadError } from "./catalogReadError";
+import { useProductionLeave } from "../production/useProductionLeave";
 import { CatalogCategoryEditor } from "./CatalogCategoryEditor";
 import { CatalogChangeReview } from "./CatalogChangeReview";
 import { CatalogPendingItems } from "./CatalogPendingItems";
-import { useCatalogNavigation } from "./CatalogNavigationContext";
+import { catalogContextSearch, useCatalogNavigation } from "./CatalogNavigationContext";
 import { CatalogStyleView, type CatalogStyleDetail } from "./CatalogStyleView";
 
+function CatalogLeaveGuard({dirty,busy,unknown}:{dirty:boolean;busy:boolean;unknown:boolean}) {return useProductionLeave(dirty,busy,unknown).prompt;}
 function CatalogStyleResource({ styleId }: { styleId: number }) {
+  const [nameGuard,setNameGuard]=useState({dirty:false,busy:false,unknown:false}),[categoryGuard,setCategoryGuard]=useState({dirty:false,busy:false,unknown:false});
+  const guard={dirty:nameGuard.dirty||categoryGuard.dirty,busy:nameGuard.busy||categoryGuard.busy,unknown:nameGuard.unknown||categoryGuard.unknown};
   const { styleReturn } = useCatalogNavigation();
   const [search] = useSearchParams();
   const returnTo = search.get("return_to");
   const scopeId = Number(search.get("scope")) || undefined;
+  const ownership = search.get("ownership");
   const restoredDraftId = Number(search.get("change_draft")) || undefined;
   const [nameSuggestion, setNameSuggestion] = useState<CatalogNameSuggestion>();
   const [value, setValue] = useState<CatalogStyleDetail>();
@@ -43,13 +48,14 @@ function CatalogStyleResource({ styleId }: { styleId: number }) {
     void refresh().catch(() => undefined); // The resource owns the visible error state.
     return () => { mounted.current = false; };
   }, [refresh]);
-  return <CatalogStyleView onNameSuggestion={setNameSuggestion} value={value} failure={error} reading={reading} styleReturn={(returnTo?.startsWith("/catalog/") || returnTo && /^\/products(?:\/reports)?\?/.test(returnTo)) ? returnTo : scopeId ? `/catalog?scope=${scopeId}` : styleReturn} onRefresh={() => void refresh().catch(() => undefined)}
+  return <>{(guard.dirty||guard.busy||guard.unknown)&&<CatalogLeaveGuard {...guard}/>}<CatalogStyleView onNameSuggestion={setNameSuggestion} value={value} failure={error} reading={reading} styleReturn={(returnTo?.startsWith("/catalog/") || returnTo && /^\/products(?:\/reports)?\?/.test(returnTo)) ? returnTo : ownership === "unassigned" || scopeId ? `/catalog${catalogContextSearch(scopeId, search)}` : styleReturn} onRefresh={() => void refresh().catch(() => undefined)}
     pending={pending && !error && <CatalogPendingItems canReview={pending.permissions.can_review} items={pending.items} />}
-    actions={value && (value.permissions?.can_edit || value.permissions?.can_manage_categories) && <>{value.permissions.can_edit && <CatalogChangeReview nameSuggestion={nameSuggestion} restoredDraftId={restoredDraftId} catalogPublicationRevision={value.catalog_publication_revision ?? 0} onApproved={refresh} style={value.style} />}{value.permissions.can_manage_categories && <CatalogCategoryEditor />}</>} />;
+    actions={value && (value.permissions?.can_edit || value.permissions?.can_manage_categories) && <>{value.permissions.can_edit && <CatalogChangeReview readBlocked={reading||Boolean(error)} onGuardChange={setNameGuard} nameSuggestion={nameSuggestion} restoredDraftId={restoredDraftId} catalogPublicationRevision={value.catalog_publication_revision ?? 0} onApproved={refresh} style={value.style} />}{value.permissions.can_manage_categories && <CatalogCategoryEditor readBlocked={reading||Boolean(error)} onGuardChange={setCategoryGuard}/>}</>} /></>;
 }
 
 export function CatalogStylePage() {
   const styleId = Number(useParams().style_id);
+  const [search] = useSearchParams();
   // Route identity owns the resource, preventing an old response from appearing on another style.
-  return <CatalogStyleResource key={styleId} styleId={styleId} />;
+  return <CatalogStyleResource key={`${styleId}:${search.get("ownership")||"store"}`} styleId={styleId} />;
 }

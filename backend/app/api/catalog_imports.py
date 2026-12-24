@@ -33,6 +33,11 @@ from app.catalog.import_service import DraftProjection, project_catalog_workbook
 from app.catalog.inventory import load_catalog_identity_inventory
 from app.catalog.models import CatalogWireUuid, StrictCatalogModel
 from app.catalog.production_sources import production_evidence
+from app.catalog.resource_access import (
+    export_predicate,
+    require_export_access,
+    require_import_access,
+)
 from app.catalog.scope_projection import SCOPES_WITH_DISPLAY_NAMES
 from app.catalog.service import CatalogService
 from app.catalog.task_queries import (
@@ -61,7 +66,11 @@ def production_write_boundary(
     request: Request, context: CatalogReadContext, engine: CatalogEngine
 ) -> None:
     raw_id = request.path_params.get("import_id")
-    if request.method != "POST" or raw_id is None:
+    if raw_id is None:
+        return
+    with engine.connect() as connection:
+        require_import_access(connection, context, int(raw_id))
+    if request.method != "POST":
         return
     kind = engine.connect()
     with kind as connection:
@@ -155,6 +164,8 @@ def _projection_for_export(
                                payloads.evidence_payload_json,
                                '$.summaries'
                            ) AS evidence_summaries_json,
+                           JSON_EXTRACT(payloads.evidence_payload_json,
+                                        '$.ownership_scope') AS ownership_scope,
                            snapshots.snapshot_digest,
                            sites.code AS site_code,
                            scopes.seller_account_display_name
@@ -203,6 +214,9 @@ def _projection_for_export(
             site_id=site_id,
             catalog_version_id=base_catalog_version_id,
         )
+    from app.catalog.ownership import scope_export_inventory
+
+    inventory = scope_export_inventory(inventory, row.get("ownership_scope"))
     workbook = workbook_from_export_payload(
         export_id=export_id,
         site_code=str(row["site_code"]),
@@ -416,7 +430,7 @@ async def upload_catalog_import(
                     CatalogUploadStore,
                     LocalContentStore(storage.root, storage.max_upload_bytes),
                 ),
-                repository=MySqlCatalogUploadRepository(engine),
+                repository=MySqlCatalogUploadRepository(engine, context=context),
                 configured_max_upload_bytes=storage.max_upload_bytes,
             )
             result = service.upload(
@@ -447,6 +461,8 @@ def create_import_from_export(
     require_catalog_manager(context)
     require_matching_token(idempotency_key, request.operation_token)
     try:
+        with engine.connect() as connection:
+            require_export_access(connection, context, request.export_id)
         projection = _projection_for_export(
             engine, export_id=request.export_id, site_id=context.site_id
         )
@@ -475,14 +491,15 @@ def list_catalog_imports(
 ) -> Response:
     """Recover existing review batches without creating new candidates."""
     require_catalog_manager(context)
+    predicate, params = export_predicate(context, "i.export_id", "i.site_id")
     with engine.connect() as connection:
         rows = (
             connection.execute(
                 sa.text(
-                    IMPORT_SELECT + " WHERE i.site_id = :site_id "
+                    IMPORT_SELECT + " WHERE i.site_id = :site_id AND " + predicate + " "
                     "ORDER BY i.id DESC LIMIT 21 OFFSET :offset"
                 ),
-                {"site_id": context.site_id, "offset": (page - 1) * 20},
+                params | {"site_id": context.site_id, "offset": (page - 1) * 20},
             )
             .mappings()
             .all()
@@ -748,6 +765,8 @@ def rebase_catalog_import(
     require_catalog_manager(context)
     require_matching_token(idempotency_key, request.operation_token)
     try:
+        with engine.connect() as connection:
+            require_export_access(connection, context, request.replacement_export_id)
         projection = _projection_for_export(
             engine, export_id=request.replacement_export_id, site_id=context.site_id
         )

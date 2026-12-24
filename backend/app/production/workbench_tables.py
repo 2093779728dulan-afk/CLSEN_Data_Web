@@ -29,7 +29,7 @@ from app.production.order_tables import (
 from app.production.order_tables import (
     value as table_value,
 )
-from app.production.source_registry import validate_upload
+from app.production.source_registry import validate_upload, worksheet_hidden_rows
 
 HEADERS = {
     "receipt": [
@@ -221,17 +221,14 @@ def operation_template(
         ],
         [
             "范围",
-            "按来源订单号、款号及精确SKU分别填写，同SKU跨单分行；订单号重名时使用系统单号。仓库、货主、实际入库日期沿页面选择，不以订单数量或下单日期代替实收。"
+            "按来源订单号、款号及精确SKU分别填写，同SKU跨单分行；订单号重名时使用系统单号。仓库、实际入库日期沿页面选择，不以订单数量或下单日期代替实收。"
             if simple
             else (
                 "按订单明细ID分别填写。同一商品来自多单时请明确分配到各订单行，"
-                "不重复填写整批数量。仓库、货主、日期沿页面选择。"
+                "不重复填写整批数量。仓库、日期沿页面选择。"
             )
             if batch
-            else (
-                "只处理当前生产单的商品。仓库、货主、日期、目的地沿页面选择，"
-                "表格不覆盖。"
-            ),
+            else ("只处理当前生产单的商品。仓库、日期、目的地沿页面选择，表格不覆盖。"),
         ],
         ["保存", "预览和应用只填写当前表单；保存草稿、核对、确认仍须分别操作。"],
         [
@@ -379,6 +376,11 @@ def preview_operation(
             raise ApiError(
                 422, "invalid_template", "表格最多500条明细，请保持模板列数及填写说明。"
             )
+        hidden_rows = (
+            worksheet_hidden_rows(raw, sheet._worksheet_path)
+            if kind == "packing"
+            else set()
+        )
         header = [text(cell, 1, "表头") for cell in next(sheet.iter_rows(max_row=1))]
         if header != headers:
             raise ApiError(
@@ -409,11 +411,11 @@ def preview_operation(
                         values[index] = cells[index].value
             amounts = values[amount_start:]
             if (
-                kind == "receipt"
-                and sheet.row_dimensions[number].hidden
-                and any(amounts)
-            ):
-                issue(number, "隐藏行含入库数量，请取消隐藏并核对后重新导入。")
+                sheet.row_dimensions[number].hidden
+                if kind == "receipt"
+                else number in hidden_rows
+            ) and any(amounts):
+                issue(number, "隐藏行含入库或装箱数量，请取消隐藏并核对后重新导入。")
             if not any(amounts) and len(issues) == before:
                 if kind == "packing" and values[0]:
                     issue(number, "箱号已填写，请填写对应装箱数量。")
@@ -537,9 +539,11 @@ def dispatch_template(scope: dict[str, Any], catalog: dict[str, Any]) -> bytes:
             "填写",
             "按SKU填写本批实际出货数量，无需填写箱号；空数量行不登记。",
         ],
-        ["范围", "仓库、货主、实际日期和目的地沿页面选择；表格不产生订单或发货事实。"],
+        ["范围", "仓库、实际日期和目的地沿页面选择；表格不产生订单或发货事实。"],
     ]:
         info.append(row)
+        if row[0] == "货主ID":
+            info.row_dimensions[info.max_row].hidden = True
     for tab in book.worksheets:
         for row in tab:
             for cell in row:
@@ -553,6 +557,96 @@ def dispatch_template(scope: dict[str, Any], catalog: dict[str, Any]) -> bytes:
     return result.getvalue()
 
 
+def _preview_legacy_packing(
+    raw: bytes,
+    name: str,
+    scope: dict[str, Any],
+    catalog: dict[str, Any],
+    by_code: dict[str, list[str]],
+) -> dict[str, Any]:
+    from app.production.shipment_source_drafts import parse_packing_source
+
+    source = cast(dict[str, Any], parse_packing_source(raw, name))
+    if len(source["rows"]) > 500:
+        raise ApiError(422, "invalid_template", "原装箱单最多500条明细，请分批核对。")
+    source_rows, rows = [], []
+    issues = [
+        {**problem, "sheet": "Sheet1", "stage": "reading"}
+        for problem in source["issues"]
+    ]
+    boxes: dict[str, list[dict[str, str]]] = {"箱1": [], "箱2": []}
+    total = 0
+    for original in source["rows"]:
+        number = int(original["source_row"])
+        code = str(original["sku_code"])
+        units = str(original["source_units"])
+        matching = by_code.get(code, [])
+        sku_id = matching[0] if len(matching) == 1 else ""
+        source_rows.append(
+            {
+                "row": number,
+                "sku_code": code,
+                "sku_id": sku_id,
+                "units": units,
+                "source_cell": f"E{number}:F{number}",
+            }
+        )
+        if not sku_id:
+            issues.append(
+                {
+                    "row": number,
+                    "sheet": "Sheet1",
+                    "cell": f"A{number}",
+                    "message": (
+                        "原SKU未唯一关联到当前仓库已建账商品，"
+                        "请核对商品和店铺；原数量保留。"
+                    ),
+                    "stage": "business",
+                }
+            )
+            continue
+        if int(units) == 0:
+            continue
+        rows.append(
+            {
+                "row": number,
+                "sku_id": sku_id,
+                "order_line_id": "",
+                "sku_label": catalog[sku_id].get("label", code),
+                "units": units,
+                "box_number": "",
+            }
+        )
+        total += int(units)
+        for index, box in enumerate(boxes, 1):
+            amount = str(original[f"box{index}_units"])
+            if int(amount) > 0:
+                boxes[box].append({"sku_id": sku_id, "units": amount})
+    return {
+        "kind": "packing",
+        "filename": name,
+        "source_digest": source["source_digest"],
+        "warehouse_id": str(scope["warehouse_id"]),
+        "owner_id": str(scope["owner_id"]),
+        "order_id": "",
+        "order_revision": "",
+        "rows": rows,
+        "issues": issues,
+        "cartons": [
+            {"number": name, "items": items} for name, items in boxes.items() if items
+        ],
+        "box_count": sum(bool(items) for items in boxes.values()),
+        "total_units": str(total),
+        "source_layout": "packing_totals",
+        "source_profile": "legacy_two_box",
+        "source_row_count": len(source_rows),
+        "source_rows": source_rows,
+        "source_total_units": str(source["source_units"]),
+        "ignored_rows": source["excluded_rows"],
+        "excluded_sheets": source["excluded_sheets"],
+    }
+
+
 def _preview_packing_totals(
     book: Any,
     name: str,
@@ -562,6 +656,18 @@ def _preview_packing_totals(
     by_code: dict[str, list[str]],
 ) -> dict[str, Any]:
     """Explicit original-list profile: column A is SKU, named total is authoritative."""
+    if "Sheet1" in book.sheetnames:
+        legacy = book["Sheet1"]
+        header = [table_value(c.value) for c in legacy[1]]
+        if len(header) == 8 and [header[i] for i in (0, 1, 2, 4, 5, 7)] == [
+            "SKU",
+            "ASIN",
+            "FNSKU",
+            "箱1",
+            "箱2",
+            "差异",
+        ]:
+            return _preview_legacy_packing(raw, name, scope, catalog, by_code)
     sheets = []
     for tab in book.worksheets:
         if tab.max_row > 501 or tab.max_column > 30:

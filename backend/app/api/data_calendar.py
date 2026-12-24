@@ -11,12 +11,24 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database_session, require_principal, require_roles
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_session,
+    require_principal,
+    require_roles,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
+from app.report_access import (
+    batch_scope_predicate,
+    dataset_scope_predicate,
+    report_scope_parameters,
+)
+from app.site_context import CurrentSiteContext
 
 router = APIRouter(prefix="/api/data-calendar", tags=["data-calendar"])
 _Principal = Annotated[Principal, Depends(require_principal)]
+_ReportContext = Annotated[CurrentSiteContext, Depends(get_current_report_context)]
 _SiteReader = Annotated[
     Principal,
     Depends(require_roles("admin", "data_manager", "viewer")),
@@ -188,6 +200,7 @@ def get_site_context(
 
 @router.get("", response_model=list[CalendarEntryResponse])
 def list_calendar_entries(
+    context: _ReportContext,
     principal: _Principal,
     database_session: _DatabaseSession,
     start_date: _CalendarStart,
@@ -197,7 +210,7 @@ def list_calendar_entries(
     published_only = not _can_review_calendar(principal)
     rows = database_session.execute(
         sa.text(
-            """
+            f"""
             SELECT datasets.id AS dataset_id, datasets.report_date,
                    datasets.report_type, versions.id AS version_id,
                    versions.version_no, versions.status
@@ -211,6 +224,7 @@ def list_calendar_entries(
                 ON drafts.dataset_id = datasets.id
                AND drafts.version_id = versions.id
             WHERE datasets.report_date BETWEEN :start_date AND :end_date
+              AND {dataset_scope_predicate("datasets", context)}
               AND (
                     (:published_only = TRUE AND publications.version_id IS NOT NULL)
                  OR (:published_only = FALSE AND (
@@ -225,6 +239,7 @@ def list_calendar_entries(
             "start_date": start_date,
             "end_date": end_date,
             "published_only": published_only,
+            **report_scope_parameters(context),
         },
     ).mappings()
     return [
@@ -250,6 +265,7 @@ def list_calendar_entries(
 
 @router.get("/days", response_model=list[CalendarDayResponse])
 def list_calendar_days(
+    context: _ReportContext,
     principal: _Principal,
     database_session: _DatabaseSession,
     start_date: _CalendarStart,
@@ -270,15 +286,20 @@ def list_calendar_days(
     }
     publication_rows = database_session.execute(
         sa.text(
-            """
+            f"""
             SELECT datasets.report_date, datasets.report_type
             FROM daily_datasets AS datasets
             INNER JOIN dataset_publications AS publications
                 ON publications.dataset_id = datasets.id
             WHERE datasets.report_date BETWEEN :start_date AND :end_date
+              AND {dataset_scope_predicate("datasets", context)}
             """
         ),
-        {"start_date": start_date, "end_date": end_date},
+        {
+            "start_date": start_date,
+            "end_date": end_date,
+            **report_scope_parameters(context),
+        },
     ).mappings()
     for row in publication_rows:
         report_date = cast(date, row["report_date"])
@@ -289,6 +310,7 @@ def list_calendar_days(
     if _can_review_calendar(principal):
         _add_reviewer_calendar_signals(
             database_session,
+            context,
             days=days,
             start_date=start_date,
             end_date=end_date,
@@ -308,20 +330,26 @@ def list_calendar_days(
 
 def _add_reviewer_calendar_signals(
     database_session: Session,
+    context: CurrentSiteContext | None = None,
     *,
     days: dict[date, _CalendarDay],
     start_date: date,
     end_date: date,
 ) -> None:
-    parameters = {"start_date": start_date, "end_date": end_date}
+    parameters = {
+        "start_date": start_date,
+        "end_date": end_date,
+        **report_scope_parameters(context),
+    }
     draft_rows = database_session.execute(
         sa.text(
-            """
+            f"""
             SELECT datasets.report_date, datasets.report_type
             FROM daily_datasets AS datasets
             INNER JOIN dataset_drafts AS drafts
                 ON drafts.dataset_id = datasets.id
             WHERE datasets.report_date BETWEEN :start_date AND :end_date
+              AND {dataset_scope_predicate("datasets", context)}
             """
         ),
         parameters,
@@ -333,7 +361,7 @@ def _add_reviewer_calendar_signals(
 
     validation_rows = database_session.execute(
         sa.text(
-            """
+            f"""
             WITH ranked_runs AS (
                 SELECT runs.id, runs.version_id, runs.data_revision,
                        ROW_NUMBER() OVER (
@@ -385,6 +413,7 @@ def _add_reviewer_calendar_signals(
                AND reviews.validation_issue_id = issues.id
                AND reviews.review_rank = 1
             WHERE datasets.report_date BETWEEN :start_date AND :end_date
+              AND {dataset_scope_predicate("datasets", context)}
             GROUP BY datasets.report_date
             """
         ),
@@ -397,7 +426,7 @@ def _add_reviewer_calendar_signals(
 
     import_rows = database_session.execute(
         sa.text(
-            """
+            f"""
             SELECT batches.report_date,
                    MAX(CASE
                         WHEN batches.status = 'processing_failed'
@@ -411,6 +440,7 @@ def _add_reviewer_calendar_signals(
                              INNER JOIN import_batches AS replacement
                                  ON replacement.id = replacement_inputs.batch_id
                              WHERE recovered.site_id = batches.site_id
+                               AND {dataset_scope_predicate("recovered", context)}
                                AND recovered.report_date = batches.report_date
                                AND recovered.report_type =
                                    batches.confirmed_report_type
@@ -431,6 +461,7 @@ def _add_reviewer_calendar_signals(
             LEFT JOIN raw_file_integrity_statuses AS integrity
                 ON integrity.raw_file_id = batches.raw_file_id
             WHERE batches.report_date BETWEEN :start_date AND :end_date
+              AND {batch_scope_predicate("batches", context)}
               AND batches.confirmed_at IS NOT NULL
               AND batches.confirmed_report_type IS NOT NULL
             GROUP BY batches.report_date
@@ -446,7 +477,7 @@ def _add_reviewer_calendar_signals(
 
     current_version_integrity_rows = database_session.execute(
         sa.text(
-            """
+            f"""
             WITH current_versions AS (
                 SELECT dataset_id, version_id FROM dataset_drafts
                 UNION ALL
@@ -466,6 +497,7 @@ def _add_reviewer_calendar_signals(
             INNER JOIN raw_file_integrity_statuses AS integrity
                 ON integrity.raw_file_id = batches.raw_file_id
             WHERE datasets.report_date BETWEEN :start_date AND :end_date
+              AND {dataset_scope_predicate("datasets", context)}
             GROUP BY datasets.report_date
             """
         ),

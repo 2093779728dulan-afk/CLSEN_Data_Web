@@ -94,11 +94,6 @@
 .importActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .importActions p { margin: 0; color: var(--color-text-muted); font-size: 12px; }
 .importHelp { display: grid; gap: 10px; }
-.importHelp > details { padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-page); font-size: 13px; min-width: 0; }
-.importHelp summary { cursor: pointer; color: var(--color-text); font-weight: 500; }
-.importHelp details[open] summary { margin-bottom: 12px; color: var(--color-primary); }
-.importDisclosure > div { padding: 4px 0; }
-.importDisclosure p { margin: 0 0 10px; color: var(--color-text-muted); }
 .importPreview { display: grid; gap: 16px; min-width: 0; }
 .importPreview .metadata { margin: 0; }
 .importPreview > button { justify-self: start; }
@@ -107,7 +102,6 @@
 .originalRead .originalRows table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; }
 .originalRows th,.originalRows td { padding: 8px 10px; border-bottom: 1px solid var(--color-border); text-align: left; overflow-wrap: anywhere; }
 .originalRows th:last-child,.originalRows td:last-child { width: 64px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.importCatalog { min-width: 0; }
 .factoryPicker > nav,.factoryFeedback { grid-column: 1 / -1; }
 .factoryDialog { max-width: 520px; }
 .factoryDialog > header h2 { font-size: 22px; line-height: 1.3; }
@@ -194,9 +188,9 @@
 .receiptTable .receiptOrderLabel { max-width:100%; }
 .receiptTable td input { box-sizing:border-box; width:100%; min-width:64px; max-width:100px; min-height:34px; text-align:right; }
 .receiptStockReference { min-width:0; }
-.receiptStockReference > summary { cursor:pointer; padding:8px 0; font-size:13px; color:var(--color-text-muted); }
+
 .receiptOrderSelection { padding:0 12px 8px; }
-.receiptOrderSelection summary,.receivedProducts > summary { cursor:pointer; min-height:32px; padding:6px 0; font-size:13px; color:var(--color-primary); }
+.receiptOrderSelection summary { cursor:pointer; min-height:32px; padding:6px 0; font-size:13px; color:var(--color-primary); }
 .receiptOrderTable { min-width:360px; table-layout:fixed; font-size:12px; font-variant-numeric:tabular-nums; }
 .receiptOrderTable th,.receiptOrderTable td { padding:6px; text-align:right; }
 .receiptOrderTable th:first-child { width:52%; text-align:left; }
@@ -412,7 +406,7 @@
 .receiptForm[data-receipt-form] > div > aside strong { font-size:13px; font-weight:600; }
 .receiptForm[data-receipt-form] > div > aside li > button > span > span { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:var(--space-2); }
 .receiptForm[data-receipt-form] > div > aside li > button > span > span > span:last-child { flex:0 1 auto; }
-.receiptForm[data-receipt-form] main { overflow:visible; padding:var(--space-4) var(--space-6); }
+.receiptForm[data-receipt-form] main { overflow:auto; overscroll-behavior:contain; padding:var(--space-4) var(--space-6); }
 .receiptForm[data-receipt-form] main > header { display:none; }
 .receiptForm[data-receipt-form] main h3 { margin:0; font-size:16px; line-height:1.5; }
 .receiptForm[data-receipt-form] .receiptMeta { display:grid; grid-template-columns:minmax(200px,1.3fr) minmax(140px,.8fr) minmax(160px,1fr); align-items:end; gap:var(--space-4); padding-block:var(--space-4) var(--space-5); }
@@ -429,9 +423,9 @@
 .receiptReference dt { font-size:12px; }
 .receiptReference dd { margin:0; font-size:18px; font-weight:600; }
 .receiptForm[data-receipt-form] .receiptOrderTable label > span { overflow:visible; white-space:normal; overflow-wrap:anywhere; }
-.receiptForm[data-receipt-form] :is(.receiptOrderSelection,.receiptReviewReference,.receiptStockReference,.receivedProducts) > summary { min-height:44px; font-size:13px; padding:var(--space-2) 0; }
-.receiptForm[data-receipt-form] details[class] > summary[class] > span[aria-hidden="true"] { min-height:32px; border-color:transparent; box-shadow:none; background:transparent; }
-.receiptForm[data-receipt-form] details[class] > summary[class] > span[aria-hidden="true"]:hover { background:var(--color-info-bg); }
+.receiptForm[data-receipt-form] :is(.receiptOrderSelection) > summary { min-height:44px; font-size:13px; padding:var(--space-2) 0; }
+.receiptForm[data-receipt-form] details:not(.receiptStockReference):not(.receiptReviewReference):not(.receivedProducts):not(.sourceOrderCard) > summary[class] > span[aria-hidden="true"] { min-height:32px; border-color:transparent; box-shadow:none; background:transparent; }
+.receiptForm[data-receipt-form] details:not(.receiptStockReference):not(.receiptReviewReference):not(.receivedProducts):not(.sourceOrderCard) > summary[class] > span[aria-hidden="true"]:hover { background:var(--color-info-bg); }
 .receiptSelectionEmpty, .receiptEmpty { margin:var(--space-3) 0; color:var(--color-text-muted); font-size:13px; }
 .receiptForm[data-receipt-form] .receiptProducts { gap:var(--space-2); }
 .receiptForm[data-receipt-form] .receiptTools { align-items:center; justify-content:flex-start; gap:var(--space-2); }
@@ -464,7 +458,7 @@
 .receiptForm[data-receipt-form] section:has(> div > table.receiptReviewTable) > header { padding:var(--space-3) 0; border:0; }
 .receiptForm[data-receipt-form] section[aria-label="确认后的库存变化（预览）"] { margin-top:var(--space-5); }
 .receiptForm[data-receipt-form] section[aria-label="确认后的库存变化（预览）"] > h3 { margin-bottom:var(--space-3); }
-.receiptForm[data-receipt-form] > footer { position:sticky; bottom:0; z-index:2; padding:var(--space-3) var(--space-6); background:var(--color-surface); }
+.receiptForm[data-receipt-form] > footer { position:static; padding:var(--space-3) var(--space-6); background:var(--color-surface); }
 .receiptForm[data-receipt-form] > footer > div { width:100%; gap:var(--space-2); }
 .receiptForm[data-receipt-form] > footer button { min-height:40px; padding-inline:var(--space-3); font-size:13px; box-shadow:none; }
 .receiptFooterSummary { display:grid; gap:var(--space-1); margin-right:auto; font-size:12px; color:var(--color-text-muted); font-variant-numeric:tabular-nums; }
@@ -508,3 +502,9 @@
 
 /* The order editor has no empty loading row above its own heading. */
 .readStatus:empty:has(+ .readContent [data-order-editor]) { display:none; }
+
+/* Supplemental workflow cards reuse the approved Material-style component. */
+.recordCard { margin-top:var(--space-5); }
+.sourceOrderCard { margin:var(--space-4); }
+.sourceOrderCard ul { list-style:none; margin:0; padding:0; }
+.sourceOrderCard li { padding-block:var(--space-2); font-size:var(--font-size-base); overflow-wrap:anywhere; }

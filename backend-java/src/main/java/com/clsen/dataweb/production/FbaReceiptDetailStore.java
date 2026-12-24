@@ -6,11 +6,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** Bounded receipt views: outbound bindings and receipt facts, never current stock. */
 final class FbaReceiptDetailStore {
     private final JdbcTemplate db;
-    FbaReceiptDetailStore(JdbcTemplate db){this.db=db;}
+    private final StoreAccess access;
+    FbaReceiptDetailStore(JdbcTemplate db){this(db,null);}
+    FbaReceiptDetailStore(JdbcTemplate db,StoreAccess access){this.db=db;this.access=access;}
     private long number(String value){try{long n=Long.parseLong(value);if(n>0)return n;}catch(RuntimeException ignored){}throw new ProductionError(422,"invalid_receipt_scope","请选择明确的仓库、货主和货件或订单。");}
     private List<Map<String,Object>> rows(String sql,Object...args){return db.queryForList(sql,args).stream().map(DestinationReceiptStore::normalized).toList();}
     Object read(ProductionContext c,Map<String,String> q){
-        if(!q.getOrDefault("reference_id","").isBlank()&&q.getOrDefault("view","matrix").equals("matrix")&&q.getOrDefault("order_id","").isBlank())return new FbaDispatchPlanStore(db).referenceDetails(c,q);
+        if(access!=null&&q.containsKey("warehouse_id"))access.requireWarehouse(c,number(q.get("warehouse_id")));
+        if(!q.getOrDefault("reference_id","").isBlank()&&q.getOrDefault("view","matrix").equals("matrix")&&q.getOrDefault("order_id","").isBlank())return new FbaDispatchPlanStore(db,access).referenceDetails(c,q);
         long warehouse=number(q.get("warehouse_id")),owner=number(q.get("owner_id"));
         var scopes=rows("SELECT id,revision FROM fba_scope WHERE site_id=? AND warehouse_id=? AND owner_id=?",c.site(),warehouse,owner);
         if(scopes.size()!=1)throw new ProductionError(404,"fba_scope_missing","FBA仓库范围尚未就绪。");

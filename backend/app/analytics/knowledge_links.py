@@ -112,7 +112,13 @@ _MEMBERS = """SELECT m.sku_id,m.sku_revision_id,m.style_id,s.standard_color,
     AND m.style_id=:style ORDER BY m.sku_id"""
 
 
-def context(session: Session, site_id: int, *, lock: bool = False) -> tuple[int, int]:
+def context(
+    session: Session,
+    site_id: int,
+    *,
+    lock: bool = False,
+    report_source_scope_id: int | None = None,
+) -> tuple[int, int]:
     # The site's existing publication row serializes confirmations and publication.
     row = session.execute(
         sa.text(
@@ -123,8 +129,11 @@ def context(session: Session, site_id: int, *, lock: bool = False) -> tuple[int,
     ).scalar_one_or_none()
     scopes = (
         session.execute(
-            sa.text("SELECT id FROM report_source_scopes WHERE site_id=:site"),
-            {"site": site_id},
+            sa.text(
+                "SELECT id FROM report_source_scopes WHERE site_id=:site "
+                "AND (:scope IS NULL OR id=:scope)"
+            ),
+            {"site": site_id, "scope": report_source_scope_id},
         )
         .scalars()
         .all()
@@ -139,9 +148,17 @@ def context(session: Session, site_id: int, *, lock: bool = False) -> tuple[int,
 
 
 def read_links(
-    session: Session, site_id: int, principal: Principal, query: LinkQuery
+    session: Session,
+    site_id: int,
+    principal: Principal,
+    query: LinkQuery,
+    *,
+    report_source_scope_id: int | None = None,
+    authorization_stamp: str | None = None,
 ) -> dict[str, Any]:
-    catalog, scope = context(session, site_id)
+    catalog, scope = context(
+        session, site_id, report_source_scope_id=report_source_scope_id
+    )
     members = (
         session.execute(
             sa.text(_MEMBERS),
@@ -223,6 +240,7 @@ def read_links(
         {
             "principal": principal.user_id,
             "roles": sorted(principal.roles),
+            "store_authorization": authorization_stamp,
             "site": site_id,
             "scope": scope,
             "catalog": catalog,
@@ -271,11 +289,18 @@ def read_links(
 
 
 def confirm_link(
-    session: Session, site_id: int, principal: Principal, body: LinkConfirmation
+    session: Session,
+    site_id: int,
+    principal: Principal,
+    body: LinkConfirmation,
+    *,
+    report_source_scope_id: int | None = None,
 ) -> dict[str, Any]:
     if not principal.roles & {"admin", "data_manager"}:
         raise ApiError(403, "role_forbidden", "Catalog manager permission is required.")
-    catalog, scope = context(session, site_id, lock=True)
+    catalog, scope = context(
+        session, site_id, lock=True, report_source_scope_id=report_source_scope_id
+    )
     if str(catalog) != body.expected_catalog_version_id:
         raise ApiError(
             409,

@@ -28,7 +28,11 @@ def fixture(root: Any) -> Any:
     book.close()
     raw = output.getvalue()
     context: Any = SimpleNamespace(
-        site_id=1, principal_user_id=4, principal_roles={"admin"}
+        site_id=1,
+        store_id=None,
+        is_legacy_store=True,
+        principal_user_id=4,
+        principal_roles={"admin"},
     )
     catalog = {str(i): {"code": c, "label": c} for i, c in enumerate("ABCD", 1)}
     scope: dict[str, Any] = {"warehouse_id": "1", "owner_id": "7"}
@@ -61,8 +65,12 @@ def test_review_retains_original_and_actor_scoped_snapshot(tmp_path: Path) -> No
     assert review["rows"][0]["actual_units"] == "1"
     assert uploaded_bytes(tmp_path, context, source_id, "shipments") == raw
     for other in (
-        SimpleNamespace(site_id=1, principal_user_id=5),
-        SimpleNamespace(site_id=2, principal_user_id=4),
+        SimpleNamespace(
+            site_id=1, store_id=None, is_legacy_store=True, principal_user_id=5
+        ),
+        SimpleNamespace(
+            site_id=2, store_id=None, is_legacy_store=True, principal_user_id=4
+        ),
     ):
         with pytest.raises(ApiError):
             uploaded_review(tmp_path, cast(Any, other), saved["review_id"])
@@ -132,7 +140,11 @@ def test_review_api_string_ids_and_write_role(
         == 2
     )
     viewer: Any = SimpleNamespace(
-        site_id=1, principal_user_id=4, principal_roles={"viewer"}
+        site_id=1,
+        store_id=None,
+        is_legacy_store=True,
+        principal_user_id=4,
+        principal_roles={"viewer"},
     )
     with pytest.raises(ApiError):
         api.warehouse_dispatch_review_save(request, viewer, cast(Any, None), body)
@@ -234,12 +246,71 @@ def test_multiple_sources_api_requires_manager_and_reuses_current_scope(
     )
     assert result["source_total_units"] == "10"
     viewer: Any = SimpleNamespace(
-        site_id=1, principal_user_id=4, principal_roles={"viewer"}
+        site_id=1,
+        store_id=None,
+        is_legacy_store=True,
+        principal_user_id=4,
+        principal_roles={"viewer"},
     )
     with pytest.raises(ApiError):
         api.warehouse_dispatch_combine(request, viewer, cast(Any, None), body)
     other: Any = SimpleNamespace(
-        site_id=2, principal_user_id=4, principal_roles={"admin"}
+        site_id=2,
+        store_id=None,
+        is_legacy_store=True,
+        principal_user_id=4,
+        principal_roles={"admin"},
     )
     with pytest.raises(ApiError):
         api.warehouse_dispatch_combine(request, other, cast(Any, None), body)
+
+
+def test_combined_legacy_sources_keep_each_original_box(tmp_path: Path) -> None:
+    from app.production.dispatch_import_review import (
+        DispatchSourceInput,
+        preview_dispatch_sources,
+    )
+
+    context, catalog, scope, _, _ = fixture(tmp_path)
+    sources = []
+    for index in range(1, 3):
+        book = openpyxl.Workbook()
+        sheet = book.active
+        sheet.title = "Sheet1"
+        sheet.append(["SKU", "ASIN", "FNSKU", None, "箱1", "箱2", None, "差异"])
+        sheet.append(
+            [
+                "A",
+                "AS-A",
+                "FN-A",
+                index * 5,
+                index * 2,
+                index * 3,
+                "=SUM(E2:F2)",
+                "=D2-G2",
+            ]
+        )
+        sheet.append([None, None, None, "=SUM(D2:D2)", "=SUM(E2:E2)", "=SUM(F2:F2)"])
+        output = BytesIO()
+        book.save(output)
+        book.close()
+        raw = output.getvalue()
+        preview = preview_dispatch(
+            raw, f"source{index}.xlsx", scope, catalog, "packing_totals"
+        )
+        original, _ = register_upload(
+            tmp_path, context, "shipments", f"source{index}.xlsx", raw, preview
+        )
+        sources.append(
+            DispatchSourceInput(
+                source_id=str(original["sample_id"]), layout="packing_totals"
+            )
+        )
+    combined = preview_dispatch_sources(tmp_path, context, sources, scope, catalog)
+    assert len(combined["cartons"]) == 4
+    assert len({box["number"] for box in combined["cartons"]}) == 4
+    assert combined["box_count"] == 4
+    assert (
+        sum(int(item["units"]) for box in combined["cartons"] for item in box["items"])
+        == 15
+    )

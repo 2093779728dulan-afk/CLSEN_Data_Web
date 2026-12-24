@@ -14,7 +14,7 @@ it("saves an edited code against the same category identity", async () => {
   await user.clear(field);
   await user.type(field, "shirt_new");
   await user.click(screen.getByRole("button", { name: "保存修改" }));
-  await waitFor(() => expect(updateCatalogCategory).toHaveBeenCalledWith(expect.objectContaining({ category_id: 7, code: "SHIRT_NEW" })));
+  await waitFor(() => expect(updateCatalogCategory).toHaveBeenCalledWith(expect.objectContaining({ category_id: 7, code: "SHIRT_NEW" }),expect.any(String)));
 });
 
 it("rejects spaces in code with a Chinese inline explanation", async () => {

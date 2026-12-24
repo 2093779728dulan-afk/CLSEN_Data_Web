@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { BarChart3, ClipboardCheck, ClipboardList, Factory, History, House, KeyRound, LayoutDashboard, LogOut, Menu, Package, PanelLeftClose, PanelLeftOpen, ShieldCheck, Warehouse } from "lucide-react";
+import { BarChart3, ChevronsUpDown, ClipboardCheck, ClipboardList, Factory, History, House, KeyRound, LayoutDashboard, LogOut, Menu, Package, PanelLeftClose, PanelLeftOpen, ShieldCheck, Store, Warehouse } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import type { Principal } from "../api/types";
-import { Button, Dialog, StatusMessage } from "../design-system";
+import { Button, Dialog, Select, StatusMessage } from "../design-system";
 import { productionSection, productionSections } from "../features/production/productionSections";
 import { isAiAccessPath, salesNavigation } from "../features/products/salesNavigation";
 import styles from "./AppShell.module.css";
@@ -28,17 +28,36 @@ export type WorkspaceShellProps = {
   logoutBusy: boolean;
   logoutError?: string;
   onLogout: () => void;
+  storeControl?: ReactNode;
 };
 
 const SIDEBAR_COLLAPSED_KEY = "clsen.workspace.sidebar-collapsed";
 const roleNames: Record<string, string> = { admin: "管理员", data_manager: "数据管理员", viewer: "查看人员" };
+
+export function StoreSwitcher({ value, choices, disabled = false, onChange }: {
+  value: string; choices: { store_id: number; display_name: string }[];
+  disabled?: boolean; onChange: (value: string) => void;
+}) {
+  const name = choices.find(store => String(store.store_id) === value)?.display_name ?? "请选择有权店铺";
+  const unavailable = disabled || !choices.length;
+  return <label className={styles.storeSwitcher} data-store-switcher data-disabled={unavailable || undefined} title={`当前店铺：${name}`}>
+    <Store aria-hidden="true" className={styles.storeSwitcherIcon} />
+    <span aria-hidden="true" className={styles.storeSwitcherContent}><span className={styles.storeSwitcherLabel}>当前店铺</span><span className={styles.storeSwitcherName}>{name}</span></span>
+    <ChevronsUpDown aria-hidden="true" className={styles.storeSwitcherArrow} />
+    <Select aria-label="当前店铺" className={styles.storeSwitcherSelect} disabled={unavailable} value={value} onChange={event => onChange(event.target.value)}>
+      <option disabled value="">请选择有权店铺</option>
+      {choices.map(store => <option key={store.store_id} value={store.store_id}>{store.display_name}</option>)}
+    </Select>
+  </label>;
+}
+
 function savedSidebarCollapsed() {
   try { return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true"; }
   catch { return false; }
 }
 
 /** Shared application navigation; Radix Dialog supplies the shadcn Sheet interaction. */
-export function WorkspaceShell({ children, principal, siteContext, today, analyticsSource, productionEnabled = false, online, logoutBusy, logoutError, onLogout }: WorkspaceShellProps) {
+export function WorkspaceShell({ children, principal, siteContext, today, analyticsSource, productionEnabled = false, online, logoutBusy, logoutError, onLogout, storeControl }: WorkspaceShellProps) {
   const location = useLocation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(savedSidebarCollapsed);
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -56,7 +75,7 @@ export function WorkspaceShell({ children, principal, siteContext, today, analyt
     ...(canWrite ? [{ label: "数据审核", to: `/review/${today}`, section: "/review", icon: ClipboardCheck }] : []),
     ...(productionEnabled ? productionSections.map(section => ({ label: section.label, to: section.to, section: section.to, icon: section.id === "overview" ? LayoutDashboard : section.id === "orders" ? ClipboardList : section.id === "factories" ? Factory : Warehouse })) : []),
     { label: "版本记录", to: "/versions", section: "/versions", icon: History },
-    ...(isAdmin ? [{ label: "管理员控制台", to: "/admin", section: "/admin", icon: ShieldCheck }] : []),
+    ...(isAdmin ? [{ label: "店铺管理", to: "/stores", section: "/stores", icon: Store }, { label: "管理员控制台", to: "/admin", section: "/admin", icon: ShieldCheck }] : []),
   ];
   const salesContext = salesNavigation(location).context;
   const activePath = isAiAccessPath(location.pathname) ? "/ai-access" : location.pathname;
@@ -104,7 +123,7 @@ export function WorkspaceShell({ children, principal, siteContext, today, analyt
           <button aria-controls={navigationOpen ? "mobile-primary-navigation" : undefined} aria-expanded={navigationOpen} aria-haspopup="dialog" aria-label="打开主导航" className={styles.mobileNavigationToggle} onClick={() => setNavigationOpen(true)} ref={mobileNavigationToggle} type="button"><Menu aria-hidden="true" /><span>导航</span></button>
         </div>
         {navigation()}
-        <div className={styles.boundary}><span className={styles.boundaryLabel}>当前站点</span><strong>{siteContext.display_name}</strong><span>报告日期以站点时区为准</span></div>
+        <div className={`${styles.boundary}${storeControl ? ` ${styles.storeBoundary}` : ""}`}><span className={styles.boundaryLabel}>当前站点</span><strong>{siteContext.display_name}</strong>{storeControl}<span>报告日期以站点时区为准</span></div>
         {connection()}
       </aside>
       <div className={styles.workspace}>
@@ -117,8 +136,9 @@ export function WorkspaceShell({ children, principal, siteContext, today, analyt
       </div>
     </div>
     <Dialog closeLabel="关闭主导航" contentClassName={styles.navigationDrawer} description={`${siteContext.display_name} · ${principal.roles.map(role => roleNames[role] ?? role).join(" / ")}`} eyebrow="CLSEN" onOpenChange={setNavigationOpen} open={navigationOpen} presentation="drawer" title="工作区导航">
+      {storeControl && <div className={`${styles.drawerSite} ${styles.drawerStoreSite}`}><strong>{siteContext.display_name}</strong>{storeControl}<span>报告时区 · {siteContext.reporting_timezone}</span><span aria-live="polite">{online ? "已连接" : "连接不可用"}</span></div>}
       {navigation(true)}
-      <div className={styles.drawerSite}><strong>{siteContext.display_name}</strong><span>报告时区 · {siteContext.reporting_timezone}</span><span aria-live="polite">{online ? "已连接" : "连接不可用"}</span></div>
+      {!storeControl && <div className={styles.drawerSite}><strong>{siteContext.display_name}</strong><span>报告时区 · {siteContext.reporting_timezone}</span><span aria-live="polite">{online ? "已连接" : "连接不可用"}</span></div>}
       {logoutError && <div className={styles.drawerFailure}>{logoutFailure}</div>}
       {connection(true)}
     </Dialog>

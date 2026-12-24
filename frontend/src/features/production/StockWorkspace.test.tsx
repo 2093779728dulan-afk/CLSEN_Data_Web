@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { AuthzGenerationProvider } from "../../app/AuthzGenerationContext";
 import { ApiRequestError } from "../../api/client";
+import { setBusinessStore } from "../../api/businessStore";
 import { StockWorkspace } from "./StockWorkspace";
 
 const display = vi.hoisted(() => ({read: vi.fn<() => Promise<{style_ids: string[]; revision: string; can_manage: boolean}>>()}));
@@ -35,7 +36,7 @@ beforeEach(() => { display.read.mockResolvedValue({style_ids:["1","2"],revision:
     throw new Error(`Unexpected request: ${path}`);
   });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); setBusinessStore(undefined); });
 describe("independent stock workflows", () => {
   it("keeps posted record essentials visible and moves reversal into a dialog", async () => {
     const original = api.read.getMockImplementation()!;
@@ -188,7 +189,7 @@ describe("independent stock workflows", () => {
   });
   it("keeps warehouse owner context for inspection display and command", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [{ ...balance, pending_units: "0" }, { ...balance, owner_id: "2", pending_units: "3" }], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }], writes_enabled: true }) : original(path, options));
+    api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [{ ...balance, pending_units: "0" }, { ...balance, owner_id: "2", pending_units: "3" }], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }, { warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"2", owner_name:"原范围" }], writes_enabled: true }) : original(path, options));
     const user = userEvent.setup(); mount("/production/stock/movements/new?intent=INSPECT&sku_id=1001&warehouse_id=1&owner_id=2");
     await screen.findByText(/当前待检 3 件/);
     await selectChoice(screen.getByLabelText(/^检验结果/), "QUALIFIED");
@@ -277,7 +278,7 @@ describe("independent stock workflows", () => {
   });
   it("order receipt entry binds each chosen product to its source and uses actual quantity once", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path, options) => path === "/api/production/orders/91" ? Promise.resolve({ id: "91", status: "CONFIRMED", business_number: "虚构来源订单91", lines: [{ id: "92", sku_id: "1001", expected_units: "20", received_units: "3" }, { id: "93", sku_id: "1002", expected_units: "15", received_units: "0" }] }) : path === "/api/production/skus?contract_version=2" ? Promise.resolve({ items: ["1001", "1002", "1003"].map(sku_id => ({ sku_id, label: "虚构规格" + sku_id, status: "active" })) }) : path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [balance], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }], production_receipts_supported: true, writes_enabled: true }) : original(path, options));
+    api.read.mockImplementation((path, options) => path === "/api/production/orders/91?order_view=factory" ? Promise.resolve({ id: "91", status: "CONFIRMED", business_number: "虚构来源订单91", lines: [{ id: "92", sku_id: "1001", expected_units: "20", received_units: "3" }, { id: "93", sku_id: "1002", expected_units: "15", received_units: "0" }] }) : path === "/api/production/skus?contract_version=2" ? Promise.resolve({ items: ["1001", "1002", "1003"].map(sku_id => ({ sku_id, label: "虚构规格" + sku_id, status: "active" })) }) : path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [balance], scopes: [{ warehouse_id: "1", warehouse_name: "虚构库存仓1", owner_id:"1", owner_name:"自有" }], production_receipts_supported: true, writes_enabled: true }) : original(path, options));
     const user = userEvent.setup();
     mount("/production/stock/movements/new?order_id=91&kind=OUT&sku_id=1003&loan_id=999");
     await screen.findByRole("heading", { name: "从订单登记生产实收" });
@@ -317,7 +318,7 @@ describe("independent stock workflows", () => {
   });
   it.each(["DRAFT", "VOID"])("order receipt entry refuses an unavailable source, status=%s", async status => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path, options) => path === "/api/production/orders/91" ? Promise.resolve({ id: "91", status, lines: [] }) : path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [balance], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path, options));
+    api.read.mockImplementation((path, options) => path === "/api/production/orders/91?order_view=factory" ? Promise.resolve({ id: "91", status, lines: [] }) : path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [balance], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path, options));
     mount("/production/stock/movements/new?order_id=91");
     await screen.findByText("来源订单尚未确认或已作废，不能从此订单登记生产实收。");
     expect(screen.queryByRole("button", { name: "保存库存草稿" })).not.toBeInTheDocument();
@@ -325,7 +326,7 @@ describe("independent stock workflows", () => {
   });
   it("order receipt entry does not fall back to independent receipt when source lookup fails", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path, options) => path === "/api/production/orders/91" ? Promise.reject(new ApiRequestError(404, "not_found", "来源订单不存在或不在当前站点")) : path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [balance], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path, options));
+    api.read.mockImplementation((path, options) => path === "/api/production/orders/91?order_view=factory" ? Promise.reject(new ApiRequestError(404, "not_found", "来源订单不存在或不在当前站点")) : path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [balance], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path, options));
     mount("/production/stock/movements/new?order_id=91");
     await screen.findByText("来源订单不存在或不在当前站点");
     expect(screen.queryByRole("button", { name: "保存库存草稿" })).not.toBeInTheDocument();
@@ -521,7 +522,7 @@ describe("independent stock workflows", () => {
         { sku_id: "1002", label: "QA-1101 · Blue / L", standard_color: "Blue", status: "active" },
         { sku_id: "1003", label: "QA-2202 · Red / M", standard_color: "Red", status: "active" },
       ] });
-      if (path.split("?")[0]!.endsWith("/availability")) return Promise.resolve({ items: [balance], scopes: [{ warehouse_id: "1", warehouse_name: "虚构仓1" }, { warehouse_id: "2", warehouse_name: "虚构仓2" }] });
+      if (path.split("?")[0]!.endsWith("/availability")) return Promise.resolve({ items: [balance], scopes: [{ warehouse_id: "1", owner_id: "1", warehouse_name: "虚构仓1" }, { warehouse_id: "2", owner_id: "1", warehouse_name: "虚构仓2" }] });
       if (path.endsWith("/plans")) return Promise.resolve({ items: [{ id: "91", warehouse_id: "1", owner_id: "1", sku_id: "1001", direction: "IN", remaining_units: "3", source_reference: "虚构实收安排" }, { id: "92", warehouse_id: "1", owner_id: "2", sku_id: "1001", direction: "IN", remaining_units: "9", source_reference: "其他货主不可选" }] });
       return original(path, options);
     });
@@ -564,6 +565,22 @@ describe("independent stock workflows", () => {
     await user.click(screen.getByRole("button", { name: "保存库存草稿" }));
     await waitFor(() => expect(api.write).toHaveBeenCalledTimes(1));
     expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ kind: "IN", warehouse_id: "1", lines: [{ sku_id: "1001", units: "2", quality: "PENDING", loan_id: "7" }] });
+  });
+  it("inherits the bound loan store when returning instead of allowing unassigned goods", async () => {
+    setBusinessStore(11);
+    const original = api.read.getMockImplementation()!;
+    api.read.mockImplementation((path, options) => path.endsWith("/loans") ? Promise.resolve({ items: [{ id: "7", warehouse_id: "1", owner_id: "1", sku_id: "1001", outstanding_units: "3", borrower: "合成借用人", store_id: "11", store_attribution: "BOUND" }] }) : original(path, options));
+    mount("/production/stock/movements/new?loan_id=7&sku_id=1001&warehouse_id=1");
+    const attribution = await screen.findByRole("combobox", { name: "货物店铺标记" });
+    await waitFor(() => expect(attribution).toHaveValue("BOUND"));
+    expect(attribution).toBeDisabled();
+    await selectChoice(screen.getByLabelText(/^货品状态/), "PENDING");
+    await userEvent.type(screen.getByLabelText(/^本次件数/), "2");
+    await userEvent.type(screen.getByLabelText(/^来源依据\/更正原因/), "合成原借出归还");
+    api.write.mockResolvedValue({ id: "81" });
+    await userEvent.click(screen.getByRole("button", { name: "保存库存草稿" }));
+    await waitFor(() => expect(api.write).toHaveBeenCalledTimes(1));
+    expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ store_id: "11", store_attribution: "BOUND", lines: [{ loan_id: "7", units: "2" }] });
   });
   it("shows server-calculated stock changes and invalidates a rejected confirmation", async () => {
     const user = userEvent.setup();
@@ -662,7 +679,7 @@ describe("independent stock workflows", () => {
   });
   it("does not convert missing quality counts to zero and previews opening before confirmation", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [], scopes: [], opening_enabled: true, writes_enabled: true }) : original(path, options));
+    api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [], scopes: [], default_scope: {owner_id:"1"}, opening_enabled: true, writes_enabled: true }) : original(path, options));
     const user = userEvent.setup(); mount("/production/stock/opening"); await screen.findByLabelText("DEMO-BLUE-M合格期初");
     fireEvent.change(screen.getByLabelText(/^期初截止日期/), { target: { value: "2026-10-01" } }); await user.type(screen.getByLabelText(/^来源编号/), "FICTIONAL-OPEN-UI"); await user.type(screen.getByLabelText(/^期初依据/), "独立虚构期初"); await user.type(screen.getByLabelText("DEMO-BLUE-M合格期初"), "10");
     await user.click(screen.getByRole("button", { name: "预览期初库存" })); await screen.findByText(/请明确填写所选SKU的三类数量/); expect(api.write).not.toHaveBeenCalled();
@@ -726,7 +743,7 @@ describe("independent stock workflows", () => {
   });
   it("warns after entering only an opening basis", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [], scopes: [], opening_enabled: true, writes_enabled: true }) : original(path, options));
+    api.read.mockImplementation((path, options) => path.split("?")[0] === "/api/production/inventory/availability" ? Promise.resolve({ items: [], scopes: [], default_scope: {owner_id:"1"}, opening_enabled: true, writes_enabled: true }) : original(path, options));
     const router = mount("/production/stock/opening");
     await userEvent.type(await screen.findByLabelText(/^期初依据/), "虚构期初待核");
     await act(async () => { await router.navigate("/production/stock"); });
@@ -803,7 +820,7 @@ it("uses the current catalog label after code assignment while keeping stock unc
   const original = api.read.getMockImplementation()!;
   api.read.mockImplementation((path: string, options?: unknown) => {
     if (path === "/api/production/skus?contract_version=2") return Promise.resolve({items:[{sku_id:"1001",code:"QA-AMAZON-CONFIRMED",label:"QA-AMAZON-CONFIRMED · Blue / M",standard_color:"Blue",standard_size:"M"}]});
-    if (path.split("?")[0] === "/api/production/inventory/availability") return Promise.resolve({items:[{...balance,sku_label:"正式SKU待补"}],scopes:[{warehouse_id:"1",warehouse_name:"虚构库存仓1"}]});
+    if (path.split("?")[0] === "/api/production/inventory/availability") return Promise.resolve({items:[{...balance,sku_label:"正式SKU待补"}],scopes:[{warehouse_id:"1",owner_id:"1",warehouse_name:"虚构库存仓1"}]});
     return original(path, options);
   });
   mount("/production/stock"); await openTools();
@@ -813,7 +830,7 @@ it("uses the current catalog label after code assignment while keeping stock unc
   expect(table).toHaveTextContent("3 / 3");
   await openTools("reserve");
   await userEvent.click(screen.getByLabelText("库存SKU"));
-  expect(screen.getByRole("option",{name:"QA-AMAZON-CONFIRMED · Blue / M（虚构库存仓1） · 货权 1"})).toBeInTheDocument();
+  expect(screen.getByRole("option",{name:"QA-AMAZON-CONFIRMED · Blue / M（虚构库存仓1）"})).toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByText("正式SKU待补")).not.toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
@@ -900,13 +917,41 @@ it("carries the exact warehouse and owner of an outbound arrangement into the un
   expect(api.write).not.toHaveBeenCalled();
 });
 
-it.each([false,true])("only shows the reservation owner selector when multiple owners exist: %s",async multiple=>{
+it.each([false,true])("hides owner inputs and excludes ambiguous warehouses from new occupancy: %s",async multiple=>{
  const original=api.read.getMockImplementation()!;
  api.read.mockImplementation((path,options)=>path.split("?")[0]==="/api/production/inventory/availability"?Promise.resolve({items:[balance],scopes:[{warehouse_id:"1",warehouse_name:"虚构库存仓1",owner_id:"1",owner_name:"自有"},...(multiple?[{warehouse_id:"1",warehouse_name:"虚构库存仓1",owner_id:"2",owner_name:"第二货主"}]:[])]}):original(path,options));
  mount("/production/stock");await openTools("reserve");
  await screen.findByRole("combobox",{name:"库存SKU"});
  expect(within(screen.getByRole("combobox",{name:"仓库"})).getAllByRole("option")).toHaveLength(1);
- if(multiple){const select=screen.getByRole("combobox",{name:"货权"});await selectChoice(select,"2");expect(select).toHaveValue("2");}
- else expect(screen.queryByRole("combobox",{name:"货权"})).not.toBeInTheDocument();
+ expect(screen.queryByRole("combobox",{name:"货权"})).not.toBeInTheDocument();
+ await userEvent.click(screen.getByRole("combobox",{name:"库存SKU"}));
+ expect(screen.queryAllByRole("option").filter(option=>option.hasAttribute("data-value"))).toHaveLength(multiple ? 0 : 1);
  expect(api.write).not.toHaveBeenCalled();
+});
+
+
+it("keeps an existing non-default scope when editing a forecast plan", async () => {
+ const original=api.read.getMockImplementation()!;
+ const plan={id:"91",warehouse_id:"1",owner_id:"7",sku_id:"1001",direction:"IN",units:"3",remaining_units:"3",completed_units:"0",cancelled_units:"0",revision:"2",source_reference:"SIM-PLAN",planned_on:"2026-12-25"};
+ api.read.mockImplementation((path,options)=>path.endsWith("/plans")?Promise.resolve({items:[plan]}):path.split("?")[0]!.endsWith("/availability")?Promise.resolve({items:[{...balance,owner_id:"7"}],scopes:[{warehouse_id:"1",warehouse_name:"虚构仓",owner_id:"7"}]}):original(path,options));
+ mount("/production/stock/plans");
+ await userEvent.click(await screen.findByRole("button",{name:"修改日期/数量"}));
+ await userEvent.type(screen.getByLabelText("安排说明/处理原因"),"SIM reviewed plan");
+ api.write.mockResolvedValue({id:"91"});
+ await userEvent.click(screen.getByRole("button",{name:"保存安排变更"}));
+ await waitFor(()=>expect(api.write).toHaveBeenCalled());
+ expect(api.write.mock.calls[0]![1].body).toMatchObject({owner_id:"7",warehouse_id:"1",expected_revision:"2"});
+});
+
+
+it("loads operation balances when the stock overview intentionally has no detail rows", async () => {
+ const original=api.read.getMockImplementation()!;
+ api.read.mockImplementation((path,options)=>path.includes("projection=overview")?Promise.resolve({items:[],scopes:[{warehouse_id:"1",warehouse_name:"虚构库存仓1",owner_id:"1"}]}):original(path,options));
+ mount("/production/stock");await openTools("reserve");
+ await selectChoice(screen.getByRole("combobox",{name:"库存SKU"}),"1:1:1001");
+ await userEvent.selectOptions(screen.getByRole("combobox",{name:"占用类型"}),"holds");
+ await userEvent.type(screen.getByLabelText("占用数量"),"1");await userEvent.type(screen.getByLabelText("占用原因"),"SIM reviewed freeze");
+ api.write.mockResolvedValue({id:"2"});await userEvent.click(screen.getByRole("button",{name:"确认占用"}));
+ await waitFor(()=>expect(api.write).toHaveBeenCalled());
+ expect(api.write.mock.calls[0]![1].body).toMatchObject({warehouse_id:"1",owner_id:"1",sku_id:"1001",units:"1",expected_balance_revision:"2"});
 });

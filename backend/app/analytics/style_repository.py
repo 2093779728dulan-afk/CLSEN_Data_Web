@@ -417,8 +417,11 @@ def _platform_result(
 class MySqlStyleAnalyticsRepository:
     """Run every response inside one read-only consistent MySQL snapshot."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self, engine: Engine, *, report_source_scope_id: int | None = None
+    ) -> None:
         self._engine = engine
+        self._report_source_scope_id = report_source_scope_id
 
     def inventory_days(
         self,
@@ -996,6 +999,13 @@ class MySqlStyleAnalyticsRepository:
         report_source_scope_id: int | None = None,
     ) -> _ResolvedContext:
         consistent = _utc(connection.scalar(sa.text("SELECT UTC_TIMESTAMP(6)")))
+        if (
+            report_source_scope_id is not None
+            and self._report_source_scope_id is not None
+            and report_source_scope_id != self._report_source_scope_id
+        ):
+            raise AnalyticsSourceScopeRequired()
+        report_source_scope_id = report_source_scope_id or self._report_source_scope_id
         if fact_basis == "catalog_snapshot" and catalog_version_id is None:
             raise AnalyticsCatalogVersionRequired()
         clause = (
@@ -1005,6 +1015,10 @@ class MySqlStyleAnalyticsRepository:
         )
         if report_source_scope_id is not None and fact_basis == "current":
             clause = sa.text(clause.text + " AND scopes.id = :selected_scope_id")
+        elif report_source_scope_id is not None:
+            clause = sa.text(
+                clause.text + " AND tuples.report_source_scope_id = :selected_scope_id"
+            )
         row = (
             _platform_execute(
                 connection,
@@ -1020,7 +1034,7 @@ class MySqlStyleAnalyticsRepository:
         )
         if row is None:
             if fact_basis == "current":
-                readiness = read_readiness(connection, site_id)
+                readiness = read_readiness(connection, site_id, report_source_scope_id)
                 if not readiness.source_scope_confirmed:
                     raise AnalyticsSourceScopeRequired()
                 if not readiness.catalog_approved:

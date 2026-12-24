@@ -22,7 +22,12 @@ from app.catalog.models import StrictCatalogModel
 from app.config import Settings
 from app.production.catalog_reference import catalog_reference
 from app.production.order_source_drafts import draft_root
-from app.production.source_registry import uploaded_source
+from app.production.source_registry import (
+    legacy_sources_allowed,
+    uploaded_source,
+    validate_upload,
+    worksheet_hidden_rows,
+)
 from app.site_context import CurrentSiteContext
 
 PACKING_FILENAME = "CLSEN亚马逊20260904出货装箱单-武汉.xlsx"
@@ -72,6 +77,10 @@ def read_packing_source(
         if context is None:
             raise ApiError(404, "source_not_found", "当前账号没有这份装箱单来源。")
         return uploaded_source(root, context, source_id, "shipments")
+    if context is not None and not legacy_sources_allowed(context):
+        raise ApiError(
+            404, "source_not_found", "此历史原表尚未确认当前店铺的访问范围。"
+        )
     path = root / "inputs" / PACKING_FILENAME
     if not path.is_file():
         raise ApiError(
@@ -81,6 +90,7 @@ def read_packing_source(
 
 
 def parse_packing_source(raw: bytes, filename: str) -> dict[str, object]:
+    validate_upload(filename, raw)
     digest = hashlib.sha256(raw).hexdigest()
     book = openpyxl.load_workbook(
         BytesIO(raw), read_only=True, data_only=False, keep_links=False
@@ -96,6 +106,7 @@ def parse_packing_source(raw: bytes, filename: str) -> dict[str, object]:
                 422, "packing_layout_changed", "装箱单结构变化，请核对已确认的原格式。"
             )
         cells = list(sheet.iter_rows(min_col=1, max_col=8))
+        hidden_rows = worksheet_hidden_rows(raw, sheet._worksheet_path)
         if [_text(cells[0][i].value) for i in (0, 1, 2, 4, 5, 7)] != [
             "SKU",
             "ASIN",
@@ -111,6 +122,7 @@ def parse_packing_source(raw: bytes, filename: str) -> dict[str, object]:
         issues: list[dict[str, object]] = []
         totals = [0, 0]
         footer_row = 0
+        excluded = []
         for index, row in enumerate(cells[1:], 2):
             code = _text(row[0].value)
             if not code:
@@ -130,6 +142,10 @@ def parse_packing_source(raw: bytes, filename: str) -> dict[str, object]:
             if row[0].data_type != "s":
                 raise ApiError(422, "packing_sku_invalid", "SKU必须保留原表文字编码。")
             box1, box2 = _box_units(row[4].value), _box_units(row[5].value)
+            if index in hidden_rows:
+                issues.append(
+                    {"row": index, "message": "隐藏行含装箱数据，请取消隐藏后核对。"}
+                )
             totals[0] += box1
             totals[1] += box2
             amount = box1 + box2
@@ -178,6 +194,24 @@ def parse_packing_source(raw: bytes, filename: str) -> dict[str, object]:
             raise ApiError(
                 422, "packing_layout_changed", "装箱单缺少明确的商品明细/合计边界。"
             )
+        excluded.append(footer_row)
+        for number, tail in enumerate(cells[footer_row:], footer_row + 1):
+            values = [_text(cell.value) for cell in tail]
+            if not any(values) or (
+                values[0] in {"重量KG", "重量磅", "宽", "长", "高"}
+                and not any(values[column] for column in (1, 2))
+            ):
+                excluded.append(number)
+            else:
+                issues.append(
+                    {
+                        "row": number,
+                        "message": (
+                            "合计行后存在商品或未识别内容，请移回明细区并核对；"
+                            "本行未计入。"
+                        ),
+                    }
+                )
         return {
             "sample_id": PACKING_SAMPLE,
             "filename": filename,
@@ -189,7 +223,7 @@ def parse_packing_source(raw: bytes, filename: str) -> dict[str, object]:
             "box1_units": str(totals[0]),
             "box2_units": str(totals[1]),
             "excluded_sheets": [name for name in book.sheetnames if name != "Sheet1"],
-            "excluded_rows": list(range(footer_row, sheet.max_row + 1)),
+            "excluded_rows": excluded,
             "business_date": "",
             "filename_date_hint": _filename_date_hint(filename),
             "dispatch_status": "ASSUMED_DISPATCHED",
@@ -215,13 +249,23 @@ def _filename_date_hint(filename: str) -> str:
 
 
 def _path(root: Path, context: CurrentSiteContext, source_id: str) -> Path:
-    return (
+    historical = (
         root
         / "drafts"
         / str(context.site_id)
         / str(context.principal_user_id)
         / f"{source_id}.json"
     )
+    if context.store_id is None:
+        return historical
+    selected = historical.parent / "stores" / str(context.store_id) / historical.name
+    if (
+        not selected.is_file()
+        and historical.is_file()
+        and legacy_sources_allowed(context)
+    ):
+        return historical
+    return selected
 
 
 def packing_detail(

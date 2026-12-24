@@ -25,6 +25,7 @@ from app.analytics.report_repository import MySqlSalesReportRepository, ReportRa
 from app.analytics.style_repository import StyleAnalyticsError
 from app.api.catalog_common import CatalogEngine
 from app.api.errors import ApiError
+from app.api.store_summary import router as store_summary_router
 from app.api.style_analytics import (
     StyleContext,
     _analytics_error,
@@ -33,6 +34,7 @@ from app.api.style_analytics import (
 )
 
 router = APIRouter(prefix="/api/dashboard", tags=["sales-reports"])
+router.include_router(store_summary_router)
 
 
 @router.get("/sales-availability", response_model=SalesAvailabilityResponse)
@@ -50,13 +52,15 @@ def sales_availability(
     start, end = _date_range(context, from_value, to_value)
     response.headers["Cache-Control"] = "no-store"
     try:
-        return MySqlSalesReportRepository(engine).availability(
+        return MySqlSalesReportRepository(
+            engine, report_source_scope_id=context.report_source_scope_id
+        ).availability(
             site_id=context.site_id,
             site_code=context.site_code,
             reporting_timezone=context.reporting_timezone,
             from_date=start,
             to_date=end,
-            principal_binding=f"{principal.user_id}:{','.join(sorted(principal.roles))}",
+            principal_binding=context.analytics_principal_binding,
             page=page,
             page_size=page_size,
             expected_snapshot=expected_snapshot,
@@ -97,12 +101,14 @@ def sales_report(
             "Only source references, quality details and rankings are paginated.",
         )
     try:
-        result = MySqlSalesReportRepository(engine).report(
+        result = MySqlSalesReportRepository(
+            engine, report_source_scope_id=context.report_source_scope_id
+        ).report(
             site_id=context.site_id,
             site_code=context.site_code,
             reporting_timezone=context.reporting_timezone,
             query=query,
-            principal_binding=f"{principal.user_id}:{','.join(sorted(principal.roles))}",
+            principal_binding=context.analytics_principal_binding,
             timings=timings,
         )
     except AnalysisRevisionConflict as error:

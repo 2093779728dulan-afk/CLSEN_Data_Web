@@ -20,10 +20,13 @@ export type AuthzBoundary = {
   roles: readonly string[];
   siteConfigVersionId: number;
   siteId: number;
+  storeId?: number;
+  storeAuthorizationStamp?: string;
 };
 
 type Purge = () => void;
 type AuthzGenerationValue = {
+  roles: readonly string[];
   productionReads: ProductionReadCache;
   preferenceScope: string;
   generation: number;
@@ -40,6 +43,8 @@ function fingerprint(boundary: AuthzBoundary): string {
     boundary.siteId,
     boundary.siteConfigVersionId,
     boundary.permissionsFingerprint ?? null,
+    boundary.storeId ?? null,
+    boundary.storeAuthorizationStamp ?? null,
   ]);
 }
 
@@ -92,8 +97,8 @@ export function AuthzGenerationProvider({
   );
 
   const value = useMemo(
-    () => ({ generation, purgeSensitiveState, registerSensitivePurge, productionReads, preferenceScope: `${boundary.principalId}:${boundary.siteId}` }),
-    [generation, purgeSensitiveState, registerSensitivePurge, productionReads, boundary.principalId, boundary.siteId],
+    () => ({ roles: boundary.roles, generation, purgeSensitiveState, registerSensitivePurge, productionReads, preferenceScope: `${boundary.principalId}:${boundary.siteId}${boundary.storeId === undefined ? "" : `:${boundary.storeId}`}` }),
+    [generation, purgeSensitiveState, registerSensitivePurge, productionReads, boundary.principalId, boundary.siteId, boundary.storeId, boundary.roles],
   );
   return <AuthzGenerationContext.Provider value={value}>{children}</AuthzGenerationContext.Provider>;
 }

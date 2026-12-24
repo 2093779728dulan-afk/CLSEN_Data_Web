@@ -21,7 +21,7 @@ from app.catalog.models import StrictCatalogModel
 from app.config import Settings
 from app.production.catalog_reference import catalog_reference
 from app.production.order_tables import parse_order_table
-from app.production.source_registry import uploaded_source
+from app.production.source_registry import legacy_sources_allowed, uploaded_source
 from app.site_context import CurrentSiteContext
 
 SampleId = str
@@ -76,6 +76,10 @@ def read_source(
         if context is None:
             raise ApiError(404, "source_not_found", "当前账号没有这份下单表来源。")
         return uploaded_source(root, context, sample_id, "orders")
+    if context is not None and not legacy_sources_allowed(context):
+        raise ApiError(
+            404, "source_not_found", "此历史原表尚未确认当前店铺的访问范围。"
+        )
     filename = SAMPLES[sample_id]
     path = root / "inputs" / filename
     if not path.is_file():
@@ -199,13 +203,23 @@ def parse_order_source(
 
 
 def _path(root: Path, context: CurrentSiteContext, sample_id: SampleId) -> Path:
-    return (
+    historical = (
         root
         / "drafts"
         / str(context.site_id)
         / str(context.principal_user_id)
         / f"{sample_id}.json"
     )
+    if context.store_id is None:
+        return historical
+    selected = historical.parent / "stores" / str(context.store_id) / historical.name
+    if (
+        not selected.is_file()
+        and historical.is_file()
+        and legacy_sources_allowed(context)
+    ):
+        return historical
+    return selected
 
 
 def source_detail(

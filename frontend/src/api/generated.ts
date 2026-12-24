@@ -2,12 +2,13 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: da7f3a0a38f29c04e79c55e2f6d785fc2c3a4e89d4123ac43839a461f8460f46
+// OpenAPI SHA-256: fafa9b2b158b99882c4f63d848324fd3d6eef6c563915f5dbdfd522467cfdc67
 
 export interface components {
   schemas: {
     "AccessActivity": { "items": Array<components["schemas"]["ActivityEntry"]>; "state": "not_configured" | "no_calls" | "available" | "unavailable"; };
-    "AccessResponse": { "activity"?: components["schemas"]["AccessActivity"]; "can_manage_members": boolean; "grants": Array<components["schemas"]["GrantResponse"]>; "public_url": string | null; "read_only"?: true; "service_name"?: "clsen-sales-analytics"; "site_code": string; "site_id": number; };
+    "AccessResponse": { "activity"?: components["schemas"]["AccessActivity"]; "available_stores"?: Array<components["schemas"]["AccessStore"]>; "can_manage_members": boolean; "grants": Array<components["schemas"]["GrantResponse"]>; "public_url": string | null; "read_only"?: true; "service_name"?: "clsen-sales-analytics"; "site_code": string; "site_id": number; };
+    "AccessStore": { "display_name": string; "report_source_scope_id": number | null; "store_id": number; };
     "ActiveDraftMoveTargetRequest": { "action": "merge" | "cancel" | "force_rebuild"; "dataset_id": number; "draft": components["schemas"]["DraftPointerRequest"]; "publication": components["schemas"]["PublicationPointerRequest"]; "rebuild_strategy"?: "merge" | "replace" | null; "target_kind": "active_draft"; };
     "ActiveDraftReassignmentTargetRequest": { "action": "merge" | "cancel"; "expected_active_draft": components["schemas"]["VersionExpectationRequest"]; "expected_dataset_id": number; "expected_publication_version_id"?: number | null; "target_kind": "active_draft"; };
     "ActivityEntry": { "elapsed_ms": number; "error_code": string | null; "grant_id": string; "id": number; "queried_at": string; "selection": Record<string, unknown>; "site_id": number; "snapshot": string | null; "tool": string; "user_id": number; };
@@ -35,6 +36,7 @@ export interface components {
     "BatchReviewItemResponse": { "attempt_count": number; "batch_id": number; "dataset_id": number | null; "encoding": string | null; "filename": string; "id": number; "manual_review_url": string | null; "operation_token": string | null; "outcome_unknown": boolean; "reason_code": string | null; "reason_message": string | null; "recognition_status": string; "recovery_available": boolean; "report_date": string | null; "report_type": string | null; "retry_allowed": boolean; "selected": boolean; "status": string; "validation_run_id": number | null; "version_id": number | null; };
     "BatchReviewRunResponse": { "allowed_actions": Array<string>; "id": number; "items": Array<components["schemas"]["BatchReviewItemResponse"]>; "revision": number; "status": string; "summary": components["schemas"]["BatchReviewSummaryResponse"]; };
     "BatchReviewSummaryResponse": { "active": number; "eligible": number; "failed": number; "manual_review": number; "ready_for_publish": number; "skipped": number; "total": number; };
+    "BindScopeRequest": { "legacy_default"?: boolean; "report_source_scope_id": number; };
     "BriefPeriod": { "coverage": Record<string, components["schemas"]["PeriodCoverage"]>; "quality": components["schemas"]["ReportQuality"]; "values": components["schemas"]["ReportValues"]; "window": components["schemas"]["ReportWindow"]; };
     "CalendarCycle": "week" | "month" | "quarter" | "year";
     "CalendarDayReason": "blocking_issues" | "failed_import" | "file_integrity_error" | "draft" | "warnings" | "processing_import";
@@ -64,7 +66,7 @@ export interface components {
     "CoverageBlock": { "confirmed_distinct_rows": number | null; "coverage_from": string; "coverage_to": string; "dedup_decision_rate": string | null; "dedup_status": components["schemas"]["CoverageStatus"]; "duplicate_of_rows": number | null; "eligible_rows": number; "excluded_rows": number; "expected_days": number; "identity_decision_rate": string | null; "identity_status": components["schemas"]["CoverageStatus"]; "mapped_rows": number; "mapping_rate": string | null; "missing_days": number; "published_days": number; "report_coverage_rate": string | null; "report_type": components["schemas"]["ReportType"]; "unique_rows": number | null; "unmatched_rows": number; "unresolved_rows": number | null; };
     "CoverageStatus": "not_applicable" | "partial" | "complete";
     "CreateCatalogExportRequest": { "expected_catalog_publication_revision": number; "operation_token": string; };
-    "CreateGrantRequest": { "days"?: number; "user_id"?: number | null; };
+    "CreateGrantRequest": { "days"?: number; "store_id"?: number | null; "store_ids"?: Array<number> | null; "user_id"?: number | null; };
     "CreateImportBatchNoteRequest": { "body": string; "visibility"?: "internal"; };
     "CreateNoteRequest": { "body": string; "expected_review_revision": number; "field_name"?: string | null; "row_id"?: number | null; "target_type"?: "version" | "row" | "field"; "visibility"?: "internal" | "viewer_visible"; };
     "CreateProductionSource": { "expected_catalog_publication_revision": number; "operation_token": string; "source": components["schemas"]["ProductionSource"]; };
@@ -111,7 +113,7 @@ export interface components {
     "FromExportImportRequest": { "expected_catalog_publication_revision": number; "export_id": number; "operation_token": string; };
     "FullValidationResponse": { "completed_at": string; "data_digest": string; "data_revision": number; "id": number; "is_current": boolean; "issues": Array<components["schemas"]["ValidationIssueResponse"]>; "result": "passed" | "failed" | "error"; "ruleset_version": string; "started_at": string; "status": "succeeded" | "failed"; "summary": Record<string, unknown>; };
     "Grain": "day" | "week" | "month" | "quarter" | "year";
-    "GrantResponse": { "activated_at": string | null; "created_at": string; "created_by": number; "display_name": string; "expires_at": string; "grant_id": string; "replaces_grant_id": string | null; "revoked_at": string | null; "site_id": number; "state": "pending" | "active" | "revoked" | "expired" | "account_disabled" | "account_changed"; "user_id": number; "username": string; "version": number; };
+    "GrantResponse": { "activated_at": string | null; "allowed_store_ids"?: Array<number>; "created_at": string; "created_by": number; "display_name": string; "expires_at": string; "grant_id": string; "replaces_grant_id": string | null; "report_source_scope_id"?: number | null; "revoked_at": string | null; "site_id": number; "state": "pending" | "active" | "revoked" | "expired" | "account_disabled" | "account_changed"; "store_id"?: number | null; "user_id": number; "username": string; "version": number; };
     "HandoffCommand": { "expected_revision": number; "handoff_preview_hash"?: string; "operation_token": string; "options"?: components["schemas"]["Options"]; "preview_hash"?: string; "reason"?: string; "target"?: "inventory_review" | "order" | "shipment" | null; };
     "HeartbeatThresholdsResponse": { "heartbeat_seconds": 10; "offline_seconds": 60; "refresh_seconds": 15; "stale_seconds": 30; };
     "ImportBatchNoteResponse": { "author_user_id": number; "author_username": string; "body": string; "created_at": string; "import_batch_id": number; "note_id": number; "note_key": string; "revision_number": number; "target_type"?: "import_batch"; "visibility": "internal" | "viewer_visible"; };
@@ -151,9 +153,11 @@ export interface components {
     "Options": { "aggregate_duplicates"?: boolean; "aggregation_reason"?: string; "columns"?: Record<string, number>; "context"?: Record<string, string>; "decisions"?: Record<string, Record<string, unknown>>; "end_row"?: number | null; "header_row"?: number | null; "profile_id"?: string | null; "profile_version"?: number | null; "sheet"?: string; "start_row"?: number | null; "zero_policy"?: "unknown" | "blank_slash_zero"; };
     "OutboxStatus": { "completed": number; "failed": number; "oldest_pending_at": string | null; "pending": number; "processing": number; };
     "OverallLedgerStatus": "complete" | "partial" | "review" | "blocked" | "empty" | "future";
+    "OwnershipConfirm": { "catalog_publication_revision": number; "expected_revision": number; "operation_token": string; "reason": string; "store_id"?: number | null; };
+    "OwnershipTarget": { "store_id"?: number | null; };
     "PackingDraftLine": { "actual_units": string; "order_reference_note"?: string; "review_note"?: string; "source_row": number; };
     "ParentRestoreOptionResponse": { "parent_version_id": number; "value": components["schemas"]["TypedFieldValueResponse"]; };
-    "ParseProductionSource": { "content": string; "format": "csv" | "tsv" | "xlsx"; "source_name": string; };
+    "ParseProductionSource": { "content": string; "format": "csv" | "tsv" | "xlsx"; "product_attribution"?: "store" | "unassigned"; "source_name": string; };
     "PeriodComparison": { "alignment": "full_calendar_periods" | "same_elapsed_days" | "custom_equal_days"; "baseline_period_id": string; "current_period_id": string; "equal_days": boolean; "returns": components["schemas"]["MetricComparison"]; "units": components["schemas"]["MetricComparison"]; };
     "PeriodCoverage": { "expected_days": number; "missing_dates": Array<string>; "published_days": number; };
     "PreflightRequest": { "batch_ids": Array<number>; };
@@ -174,7 +178,7 @@ export interface components {
     "ProductionCorrectionInput": { "effective_date": string; "intent"?: "CORRECTION" | "WITHDRAW_MISREPORT"; "operation_token"?: string | null; "orders": Array<components["schemas"]["ProductionCorrectionOrder"]>; "reason": string; };
     "ProductionCorrectionLine": { "order_line_id": string; "produced_units"?: string | null; "reason"?: string | null; "sku_id": string; "withdraw_units"?: string | null; };
     "ProductionCorrectionOrder": { "expected_revision": string; "lines": Array<components["schemas"]["ProductionCorrectionLine"]>; "order_id": string; "preview_hash"?: string | null; };
-    "ProductionSource": { "channel_evidence"?: string | null; "report_source_scope_id"?: number | null; "rows": Array<components["schemas"]["ProductionSourceRow"]>; "source_name": string; };
+    "ProductionSource": { "channel_evidence"?: string | null; "product_attribution"?: "store" | "unassigned"; "report_source_scope_id"?: number | null; "rows": Array<components["schemas"]["ProductionSourceRow"]>; "source_name": string; };
     "ProductionSourceRow": { "color": string; "formal_sku"?: string | null; "selected_sku_id"?: number | null; "size": string; "source_location"?: string | null; "style_code": string; };
     "ProfileRequest": { "batch_id": string; "expected_version"?: number | null; "name": string; "shared"?: boolean; };
     "PublicationCommandResponse": { "command_id": number; "command_type": "publish" | "rollback" | "move" | "reverse_move"; "completed_at": string; "operation_token": string; "transitions": Array<components["schemas"]["PublicationTransitionResponse"]>; };
@@ -298,6 +302,9 @@ export interface components {
     "SourceRestoreOptionResponse": { "parsed_source_row_id": number; "source_batch_id": number; "value": components["schemas"]["TypedFieldValueResponse"]; };
     "StableId": string;
     "StartReview": { "source_digest": string; "source_manifest_digest": string; };
+    "StoreAccessRequest": { "enabled": boolean; "expected_revision": number; };
+    "StoreCommandResult": { "revision": number; "store_id": number; };
+    "StoreRequest": { "code": string; "display_name": string; };
     "StyleCardResponse": { "available_series": Array<components["schemas"]["AvailableSeries"]>; "effective_return_basis": components["schemas"]["ReturnBasis"]; "permissions": components["schemas"]["AnalyticsPermissions"]; "platform_identity_review": Record<string, unknown> | null; "provenance": components["schemas"]["AnalyticsProvenance"]; "series": Array<components["schemas"]["TrendSeries"]>; "source_report_coverage": components["schemas"]["SourceReportCoverage"]; "style": components["schemas"]["StyleIdentity"]; "style_reconciliation": components["schemas"]["StyleReconciliation"]; "summary": components["schemas"]["StyleSummary"]; "trend_effective_return_basis": components["schemas"]["ReturnBasis"] | null; "variants": Array<components["schemas"]["StyleVariant"]>; };
     "StyleChangeApproveRequest": { "expected_catalog_publication_revision": number; "expected_draft_revision": number; "operation_token": string; "reason": string; };
     "StyleChangeDraftRequest": { "category_action": string; "category_id"?: number | null; "expected_catalog_publication_revision": number; "expected_style_revision": number; "operation_token": string; "standard_name": string; };
@@ -316,6 +323,7 @@ export interface components {
     "UndoPublishedMoveRequest": { "expected_source_publication": components["schemas"]["PublicationPointerRequest"]; "expected_target_publication": components["schemas"]["PublicationPointerRequest"]; "reason": string; "restore_source_version_id": number; "restore_target_version_id"?: number | null; "source_dataset_id": number; "target_dataset_id": number; };
     "UndoWorkbenchCellRequest": { "head": components["schemas"]["WorkbenchExpectedHeadRequest"]; "reason"?: string; };
     "UndoablePublishedMoveResponse": { "completed_at": string; "move_command_id": number; "moved_target_version_id": number; "report_type": "business_report" | "return_report"; "restore_source_version_id": number; "restore_target_version_id": number | null; "source_current_publication": components["schemas"]["PublicationPointerSnapshotResponse"]; "source_dataset_id": number; "source_report_date": string; "target_current_publication": components["schemas"]["PublicationPointerSnapshotResponse"]; "target_dataset_id": number; "target_report_date": string; };
+    "UpdateStoreRequest": { "display_name": string; "expected_revision": number; "status": "active" | "disabled"; };
     "UpdateUserRequest": { "display_name"?: string | null; "email"?: string | null; "expected_updated_at": string; "new_password"?: string | null; "roles"?: Array<string> | null; "status"?: "active" | "disabled" | "locked" | null; };
     "UploadResponse": { "batch_id": number; "content_reused": boolean; "duplicate": boolean; "raw_file_id": number; "sha256_hex": string; };
     "UserResponse": { "created_at": string; "display_name": string; "email": string | null; "id": number; "last_login_at": string | null; "roles": Array<string>; "status": "active" | "disabled" | "locked"; "updated_at": string; "username": string; };
@@ -359,6 +367,7 @@ export interface components {
 
 export type AccessActivity = components["schemas"]["AccessActivity"];
 export type AccessResponse = components["schemas"]["AccessResponse"];
+export type AccessStore = components["schemas"]["AccessStore"];
 export type ActiveDraftMoveTargetRequest = components["schemas"]["ActiveDraftMoveTargetRequest"];
 export type ActiveDraftReassignmentTargetRequest = components["schemas"]["ActiveDraftReassignmentTargetRequest"];
 export type ActivityEntry = components["schemas"]["ActivityEntry"];
@@ -386,6 +395,7 @@ export type BatchReference = components["schemas"]["BatchReference"];
 export type BatchReviewItemResponse = components["schemas"]["BatchReviewItemResponse"];
 export type BatchReviewRunResponse = components["schemas"]["BatchReviewRunResponse"];
 export type BatchReviewSummaryResponse = components["schemas"]["BatchReviewSummaryResponse"];
+export type BindScopeRequest = components["schemas"]["BindScopeRequest"];
 export type BriefPeriod = components["schemas"]["BriefPeriod"];
 export type CalendarCycle = components["schemas"]["CalendarCycle"];
 export type CalendarDayReason = components["schemas"]["CalendarDayReason"];
@@ -502,6 +512,8 @@ export type NullReason = components["schemas"]["NullReason"];
 export type Options = components["schemas"]["Options"];
 export type OutboxStatus = components["schemas"]["OutboxStatus"];
 export type OverallLedgerStatus = components["schemas"]["OverallLedgerStatus"];
+export type OwnershipConfirm = components["schemas"]["OwnershipConfirm"];
+export type OwnershipTarget = components["schemas"]["OwnershipTarget"];
 export type PackingDraftLine = components["schemas"]["PackingDraftLine"];
 export type ParentRestoreOptionResponse = components["schemas"]["ParentRestoreOptionResponse"];
 export type ParseProductionSource = components["schemas"]["ParseProductionSource"];
@@ -649,6 +661,9 @@ export type SourceReportCoverage = components["schemas"]["SourceReportCoverage"]
 export type SourceRestoreOptionResponse = components["schemas"]["SourceRestoreOptionResponse"];
 export type StableId = components["schemas"]["StableId"];
 export type StartReview = components["schemas"]["StartReview"];
+export type StoreAccessRequest = components["schemas"]["StoreAccessRequest"];
+export type StoreCommandResult = components["schemas"]["StoreCommandResult"];
+export type StoreRequest = components["schemas"]["StoreRequest"];
 export type StyleCardResponse = components["schemas"]["StyleCardResponse"];
 export type StyleChangeApproveRequest = components["schemas"]["StyleChangeApproveRequest"];
 export type StyleChangeDraftRequest = components["schemas"]["StyleChangeDraftRequest"];
@@ -667,6 +682,7 @@ export type TypedFieldValueResponse = components["schemas"]["TypedFieldValueResp
 export type UndoPublishedMoveRequest = components["schemas"]["UndoPublishedMoveRequest"];
 export type UndoWorkbenchCellRequest = components["schemas"]["UndoWorkbenchCellRequest"];
 export type UndoablePublishedMoveResponse = components["schemas"]["UndoablePublishedMoveResponse"];
+export type UpdateStoreRequest = components["schemas"]["UpdateStoreRequest"];
 export type UpdateUserRequest = components["schemas"]["UpdateUserRequest"];
 export type UploadResponse = components["schemas"]["UploadResponse"];
 export type UserResponse = components["schemas"]["UserResponse"];
@@ -717,6 +733,13 @@ export const API_OPERATIONS = {
   "list_roles_api_admin_roles_get": { method: "GET", path: "/api/admin/roles" },
   "list_site_config_versions_api_admin_site_config_versions_get": { method: "GET", path: "/api/admin/site-config-versions" },
   "create_site_config_version_api_admin_site_config_versions_post": { method: "POST", path: "/api/admin/site-config-versions" },
+  "store_report_sources_api_admin_store_report_sources_get": { method: "GET", path: "/api/admin/store-report-sources" },
+  "list_stores_api_admin_stores_get": { method: "GET", path: "/api/admin/stores" },
+  "create_store_api_admin_stores_post": { method: "POST", path: "/api/admin/stores" },
+  "update_store_api_admin_stores__store_id__put": { method: "PUT", path: "/api/admin/stores/{store_id}" },
+  "bind_store_scope_api_admin_stores__store_id__report_scope_post": { method: "POST", path: "/api/admin/stores/{store_id}/report-scope" },
+  "store_users_api_admin_stores__store_id__users_get": { method: "GET", path: "/api/admin/stores/{store_id}/users" },
+  "set_store_access_api_admin_stores__store_id__users__user_id__put": { method: "PUT", path: "/api/admin/stores/{store_id}/users/{user_id}" },
   "list_users_api_admin_users_get": { method: "GET", path: "/api/admin/users" },
   "create_user_api_admin_users_post": { method: "POST", path: "/api/admin/users" },
   "update_user_api_admin_users__user_id__patch": { method: "PATCH", path: "/api/admin/users/{user_id}" },
@@ -763,6 +786,7 @@ export const API_OPERATIONS = {
   "detail_api_catalog_listing_sources__import_id__get": { method: "GET", path: "/api/catalog/listing-sources/{import_id}" },
   "compare_api_catalog_listing_sources__import_id__compare_post": { method: "POST", path: "/api/catalog/listing-sources/{import_id}/compare" },
   "preview_api_catalog_listing_sources__import_id__preview_post": { method: "POST", path: "/api/catalog/listing-sources/{import_id}/preview" },
+  "product_ownership_api_catalog_product_ownership_get": { method: "GET", path: "/api/catalog/product-ownership" },
   "recent_sources_api_catalog_production_sources_get": { method: "GET", path: "/api/catalog/production-sources" },
   "create_api_catalog_production_sources_post": { method: "POST", path: "/api/catalog/production-sources" },
   "capabilities_api_catalog_production_sources_capabilities_get": { method: "GET", path: "/api/catalog/production-sources/capabilities" },
@@ -784,6 +808,8 @@ export const API_OPERATIONS = {
   "get_catalog_style_api_catalog_styles__style_id__get": { method: "GET", path: "/api/catalog/styles/{style_id}" },
   "create_style_change_api_catalog_styles__style_id__change_drafts_post": { method: "POST", path: "/api/catalog/styles/{style_id}/change-drafts" },
   "list_catalog_name_suggestions_api_catalog_styles__style_id__name_suggestions_get": { method: "GET", path: "/api/catalog/styles/{style_id}/name-suggestions" },
+  "confirm_product_ownership_api_catalog_styles__style_id__ownership_post": { method: "POST", path: "/api/catalog/styles/{style_id}/ownership" },
+  "preview_product_ownership_api_catalog_styles__style_id__ownership_preview_post": { method: "POST", path: "/api/catalog/styles/{style_id}/ownership-preview" },
   "list_catalog_style_pending_items_api_catalog_styles__style_id__pending_items_get": { method: "GET", path: "/api/catalog/styles/{style_id}/pending-items" },
   "list_catalog_tasks_api_catalog_tasks_get": { method: "GET", path: "/api/catalog/tasks" },
   "list_catalog_unmatched_api_catalog_unmatched_get": { method: "GET", path: "/api/catalog/unmatched" },
@@ -808,6 +834,8 @@ export const API_OPERATIONS = {
   "confirm_identity_link_api_dashboard_sales_identity_links_post": { method: "POST", path: "/api/dashboard/sales-identity-links" },
   "sales_records_api_dashboard_sales_records_get": { method: "GET", path: "/api/dashboard/sales-records" },
   "sales_report_api_dashboard_sales_report_get": { method: "GET", path: "/api/dashboard/sales-report" },
+  "store_inventory_summary_api_dashboard_store_inventory_summary_get": { method: "GET", path: "/api/dashboard/store-inventory-summary" },
+  "store_sales_summary_api_dashboard_store_sales_summary_get": { method: "GET", path: "/api/dashboard/store-sales-summary" },
   "style_ledger_api_dashboard_style_ledger_get": { method: "GET", path: "/api/dashboard/style-ledger" },
   "style_readiness_api_dashboard_style_readiness_get": { method: "GET", path: "/api/dashboard/style-readiness" },
   "sales_analysis_api_dashboard_styles__style_id__analysis_get": { method: "GET", path: "/api/dashboard/styles/{style_id}/analysis" },
@@ -876,6 +904,8 @@ export const API_OPERATIONS = {
   "create_factory_api_production_factories_post": { method: "POST", path: "/api/production/factories" },
   "directory_detail_api_production_factories__entity_id__get": { method: "GET", path: "/api/production/factories/{entity_id}" },
   "directory_save_api_production_factories__entity_id__put": { method: "PUT", path: "/api/production/factories/{entity_id}" },
+  "fba_warehouse_bindings_api_production_fba_warehouse_bindings_get": { method: "GET", path: "/api/production/fba-warehouse-bindings" },
+  "bind_fba_warehouse_api_production_fba_warehouse_bindings__entity_id__put": { method: "PUT", path: "/api/production/fba-warehouse-bindings/{entity_id}" },
   "batch_api_production_fba_batches__batch_id__get": { method: "GET", path: "/api/production/fba/batches/{batch_id}" },
   "analyze_receiving_api_production_fba_batches__batch_id__analyze_post": { method: "POST", path: "/api/production/fba/batches/{batch_id}/analyze" },
   "export_api_production_fba_batches__batch_id__export_get": { method: "GET", path: "/api/production/fba/batches/{batch_id}/export" },
@@ -897,6 +927,7 @@ export const API_OPERATIONS = {
   "inventory_report_original_api_production_fba_inventory_reports__scope_id___report_id__original_get": { method: "GET", path: "/api/production/fba/inventory-reports/{scope_id}/{report_id}/original" },
   "mapping_preview_api_production_fba_mapping_preview_post": { method: "POST", path: "/api/production/fba/mapping-preview" },
   "identity_original_api_production_fba_mapping_source__source_id__get": { method: "GET", path: "/api/production/fba/mapping-source/{source_id}" },
+  "opening_context_api_production_fba_opening_context_get": { method: "GET", path: "/api/production/fba/opening-context" },
   "receipt_tracking_api_production_fba_receipt_tracking_get": { method: "GET", path: "/api/production/fba/receipt-tracking" },
   "receiving_events_api_production_fba_receiving_events_get": { method: "GET", path: "/api/production/fba/receiving-events" },
   "receiving_template_api_production_fba_receiving_template_get": { method: "GET", path: "/api/production/fba/receiving-template" },
@@ -970,6 +1001,8 @@ export const API_OPERATIONS = {
   "summary_api_production_summary_get": { method: "GET", path: "/api/production/summary" },
   "table_baseline_read_api_production_table_baselines__baseline_id__get": { method: "GET", path: "/api/production/table-baselines/{baseline_id}" },
   "table_baseline_original_api_production_table_baselines__baseline_id__original_get": { method: "GET", path: "/api/production/table-baselines/{baseline_id}/original" },
+  "warehouse_access_api_production_warehouse_access_get": { method: "GET", path: "/api/production/warehouse-access" },
+  "warehouse_access_save_api_production_warehouse_access__entity_id__put": { method: "PUT", path: "/api/production/warehouse-access/{entity_id}" },
   "warehouses_api_production_warehouses_get": { method: "GET", path: "/api/production/warehouses" },
   "directory_save_api_production_warehouses_post": { method: "POST", path: "/api/production/warehouses" },
   "directory_detail_api_production_warehouses__entity_id__get": { method: "GET", path: "/api/production/warehouses/{entity_id}" },
@@ -990,6 +1023,8 @@ export const API_OPERATIONS = {
   "published_details_range_api_published_details_range_get": { method: "GET", path: "/api/published-details/range" },
   "published_detail_rows_api_published_details_rows_get": { method: "GET", path: "/api/published-details/rows" },
   "published_detail_summaries_api_published_details_summaries_get": { method: "GET", path: "/api/published-details/summaries" },
+  "store_choices_api_stores_get": { method: "GET", path: "/api/stores" },
+  "current_store_api_stores_current_get": { method: "GET", path: "/api/stores/current" },
   "run_validation_api_validation_runs__version_id__post": { method: "POST", path: "/api/validation-runs/{version_id}" },
   "list_versions_api_versions_get": { method: "GET", path: "/api/versions" },
   "get_version_api_versions__version_id__get": { method: "GET", path: "/api/versions/{version_id}" },
@@ -1020,8 +1055,8 @@ export interface operations {
   "rollback_dataset_api_admin_datasets__dataset_id__rollback_post": {
     security: "SessionCookie";
     path: { "dataset_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["RollbackRequest"];
     responses: {
       200: components["schemas"]["PublicationCommandResponse"];
@@ -1031,8 +1066,8 @@ export interface operations {
   "force_rebuild_draft_api_admin_drafts__version_id__force_rebuild_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ForceRebuildDraftRequest"];
     responses: {
       201: components["schemas"]["DraftMutationResponse"];
@@ -1053,8 +1088,8 @@ export interface operations {
   "list_undoable_published_moves_api_admin_published_moves_undoable_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Array<components["schemas"]["UndoablePublishedMoveResponse"]>;
@@ -1064,8 +1099,8 @@ export interface operations {
   "undo_published_move_api_admin_published_moves__move_command_id__undo_post": {
     security: "SessionCookie";
     path: { "move_command_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["UndoPublishedMoveRequest"];
     responses: {
       200: components["schemas"]["PublicationCommandResponse"];
@@ -1075,8 +1110,8 @@ export interface operations {
   "finalize_published_move_api_admin_published_moves__move_revision_operation_token__finalize_post": {
     security: "SessionCookie";
     path: { "move_revision_operation_token": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["FinalizePublishedMoveRequest"];
     responses: {
       200: components["schemas"]["PublicationCommandResponse"];
@@ -1116,6 +1151,83 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "store_report_sources_api_admin_store_report_sources_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "list_stores_api_admin_stores_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "create_store_api_admin_stores_post": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["StoreRequest"];
+    responses: {
+      200: components["schemas"]["StoreCommandResult"];
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "update_store_api_admin_stores__store_id__put": {
+    security: "SessionCookie";
+    path: { "store_id": number; };
+    query: Record<string, never>;
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["UpdateStoreRequest"];
+    responses: {
+      200: components["schemas"]["StoreCommandResult"];
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "bind_store_scope_api_admin_stores__store_id__report_scope_post": {
+    security: "SessionCookie";
+    path: { "store_id": number; };
+    query: Record<string, never>;
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["BindScopeRequest"];
+    responses: {
+      200: components["schemas"]["StoreCommandResult"];
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "store_users_api_admin_stores__store_id__users_get": {
+    security: "SessionCookie";
+    path: { "store_id": number; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "set_store_access_api_admin_stores__store_id__users__user_id__put": {
+    security: "SessionCookie";
+    path: { "store_id": number; "user_id": number; };
+    query: Record<string, never>;
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["StoreAccessRequest"];
+    responses: {
+      200: components["schemas"]["StoreCommandResult"];
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "list_users_api_admin_users_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -1152,8 +1264,8 @@ export interface operations {
   "create_published_move_revision_api_admin_versions__version_id__move_date_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CreatePublishedMoveRequest"];
     responses: {
       201: components["schemas"]["DraftCommandResponse"];
@@ -1251,8 +1363,8 @@ export interface operations {
   "admin_lookup_catalog_command_api_catalog_admin_commands__operation_token__lookup_post": {
     security: "SessionCookie";
     path: { "operation_token": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["AdminCommandLookupRequest"];
     responses: {
       200: unknown;
@@ -1263,7 +1375,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: Record<string, never>;
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1273,8 +1385,8 @@ export interface operations {
   "create_category_api_catalog_categories_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CategoryCreateRequest"];
     responses: {
       200: unknown;
@@ -1284,8 +1396,8 @@ export interface operations {
   "update_category_api_catalog_categories__category_id__put": {
     security: "SessionCookie";
     path: { "category_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CategoryUpdateRequest"];
     responses: {
       200: unknown;
@@ -1295,8 +1407,8 @@ export interface operations {
   "get_catalog_command_api_catalog_commands__operation_token__get": {
     security: "SessionCookie";
     path: { "operation_token": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1306,8 +1418,8 @@ export interface operations {
   "list_catalog_evidence_api_catalog_evidence_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "version_id"?: number | null; "import_id"?: number | null; "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "version_id"?: number | null; "import_id"?: number | null; "page"?: number; "page_size"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1317,8 +1429,8 @@ export interface operations {
   "create_catalog_export_api_catalog_exports_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CreateCatalogExportRequest"];
     responses: {
       202: unknown;
@@ -1328,8 +1440,8 @@ export interface operations {
   "get_latest_catalog_export_api_catalog_exports_latest_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1339,8 +1451,8 @@ export interface operations {
   "get_catalog_export_api_catalog_exports__export_id__get": {
     security: "SessionCookie";
     path: { "export_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1350,8 +1462,8 @@ export interface operations {
   "download_catalog_export_api_catalog_exports__export_id__file_get": {
     security: "SessionCookie";
     path: { "export_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1361,8 +1473,8 @@ export interface operations {
   "resume_catalog_export_api_catalog_exports__export_id__resume_post": {
     security: "SessionCookie";
     path: { "export_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ResumeCatalogExportRequest"];
     responses: {
       200: unknown;
@@ -1372,8 +1484,8 @@ export interface operations {
   "list_catalog_imports_api_catalog_imports_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "page"?: number; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1383,8 +1495,8 @@ export interface operations {
   "upload_catalog_import_api_catalog_imports_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "Content-Length": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "Content-Length": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       202: unknown;
@@ -1394,8 +1506,8 @@ export interface operations {
   "create_import_from_export_api_catalog_imports_from_export_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["FromExportImportRequest"];
     responses: {
       201: unknown;
@@ -1405,8 +1517,8 @@ export interface operations {
   "get_catalog_import_api_catalog_imports__import_id__get": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1416,8 +1528,8 @@ export interface operations {
   "preview_catalog_import_api_catalog_imports__import_id__approval_preview_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ImportRevisionRequest"];
     responses: {
       200: unknown;
@@ -1427,8 +1539,8 @@ export interface operations {
   "approve_catalog_import_api_catalog_imports__import_id__approve_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ApproveImportRequest"];
     responses: {
       200: unknown;
@@ -1438,8 +1550,8 @@ export interface operations {
   "apply_catalog_decisions_api_catalog_imports__import_id__decisions_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ApplyDecisionsRequest"];
     responses: {
       200: unknown;
@@ -1449,8 +1561,8 @@ export interface operations {
   "download_catalog_import_file_api_catalog_imports__import_id__file_get": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1460,8 +1572,8 @@ export interface operations {
   "get_catalog_identity_owners_api_catalog_imports__import_id__identity_owners__row_key__get": {
     security: "SessionCookie";
     path: { "import_id": number; "row_key": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1471,8 +1583,8 @@ export interface operations {
   "rebase_catalog_import_api_catalog_imports__import_id__rebase_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RebaseImportRequest"];
     responses: {
       201: unknown;
@@ -1482,8 +1594,8 @@ export interface operations {
   "reject_catalog_import_api_catalog_imports__import_id__reject_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ImportReasonRequest"];
     responses: {
       200: unknown;
@@ -1493,8 +1605,8 @@ export interface operations {
   "resume_catalog_import_api_catalog_imports__import_id__resume_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ResumeImportRequest"];
     responses: {
       200: unknown;
@@ -1504,8 +1616,8 @@ export interface operations {
   "get_catalog_import_rows_api_catalog_imports__import_id__rows__section__get": {
     security: "SessionCookie";
     path: { "import_id": number; "section": "styles" | "skus" | "mappings" | "exceptions" | "evidence"; };
-    query: { "page"?: number; "page_size"?: number; "workflow_revision"?: number | null; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "page_size"?: number; "workflow_revision"?: number | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1515,8 +1627,8 @@ export interface operations {
   "reveal_draft_source_api_catalog_imports__import_id__source_identifiers__source_ref_id__get": {
     security: "SessionCookie";
     path: { "import_id": number; "source_ref_id": string; };
-    query: { "workflow_revision": number; };
-    headers: Record<string, never>;
+    query: { "workflow_revision": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1526,8 +1638,8 @@ export interface operations {
   "submit_catalog_import_api_catalog_imports__import_id__submit_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ImportRevisionRequest"];
     responses: {
       200: unknown;
@@ -1537,8 +1649,8 @@ export interface operations {
   "validate_catalog_import_api_catalog_imports__import_id__validate_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ImportRevisionRequest"];
     responses: {
       200: unknown;
@@ -1548,8 +1660,8 @@ export interface operations {
   "withdraw_catalog_import_api_catalog_imports__import_id__withdraw_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ImportReasonRequest"];
     responses: {
       200: unknown;
@@ -1559,8 +1671,8 @@ export interface operations {
   "current_platform_status_api_catalog_listing_sources_platform_status_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1570,8 +1682,8 @@ export interface operations {
   "style_platform_status_api_catalog_listing_sources_styles__style_id__status_get": {
     security: "SessionCookie";
     path: { "style_id": number | null; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1581,8 +1693,8 @@ export interface operations {
   "upload_listing_api_catalog_listing_sources_uploads_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "sku_policy"?: "legacy" | "style-color-size-v1"; };
-    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "Content-Length": string; "X-CSRF-Token"?: string | null; };
+    query: { "sku_policy"?: "legacy" | "style-color-size-v1"; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "Content-Length": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       201: unknown;
@@ -1592,8 +1704,8 @@ export interface operations {
   "detail_api_catalog_listing_sources__import_id__get": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: { "history_page"?: number; };
-    headers: Record<string, never>;
+    query: { "history_page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1603,8 +1715,8 @@ export interface operations {
   "compare_api_catalog_listing_sources__import_id__compare_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, number>;
     responses: {
       200: unknown;
@@ -1614,9 +1726,20 @@ export interface operations {
   "preview_api_catalog_listing_sources__import_id__preview_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ListingPreviewRequest"];
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "product_ownership_api_catalog_product_ownership_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "group"?: "pending" | "unassigned"; "page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
     responses: {
       200: unknown;
       422: components["schemas"]["ApiErrorResponse"];
@@ -1625,8 +1748,8 @@ export interface operations {
   "recent_sources_api_catalog_production_sources_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1636,8 +1759,8 @@ export interface operations {
   "create_api_catalog_production_sources_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CreateProductionSource"];
     responses: {
       200: unknown;
@@ -1647,8 +1770,8 @@ export interface operations {
   "capabilities_api_catalog_production_sources_capabilities_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -1658,8 +1781,8 @@ export interface operations {
   "parse_source_api_catalog_production_sources_parse_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ParseProductionSource"];
     responses: {
       200: Record<string, unknown>;
@@ -1669,8 +1792,8 @@ export interface operations {
   "preview_api_catalog_production_sources_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ProductionSource"];
     responses: {
       200: unknown;
@@ -1680,8 +1803,8 @@ export interface operations {
   "source_template_api_catalog_production_sources_template_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1691,8 +1814,8 @@ export interface operations {
   "rebase_api_catalog_production_sources__import_id__rebase_post": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RebaseProductionSource"];
     responses: {
       200: unknown;
@@ -1702,8 +1825,8 @@ export interface operations {
   "report_product_matching_api_catalog_report_matching__version_id__get": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1713,8 +1836,8 @@ export interface operations {
   "list_return_dedup_groups_api_catalog_return_dedup_groups_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "status"?: "unresolved" | "resolved" | "all"; "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "status"?: "unresolved" | "resolved" | "all"; "page"?: number; "page_size"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ReturnDedupGroupPageResponse"];
@@ -1724,8 +1847,8 @@ export interface operations {
   "decide_return_dedup_group_api_catalog_return_dedup_groups__group_id__decision_post": {
     security: "SessionCookie";
     path: { "group_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["ReturnDedupDecisionRequest"];
     responses: {
       200: components["schemas"]["ReturnDedupDecisionResponse"];
@@ -1735,8 +1858,8 @@ export interface operations {
   "reveal_approved_source_api_catalog_source_identifiers__source_ref_id__get": {
     security: "SessionCookie";
     path: { "source_ref_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1746,8 +1869,8 @@ export interface operations {
   "get_catalog_scope_api_catalog_source_scope_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["CatalogScopeStatusResponse"];
@@ -1757,8 +1880,8 @@ export interface operations {
   "confirm_catalog_scope_api_catalog_source_scope_confirm_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ConfirmCatalogScopeRequest"];
     responses: {
       200: components["schemas"]["CatalogScopeStatusResponse"];
@@ -1768,8 +1891,8 @@ export interface operations {
   "get_display_name_api_catalog_source_scope_display_name_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -1779,8 +1902,8 @@ export interface operations {
   "rename_display_name_api_catalog_source_scope_display_name_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RenameCatalogScopeRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -1790,8 +1913,8 @@ export interface operations {
   "preview_style_change_api_catalog_style_change_drafts__draft_id__get": {
     security: "SessionCookie";
     path: { "draft_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "ownership"?: "store" | "unassigned"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1801,8 +1924,8 @@ export interface operations {
   "approve_style_change_api_catalog_style_change_drafts__draft_id__approve_post": {
     security: "SessionCookie";
     path: { "draft_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "ownership"?: "store" | "unassigned"; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["StyleChangeApproveRequest"];
     responses: {
       200: unknown;
@@ -1812,8 +1935,8 @@ export interface operations {
   "list_catalog_styles_api_catalog_styles_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; "picker"?: boolean; "search"?: string; "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; "ownership"?: "store" | "unassigned"; "picker"?: boolean; "search"?: string; "page"?: number; "page_size"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1823,8 +1946,8 @@ export interface operations {
   "get_catalog_style_api_catalog_styles__style_id__get": {
     security: "SessionCookie";
     path: { "style_id": number; };
-    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; "picker"?: boolean; };
-    headers: Record<string, never>;
+    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; "ownership"?: "store" | "unassigned"; "picker"?: boolean; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1834,8 +1957,8 @@ export interface operations {
   "create_style_change_api_catalog_styles__style_id__change_drafts_post": {
     security: "SessionCookie";
     path: { "style_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "ownership"?: "store" | "unassigned"; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["StyleChangeDraftRequest"];
     responses: {
       200: unknown;
@@ -1845,9 +1968,31 @@ export interface operations {
   "list_catalog_name_suggestions_api_catalog_styles__style_id__name_suggestions_get": {
     security: "SessionCookie";
     path: { "style_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "ownership"?: "store" | "unassigned"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "confirm_product_ownership_api_catalog_styles__style_id__ownership_post": {
+    security: "SessionCookie";
+    path: { "style_id": number; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["OwnershipConfirm"];
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "preview_product_ownership_api_catalog_styles__style_id__ownership_preview_post": {
+    security: "SessionCookie";
+    path: { "style_id": number; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["OwnershipTarget"];
     responses: {
       200: unknown;
       422: components["schemas"]["ApiErrorResponse"];
@@ -1856,8 +2001,8 @@ export interface operations {
   "list_catalog_style_pending_items_api_catalog_styles__style_id__pending_items_get": {
     security: "SessionCookie";
     path: { "style_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "ownership"?: "store" | "unassigned"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1867,8 +2012,8 @@ export interface operations {
   "list_catalog_tasks_api_catalog_tasks_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "kind"?: "all" | "review" | "attention"; "status"?: string | null; "scope_id"?: number | null; "q"?: string; "page"?: number; "page_size"?: number; "updated_from"?: string | null; "updated_to"?: string | null; };
-    headers: Record<string, never>;
+    query: { "kind"?: "all" | "review" | "attention"; "status"?: string | null; "scope_id"?: number | null; "q"?: string; "page"?: number; "page_size"?: number; "updated_from"?: string | null; "updated_to"?: string | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1878,8 +2023,8 @@ export interface operations {
   "list_catalog_unmatched_api_catalog_unmatched_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "page"?: number; "page_size"?: number; "from"?: string | null; "to"?: string | null; "return_basis"?: "report_date" | "event_date"; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "page_size"?: number; "from"?: string | null; "to"?: string | null; "return_basis"?: "report_date" | "event_date"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1889,8 +2034,8 @@ export interface operations {
   "report_selection_save_api_catalog_unmatched_selection_candidates_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["SaveReportSelection"];
     responses: {
       200: unknown;
@@ -1900,8 +2045,8 @@ export interface operations {
   "report_selection_recheck_source_api_catalog_unmatched_selection_candidates__import_id__source_get": {
     security: "SessionCookie";
     path: { "import_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1911,8 +2056,8 @@ export interface operations {
   "report_selection_context_api_catalog_unmatched_selection_context_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ReportSource"];
     responses: {
       200: unknown;
@@ -1922,8 +2067,8 @@ export interface operations {
   "report_selection_preview_api_catalog_unmatched_selection_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ReportSelection"];
     responses: {
       200: unknown;
@@ -1933,8 +2078,8 @@ export interface operations {
   "list_catalog_variant_evidence_api_catalog_variants__sku_id__evidence_get": {
     security: "SessionCookie";
     path: { "sku_id": number; };
-    query: { "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "page_size"?: number; "ownership"?: "store" | "unassigned"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1944,8 +2089,8 @@ export interface operations {
   "list_catalog_variant_seller_skus_api_catalog_variants__sku_id__seller_skus_get": {
     security: "SessionCookie";
     path: { "sku_id": number; };
-    query: { "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "page_size"?: number; "ownership"?: "store" | "unassigned"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1955,8 +2100,8 @@ export interface operations {
   "list_catalog_versions_api_catalog_versions_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1966,8 +2111,8 @@ export interface operations {
   "get_catalog_version_diff_api_catalog_versions__version_id__diff_get": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -1977,8 +2122,8 @@ export interface operations {
   "restore_catalog_version_api_catalog_versions__version_id__restore_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RestoreCatalogVersionRequest"];
     responses: {
       200: unknown;
@@ -1989,7 +2134,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: Record<string, never>;
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -1999,8 +2144,8 @@ export interface operations {
   "daily_ledger_api_dashboard_daily_ledger_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from": string; "to": string; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["DailyLedgerResponse"];
@@ -2010,8 +2155,8 @@ export interface operations {
   "product_card_api_dashboard_product_card__style_code__get": {
     security: "SessionCookie";
     path: { "style_code": string; };
-    query: { "from": string; "to": string; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ProductCardResponse"];
@@ -2021,8 +2166,8 @@ export interface operations {
   "product_ledger_api_dashboard_product_ledger_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from": string; "to": string; "search"?: string | null; "sort"?: "sales" | "units_ordered" | "sessions" | "conversion_rate" | "return_quantity" | "published_days" | "latest_published_date" | "style_code" | "product_name"; "direction"?: "asc" | "desc"; "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "search"?: string | null; "sort"?: "sales" | "units_ordered" | "sessions" | "conversion_rate" | "return_quantity" | "published_days" | "latest_published_date" | "style_code" | "product_name"; "direction"?: "asc" | "desc"; "page"?: number; "page_size"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ProductLedgerResponse"];
@@ -2032,8 +2177,8 @@ export interface operations {
   "products_api_dashboard_products_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from": string; "to": string; "limit"?: number; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "limit"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ProductDashboard"];
@@ -2044,7 +2189,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: { "from_date": string; "to_date": string; "style_ids"?: Array<string>; "sku_ids"?: Array<string>; "return_basis"?: "event_date" | "report_date"; "dimension"?: "style" | "sku"; "include_inactive"?: boolean; "filter_reason"?: boolean; "reason_code"?: string | null; "view"?: "summary" | "previews" | "detail"; "page_size"?: number; "page"?: number; "offset"?: number; "source_key_id"?: string | null; "text_offset"?: number; "expected_snapshot"?: string | null; "read_reference"?: string | null; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ReturnCommentsResponse"];
@@ -2054,8 +2199,8 @@ export interface operations {
   "returns_api_dashboard_returns_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from": string; "to": string; "basis"?: "report_date" | "event_date"; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "basis"?: "report_date" | "event_date"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ReturnDashboard"];
@@ -2066,7 +2211,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: { "from"?: string | null; "to"?: string | null; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["SalesAvailabilityResponse"];
@@ -2077,7 +2222,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: { "style_id": string; "knowledge_base_id"?: string | null; "current_knowledge_revision"?: string | null; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["LinkResponse"];
@@ -2088,7 +2233,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["LinkConfirmation"];
     responses: {
       200: Record<string, unknown>;
@@ -2099,7 +2244,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: { "from": string; "to": string; "style_ids"?: Array<string> | null; "sku_ids"?: Array<string> | null; "fact_basis"?: "current" | "catalog_snapshot"; "return_basis"?: "event_date" | "report_date"; "catalog_version"?: string | null; "report_type"?: "business_report" | "return_report"; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["SalesRecordsResponse"];
@@ -2110,10 +2255,32 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: { "cycle"?: components["schemas"]["ReportCycle"]; "anchor_date": string; "as_of"?: string | null; "from_date"?: string | null; "to_date"?: string | null; "comparison"?: "previous" | "year_over_year" | "none"; "comparison_modes"?: Array<"previous" | "year_over_year"> | null; "comparison_dates"?: Array<string> | null; "trend_periods"?: number; "style_ids"?: Array<components["schemas"]["StableId"]> | null; "sku_ids"?: Array<components["schemas"]["StableId"]> | null; "dimension"?: "style" | "sku"; "return_basis"?: "event_date" | "report_date"; "ranking_limit"?: number; "include_inactive"?: boolean; "include_reason_rankings"?: boolean; "entity_trend"?: boolean; "include_return_sales_ratio"?: boolean; "entity_periods"?: "all" | "comparison"; "breakdown"?: "day" | "week" | "month" | "quarter" | null; "trend_basis"?: "calendar" | "same_elapsed"; "sections"?: Array<"summary" | "comparisons" | "trend" | "rankings" | "reasons" | "entities">; "expected_source"?: string | null; "view"?: "report" | "entities" | "sources" | "calendar" | "brief" | "quality" | "ranking"; "quality_filter"?: "all" | "missing" | "unmapped" | "excluded" | null; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; "ranking_by"?: "returns" | "reason" | "units"; "reason_code"?: string | null; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["SalesReportResponse"] | components["schemas"]["SalesReportSourcesResponse"] | components["schemas"]["SalesReportCalendarResponse"] | components["schemas"]["SalesReportQualityResponse"] | components["schemas"]["SalesReportBriefResponse"] | components["schemas"]["SalesReportRankingResponse"];
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "store_inventory_summary_api_dashboard_store_inventory_summary_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "store_ids": Array<number>; };
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "store_sales_summary_api_dashboard_store_sales_summary_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "store_ids": Array<number>; "from_date": string; "to_date": string; "return_basis"?: "event_date" | "report_date"; };
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
@@ -2121,7 +2288,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: { "from"?: string | null; "to"?: string | null; "category_id"?: number | null; "search"?: string | null; "style_ids"?: Array<string> | null; "sku_ids"?: Array<string> | null; "sort"?: "style_code" | "standard_name" | "units" | "sales" | "returns" | "sessions" | "conversion"; "direction"?: "asc" | "desc"; "page"?: number; "page_size"?: number; "catalog_version"?: string | null; "fact_basis"?: components["schemas"]["FactBasis"]; "return_basis"?: components["schemas"]["ReturnBasis"]; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["StyleLedgerResponse"];
@@ -2132,7 +2299,7 @@ export interface operations {
     security: "SessionCookie";
     path: Record<string, never>;
     query: Record<string, never>;
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["AnalyticsReadiness"];
@@ -2143,7 +2310,7 @@ export interface operations {
     security: "SessionCookie";
     path: { "style_id": string; };
     query: { "from": string; "to": string; "sku_id"?: string | null; "grain"?: "day" | "week" | "month" | "quarter" | "year"; "dimension"?: "total" | "color" | "size" | "sku"; "fact_basis"?: "current" | "catalog_snapshot"; "return_basis"?: "event_date" | "report_date"; "catalog_version"?: string | null; "include_source_fields"?: boolean; "report_type"?: "business_report" | "return_report"; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["SalesAnalysisResponse"];
@@ -2154,7 +2321,7 @@ export interface operations {
     security: "SessionCookie";
     path: { "style_id": string; };
     query: { "result_view"?: "summary" | "trend" | "breakdown"; "include_auxiliary"?: boolean; "include_source_fields"?: boolean; "from": string; "to": string; "sku_id"?: string | null; "grain"?: "day" | "week" | "month" | "quarter" | "year"; "dimension"?: "total" | "color" | "size" | "sku"; "fact_basis"?: "current" | "catalog_snapshot"; "return_basis"?: "event_date" | "report_date"; "catalog_version"?: string | null; "report_type"?: "business_report" | "return_report"; "page"?: number; "page_size"?: number; "expected_snapshot"?: string | null; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -2165,7 +2332,7 @@ export interface operations {
     security: "SessionCookie";
     path: { "style_id": string; };
     query: { "contract_version"?: number; "from"?: string | null; "to"?: string | null; "metric"?: components["schemas"]["MetricName"]; "dimension"?: components["schemas"]["SeriesDimension"]; "color_key"?: string | null; "series"?: string | null; "catalog_version"?: string | null; "fact_basis"?: components["schemas"]["FactBasis"]; "return_basis"?: components["schemas"]["ReturnBasis"]; };
-    headers: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["StyleCardResponse"];
@@ -2175,8 +2342,8 @@ export interface operations {
   "summary_api_dashboard_summary_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from": string; "to": string; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["DashboardSummary"];
@@ -2186,8 +2353,8 @@ export interface operations {
   "list_calendar_entries_api_data_calendar_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from": string; "to": string; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Array<components["schemas"]["CalendarEntryResponse"]>;
@@ -2197,8 +2364,8 @@ export interface operations {
   "list_calendar_days_api_data_calendar_days_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "from": string; "to": string; };
-    headers: Record<string, never>;
+    query: { "from": string; "to": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Array<components["schemas"]["CalendarDayResponse"]>;
@@ -2219,8 +2386,8 @@ export interface operations {
   "materialize_baseline_api_datasets_materialize_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["MaterializeBaselineRequest"];
     responses: {
       201: components["schemas"]["DraftMutationResponse"];
@@ -2230,8 +2397,8 @@ export interface operations {
   "preview_merge_conflicts_api_datasets_merge_preview_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "target_version_id": number; "source_kind": "parse_baseline" | "dataset_version"; "source_id": number; };
-    headers: Record<string, never>;
+    query: { "target_version_id": number; "source_kind": "parse_baseline" | "dataset_version"; "source_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["MergePreviewResponse"];
@@ -2241,8 +2408,8 @@ export interface operations {
   "publish_dataset_api_datasets__dataset_id__publish_post": {
     security: "SessionCookie";
     path: { "dataset_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["PublishRequest"];
     responses: {
       200: components["schemas"]["PublicationCommandResponse"];
@@ -2252,8 +2419,8 @@ export interface operations {
   "create_revision_api_datasets__dataset_id__revisions_post": {
     security: "SessionCookie";
     path: { "dataset_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CreateRevisionRequest"];
     responses: {
       201: components["schemas"]["DraftCommandResponse"];
@@ -2263,8 +2430,8 @@ export interface operations {
   "get_draft_head_api_drafts__version_id__get": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["DraftHeadResponse"];
@@ -2274,8 +2441,8 @@ export interface operations {
   "discard_draft_api_drafts__version_id__discard_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["DiscardDraftRequest"];
     responses: {
       200: components["schemas"]["DraftMutationResponse"];
@@ -2285,8 +2452,8 @@ export interface operations {
   "set_field_api_drafts__version_id__fields_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["SetFieldRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2296,8 +2463,8 @@ export interface operations {
   "restore_field_api_drafts__version_id__fields__field_name__restore_post": {
     security: "SessionCookie";
     path: { "version_id": number; "field_name": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RestoreFieldRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2307,8 +2474,8 @@ export interface operations {
   "review_issue_api_drafts__version_id__issues__issue_id__review_post": {
     security: "SessionCookie";
     path: { "version_id": number; "issue_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ReviewIssueRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2318,8 +2485,8 @@ export interface operations {
   "mark_ready_api_drafts__version_id__mark_ready_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["MarkReadyRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2329,8 +2496,8 @@ export interface operations {
   "create_note_api_drafts__version_id__notes_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CreateNoteRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2340,8 +2507,8 @@ export interface operations {
   "revise_note_api_drafts__version_id__notes__note_key__revisions_post": {
     security: "SessionCookie";
     path: { "version_id": number; "note_key": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ReviseNoteRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2351,8 +2518,8 @@ export interface operations {
   "reassign_draft_date_api_drafts__version_id__reassign_date_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ReassignDraftDateRequest"];
     responses: {
       200: components["schemas"]["DraftMutationResponse"];
@@ -2362,8 +2529,8 @@ export interface operations {
   "return_to_draft_api_drafts__version_id__return_to_draft_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ReturnToDraftRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2373,8 +2540,8 @@ export interface operations {
   "get_review_workspace_api_drafts__version_id__review_workspace_get": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: { "changed_only"?: boolean; "row_state"?: "active" | "excluded" | "deleted" | null; "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "changed_only"?: boolean; "row_state"?: "active" | "excluded" | "deleted" | null; "page"?: number; "page_size"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ReviewWorkspaceResponse"];
@@ -2384,8 +2551,8 @@ export interface operations {
   "add_row_api_drafts__version_id__rows_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["AddRowRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2395,8 +2562,8 @@ export interface operations {
   "change_row_state_api_drafts__version_id__rows__row_id__state_post": {
     security: "SessionCookie";
     path: { "version_id": number; "row_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ChangeRowStateRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2428,8 +2595,8 @@ export interface operations {
   "upload_import_api_imports_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_date"?: string | null; "site_config_version_id"?: number | null; };
-    headers: { "X-Original-Filename"?: string | null; "X-CSRF-Token"?: string | null; };
+    query: { "report_date"?: string | null; "site_config_version_id"?: number | null; "store_id"?: number | null; };
+    headers: { "X-Original-Filename"?: string | null; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Blob;
     responses: {
       201: components["schemas"]["UploadResponse"];
@@ -2439,8 +2606,8 @@ export interface operations {
   "list_batch_reviews_api_imports_batch_reviews_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "page"?: number; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -2450,8 +2617,8 @@ export interface operations {
   "create_preflight_api_imports_batch_reviews_preflight_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["PreflightRequest"];
     responses: {
       201: components["schemas"]["BatchReviewRunResponse"];
@@ -2461,8 +2628,8 @@ export interface operations {
   "get_batch_review_api_imports_batch_reviews__run_id__get": {
     security: "SessionCookie";
     path: { "run_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["BatchReviewRunResponse"];
@@ -2472,8 +2639,8 @@ export interface operations {
   "confirm_batch_review_api_imports_batch_reviews__run_id__confirm_post": {
     security: "SessionCookie";
     path: { "run_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ConfirmRequest"];
     responses: {
       200: components["schemas"]["BatchReviewRunResponse"];
@@ -2483,8 +2650,8 @@ export interface operations {
   "advance_batch_review_item_api_imports_batch_reviews__run_id__items__item_id__advance_post": {
     security: "SessionCookie";
     path: { "run_id": number; "item_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["BatchReviewItemResponse"];
@@ -2494,8 +2661,8 @@ export interface operations {
   "retry_batch_review_item_api_imports_batch_reviews__run_id__items__item_id__retry_post": {
     security: "SessionCookie";
     path: { "run_id": number; "item_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RevisionRequest"];
     responses: {
       200: components["schemas"]["BatchReviewRunResponse"];
@@ -2505,8 +2672,8 @@ export interface operations {
   "pause_batch_review_api_imports_batch_reviews__run_id__pause_post": {
     security: "SessionCookie";
     path: { "run_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RevisionRequest"];
     responses: {
       200: components["schemas"]["BatchReviewRunResponse"];
@@ -2516,8 +2683,8 @@ export interface operations {
   "resume_batch_review_api_imports_batch_reviews__run_id__resume_post": {
     security: "SessionCookie";
     path: { "run_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RevisionRequest"];
     responses: {
       200: components["schemas"]["BatchReviewRunResponse"];
@@ -2527,8 +2694,8 @@ export interface operations {
   "change_import_date_api_imports__batch_id__change_date_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ChangeDateRequest"];
     responses: {
       204: void;
@@ -2538,8 +2705,8 @@ export interface operations {
   "confirm_parse_api_imports__batch_id__confirm_parse_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ConfirmParseRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2549,8 +2716,8 @@ export interface operations {
   "inspect_import_api_imports__batch_id__inspect_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["InspectionResponse"];
@@ -2560,8 +2727,8 @@ export interface operations {
   "list_import_batch_notes_api_imports__batch_id__notes_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Array<components["schemas"]["ImportBatchNoteResponse"]>;
@@ -2571,8 +2738,8 @@ export interface operations {
   "create_import_batch_note_api_imports__batch_id__notes_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CreateImportBatchNoteRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2582,8 +2749,8 @@ export interface operations {
   "revise_import_batch_note_api_imports__batch_id__notes__note_key__revisions_post": {
     security: "SessionCookie";
     path: { "batch_id": number; "note_key": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ReviseImportBatchNoteRequest"];
     responses: {
       200: Record<string, unknown>;
@@ -2593,8 +2760,8 @@ export interface operations {
   "download_raw_file_api_imports__batch_id__raw_file_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Blob;
@@ -2604,8 +2771,8 @@ export interface operations {
   "preview_raw_file_api_imports__batch_id__raw_file_preview_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: { "encoding"?: "utf-8-sig" | "utf-8" | "windows-1252"; "row_limit"?: number; };
-    headers: Record<string, never>;
+    query: { "encoding"?: "utf-8-sig" | "utf-8" | "windows-1252"; "row_limit"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["RawFilePreviewResponse"];
@@ -2615,8 +2782,8 @@ export interface operations {
   "listing_api_manual_tables_batches_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "page"?: number; "kind"?: "inventory" | "orders" | "packing" | null; "target_url"?: string | null; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "kind"?: "inventory" | "orders" | "packing" | null; "target_url"?: string | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2626,8 +2793,8 @@ export interface operations {
   "upload_api_manual_tables_batches_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "kind": "inventory" | "orders" | "packing"; "filename": string; };
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "kind": "inventory" | "orders" | "packing"; "filename": string; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2637,8 +2804,8 @@ export interface operations {
   "detail_api_manual_tables_batches__batch_id__get": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2648,8 +2815,8 @@ export interface operations {
   "export_api_manual_tables_batches__batch_id__export_post": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ExportRequest"];
     responses: {
       200: unknown;
@@ -2659,8 +2826,8 @@ export interface operations {
   "handoff_api_manual_tables_batches__batch_id__handoff_post": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["HandoffCommand"];
     responses: {
       200: unknown;
@@ -2670,8 +2837,8 @@ export interface operations {
   "handoff_preview_api_manual_tables_batches__batch_id__handoff_preview_post": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["HandoffCommand"];
     responses: {
       200: unknown;
@@ -2681,8 +2848,8 @@ export interface operations {
   "history_api_manual_tables_batches__batch_id__history_get": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2692,8 +2859,8 @@ export interface operations {
   "operation_api_manual_tables_batches__batch_id__operations__token__get": {
     security: "SessionCookie";
     path: { "batch_id": string; "token": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2703,8 +2870,8 @@ export interface operations {
   "preview_api_manual_tables_batches__batch_id__preview_post": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["Command"];
     responses: {
       200: unknown;
@@ -2714,8 +2881,8 @@ export interface operations {
   "save_api_manual_tables_batches__batch_id__save_post": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["Command"];
     responses: {
       200: unknown;
@@ -2725,8 +2892,8 @@ export interface operations {
   "source_api_manual_tables_batches__batch_id__source_get": {
     security: "SessionCookie";
     path: { "batch_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2736,8 +2903,8 @@ export interface operations {
   "capabilities_api_manual_tables_capabilities_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -2747,8 +2914,8 @@ export interface operations {
   "catalog_api_manual_tables_catalog_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2758,8 +2925,8 @@ export interface operations {
   "compare_batches_api_manual_tables_compare_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ComparisonRequest"];
     responses: {
       200: unknown;
@@ -2769,8 +2936,8 @@ export interface operations {
   "sample_api_manual_tables_examples__kind__get": {
     security: "SessionCookie";
     path: { "kind": "inventory" | "orders" | "packing"; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2780,8 +2947,8 @@ export interface operations {
   "profile_list_api_manual_tables_profiles_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2791,8 +2958,8 @@ export interface operations {
   "profile_save_api_manual_tables_profiles_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "profile_id"?: string | null; };
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "profile_id"?: string | null; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ProfileRequest"];
     responses: {
       200: unknown;
@@ -2802,8 +2969,8 @@ export interface operations {
   "profile_save_api_manual_tables_profiles__profile_id__versions_post": {
     security: "SessionCookie";
     path: { "profile_id": string | null; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ProfileRequest"];
     responses: {
       200: unknown;
@@ -2813,8 +2980,8 @@ export interface operations {
   "result_api_production_commands__token__get": {
     security: "SessionCookie";
     path: { "token": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2824,8 +2991,8 @@ export interface operations {
   "factories_api_production_factories_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2835,8 +3002,8 @@ export interface operations {
   "create_factory_api_production_factories_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -2846,8 +3013,8 @@ export interface operations {
   "directory_detail_api_production_factories__entity_id__get": {
     security: "SessionCookie";
     path: { "entity_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2857,8 +3024,30 @@ export interface operations {
   "directory_save_api_production_factories__entity_id__put": {
     security: "SessionCookie";
     path: { "entity_id": number | null; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
+    requestBody: Record<string, unknown>;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "fba_warehouse_bindings_api_production_fba_warehouse_bindings_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "bind_fba_warehouse_api_production_fba_warehouse_bindings__entity_id__put": {
+    security: "SessionCookie";
+    path: { "entity_id": number; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -2868,8 +3057,8 @@ export interface operations {
   "batch_api_production_fba_batches__batch_id__get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2879,8 +3068,8 @@ export interface operations {
   "analyze_receiving_api_production_fba_batches__batch_id__analyze_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -2890,8 +3079,8 @@ export interface operations {
   "export_api_production_fba_batches__batch_id__export_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2901,8 +3090,8 @@ export interface operations {
   "original_api_production_fba_batches__batch_id__original_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2912,8 +3101,8 @@ export interface operations {
   "prepare_batch_api_production_fba_batches__batch_id__prepare_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -2923,8 +3112,8 @@ export interface operations {
   "reimport_api_production_fba_batches__batch_id__reimport_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2934,8 +3123,8 @@ export interface operations {
   "receiving_rows_api_production_fba_batches__batch_id__rows_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: { "analysis_id": string; "page"?: number; "q"?: string; "category"?: "all" | "MATCHED" | "INDEPENDENT" | "PROCESSED" | "REVIEW"; "kind"?: "rows" | "groups"; };
-    headers: Record<string, never>;
+    query: { "analysis_id": string; "page"?: number; "q"?: string; "category"?: "all" | "MATCHED" | "INDEPENDENT" | "PROCESSED" | "REVIEW"; "kind"?: "rows" | "groups"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2945,8 +3134,8 @@ export interface operations {
   "receiving_summary_api_production_fba_batches__batch_id__summary_get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2956,8 +3145,8 @@ export interface operations {
   "approved_products_api_production_fba_catalog_products_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_source_scope_id": number; };
-    headers: Record<string, never>;
+    query: { "report_source_scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2967,8 +3156,8 @@ export interface operations {
   "classifications_api_production_fba_classifications_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; "view"?: string; "reason_code"?: string; "sku_id"?: string; "page"?: number; "page_size"?: number; "from"?: string; "to"?: string; };
-    headers: Record<string, never>;
+    query: { "scope_id": number; "view"?: string; "reason_code"?: string; "sku_id"?: string; "page"?: number; "page_size"?: number; "from"?: string; "to"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -2978,8 +3167,8 @@ export interface operations {
   "command_api_production_fba_commands__command__post": {
     security: "SessionCookie";
     path: { "command": "receiving-save" | "receiving-decisions" | "receiving-analyze" | "receipt-confirm-groups" | "receipt-link" | "receipt-track-create" | "receipt-track-record" | "receipt-track-import" | "receipt-track-review" | "receipt-track-reverse" | "inventory-report" | "transit-settle" | "transit-reverse" | "scopes" | "extend-identities" | "tracking" | "references" | "dispatch-plan" | "unified-save" | "unified-confirm" | "batch-save" | "batch-confirm" | "batch-abandon" | "batch-history" | "actions" | "action-reverse" | "quality" | "classification-correct" | "stocktake"; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -2989,8 +3178,8 @@ export interface operations {
   "enable_sales_accounting_api_production_fba_daily_negative_enable_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "scope_id": number; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3000,8 +3189,8 @@ export interface operations {
   "preview_sales_accounting_api_production_fba_daily_sales_preview_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: Record<string, never>;
+    query: { "scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3011,8 +3200,8 @@ export interface operations {
   "published_daily_status_api_production_fba_daily_status_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_date": string; "report_type": "business_report" | "return_report"; };
-    headers: Record<string, never>;
+    query: { "report_date": string; "report_type": "business_report" | "return_report"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3022,8 +3211,8 @@ export interface operations {
   "update_daily_api_production_fba_daily_sync_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "scope_id": number; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -3033,8 +3222,8 @@ export interface operations {
   "upload_daily_api_production_fba_daily_uploads_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; "report_date": string; };
-    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "X-CSRF-Token"?: string | null; };
+    query: { "scope_id": number; "report_date": string; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -3044,8 +3233,8 @@ export interface operations {
   "inventory_report_preview_api_production_fba_inventory_report_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3055,8 +3244,8 @@ export interface operations {
   "inventory_reports_api_production_fba_inventory_reports_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: Record<string, never>;
+    query: { "scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3066,8 +3255,8 @@ export interface operations {
   "inventory_report_original_api_production_fba_inventory_reports__scope_id___report_id__original_get": {
     security: "SessionCookie";
     path: { "scope_id": number; "report_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3077,8 +3266,8 @@ export interface operations {
   "mapping_preview_api_production_fba_mapping_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_source_scope_id"?: number | null; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "report_source_scope_id"?: number | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3088,19 +3277,30 @@ export interface operations {
   "identity_original_api_production_fba_mapping_source__source_id__get": {
     security: "SessionCookie";
     path: { "source_id": string; };
-    query: { "report_source_scope_id": number; };
-    headers: Record<string, never>;
+    query: { "report_source_scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "opening_context_api_production_fba_opening_context_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "warehouse_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "receipt_tracking_api_production_fba_receipt_tracking_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; "tracking_id"?: number | null; "page"?: number; };
-    headers: Record<string, never>;
+    query: { "scope_id": number; "tracking_id"?: number | null; "page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3110,8 +3310,8 @@ export interface operations {
   "receiving_events_api_production_fba_receiving_events_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; "page"?: number; };
-    headers: Record<string, never>;
+    query: { "scope_id": number; "page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3121,8 +3321,8 @@ export interface operations {
   "receiving_template_api_production_fba_receiving_template_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3132,8 +3332,8 @@ export interface operations {
   "reconciliation_export_api_production_fba_reconciliation_export_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "scope_id": number; };
-    headers: Record<string, never>;
+    query: { "warehouse_id": number; "scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3143,8 +3343,8 @@ export interface operations {
   "snapshot_preview_api_production_fba_snapshot_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_source_scope_id": number; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "report_source_scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3154,8 +3354,8 @@ export interface operations {
   "state_api_production_fba_state_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "stock_projection"?: "full" | "balances"; "projection"?: "full" | "overview" | "movements"; "scope_id"?: number | null; "sku_id"?: number | null; "page"?: number; };
-    headers: Record<string, never>;
+    query: { "warehouse_id": number; "stock_projection"?: "full" | "balances"; "projection"?: "full" | "overview" | "movements"; "scope_id"?: number | null; "sku_id"?: number | null; "page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3165,8 +3365,8 @@ export interface operations {
   "transit_opening_api_production_fba_transit_opening_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; };
-    headers: Record<string, never>;
+    query: { "scope_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3176,8 +3376,8 @@ export interface operations {
   "upload_api_production_fba_uploads_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "scope_id": number; "prepare"?: boolean; "shipment_id"?: number | null; "analysis_mode"?: "legacy" | "auto"; };
-    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "X-CSRF-Token"?: string | null; };
+    query: { "scope_id": number; "prepare"?: boolean; "shipment_id"?: number | null; "analysis_mode"?: "legacy" | "auto"; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Original-Filename": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3187,8 +3387,8 @@ export interface operations {
   "confirm_preview_api_production_files_previews__preview_id__confirm_post": {
     security: "SessionCookie";
     path: { "preview_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3198,8 +3398,8 @@ export interface operations {
   "export_api_production_files__kind__export_get": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments" | "summary"; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3209,8 +3409,8 @@ export interface operations {
   "preview_api_production_files__kind__preview_post": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; };
-    query: { "mode": "create" | "correct"; "filename"?: string; "target_id"?: string; "reason"?: string; "manual_source_note"?: string; "overage_reason"?: string; "workbench_order"?: boolean; "factory_id"?: string; "receipt_warehouse_id"?: string; "receipt_owner_id"?: string; "destination"?: string; "destination_id"?: string; "destination_type"?: string; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "mode": "create" | "correct"; "filename"?: string; "target_id"?: string; "reason"?: string; "manual_source_note"?: string; "overage_reason"?: string; "workbench_order"?: boolean; "factory_id"?: string; "receipt_warehouse_id"?: string; "receipt_owner_id"?: string; "destination"?: string; "destination_id"?: string; "destination_type"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3220,8 +3420,8 @@ export interface operations {
   "template_api_production_files__kind__template_get": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; };
-    query: { "version"?: "v1" | "v2" | "v3" | "v4"; };
-    headers: Record<string, never>;
+    query: { "version"?: "v1" | "v2" | "v3" | "v4" | "v5"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3231,8 +3431,8 @@ export interface operations {
   "inventory_export_api_production_inventory_export_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "source_digest": string; "review_id"?: string | null; "revision"?: number | null; "source_only"?: boolean; "q"?: string; "focus"?: "" | "identity" | "quantity" | "extra"; };
-    headers: Record<string, never>;
+    query: { "source_digest": string; "review_id"?: string | null; "revision"?: number | null; "source_only"?: boolean; "q"?: string; "focus"?: "" | "identity" | "quantity" | "extra"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3242,8 +3442,8 @@ export interface operations {
   "inventory_start_api_production_inventory_reviews_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["StartReview"];
     responses: {
       200: unknown;
@@ -3253,8 +3453,8 @@ export interface operations {
   "inventory_current_api_production_inventory_reviews_current_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3264,8 +3464,8 @@ export interface operations {
   "inventory_detail_api_production_inventory_reviews__review_id__get": {
     security: "SessionCookie";
     path: { "review_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3275,8 +3475,8 @@ export interface operations {
   "inventory_save_api_production_inventory_reviews__review_id__commands_post": {
     security: "SessionCookie";
     path: { "review_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["SaveCommand"];
     responses: {
       200: unknown;
@@ -3286,8 +3486,8 @@ export interface operations {
   "inventory_history_api_production_inventory_reviews__review_id__history_get": {
     security: "SessionCookie";
     path: { "review_id": string; };
-    query: { "before_revision"?: number; "limit"?: number; };
-    headers: Record<string, never>;
+    query: { "before_revision"?: number; "limit"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3297,8 +3497,8 @@ export interface operations {
   "inventory_operation_api_production_inventory_reviews__review_id__operations__operation_id__get": {
     security: "SessionCookie";
     path: { "review_id": string; "operation_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3308,8 +3508,8 @@ export interface operations {
   "inventory_preview_api_production_inventory_reviews__review_id__preview_post": {
     security: "SessionCookie";
     path: { "review_id": string; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["PreviewCommand"];
     responses: {
       200: unknown;
@@ -3319,8 +3519,8 @@ export interface operations {
   "inventory_product_match_api_production_inventory_reviews__review_id__product_match_get": {
     security: "SessionCookie";
     path: { "review_id": string; };
-    query: { "expected_revision": number; "source_key": string; "size": "XS" | "S" | "M" | "L" | "XL" | "XXL" | "3XL"; };
-    headers: Record<string, never>;
+    query: { "expected_revision": number; "source_key": string; "size": "XS" | "S" | "M" | "L" | "XL" | "XXL" | "3XL"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3330,8 +3530,8 @@ export interface operations {
   "stocktake_snapshot_api_production_inventory_snapshot_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3341,8 +3541,8 @@ export interface operations {
   "dispatch_availability_api_production_inventory_availability_batch_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["DispatchAvailabilityInput"];
     responses: {
       200: unknown;
@@ -3352,8 +3552,8 @@ export interface operations {
   "count_exchange_export_api_production_inventory_count_exchange_export_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "owner_id": number; };
-    headers: Record<string, never>;
+    query: { "warehouse_id": number; "owner_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3363,8 +3563,8 @@ export interface operations {
   "count_exchange_preview_api_production_inventory_count_exchange_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "owner_id": number; "filename"?: string; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "warehouse_id": number; "owner_id": number; "filename"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3374,8 +3574,8 @@ export interface operations {
   "inventory_count_preview_api_production_inventory_count_table_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "owner_id": number; "filename"?: string; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "warehouse_id": number; "owner_id": number; "filename"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3385,8 +3585,8 @@ export interface operations {
   "inventory_count_template_api_production_inventory_count_table_template_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "owner_id": number; };
-    headers: Record<string, never>;
+    query: { "warehouse_id": number; "owner_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3396,8 +3596,8 @@ export interface operations {
   "destination_preview_api_production_inventory_destination_files_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "shipment_id": number; "filename": string; };
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "shipment_id": number; "filename": string; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3407,8 +3607,8 @@ export interface operations {
   "destination_template_api_production_inventory_destination_files_template_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "shipment_id": number; };
-    headers: Record<string, never>;
+    query: { "shipment_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3418,8 +3618,8 @@ export interface operations {
   "destination_export_api_production_inventory_destination_files__receipt_id__export_get": {
     security: "SessionCookie";
     path: { "receipt_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3429,8 +3629,8 @@ export interface operations {
   "destination_receipt_api_production_inventory_destination_receipts__receipt_id__get": {
     security: "SessionCookie";
     path: { "receipt_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3440,8 +3640,8 @@ export interface operations {
   "destination_original_api_production_inventory_destination_uploads__upload_id__original_get": {
     security: "SessionCookie";
     path: { "upload_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3451,8 +3651,8 @@ export interface operations {
   "stock_document_api_production_inventory_documents__document_id__get": {
     security: "SessionCookie";
     path: { "document_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3462,8 +3662,8 @@ export interface operations {
   "opening_table_parse_api_production_inventory_opening_table_parse_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "filename"?: string; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "filename"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3473,8 +3673,8 @@ export interface operations {
   "opening_table_source_api_production_inventory_opening_table_source__source_id__get": {
     security: "SessionCookie";
     path: { "source_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3484,8 +3684,8 @@ export interface operations {
   "opening_table_template_api_production_inventory_opening_table_template_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3495,8 +3695,8 @@ export interface operations {
   "stock_opening_api_production_inventory_openings__action__post": {
     security: "SessionCookie";
     path: { "action": "preview" | "confirm"; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3506,8 +3706,8 @@ export interface operations {
   "overview_sheet_api_production_inventory_overview_sheet_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3517,8 +3717,8 @@ export interface operations {
   "overview_sheet_details_api_production_inventory_overview_sheet_details_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3528,8 +3728,8 @@ export interface operations {
   "overview_sheet_export_api_production_inventory_overview_sheet_export_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3539,8 +3739,8 @@ export interface operations {
   "overview_sheet_options_api_production_inventory_overview_sheet_options_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3550,8 +3750,8 @@ export interface operations {
   "stock_read_api_production_inventory__resource__get": {
     security: "SessionCookie";
     path: { "resource": "availability" | "documents" | "loans" | "plans" | "forecast" | "history" | "reservations" | "holds" | "destination-state" | "transport-state" | "warehouse-transit" | "transit-batches" | "progress-chains" | "sku-locations" | "transport-summary" | "display-settings" | "destination-shipments" | "destination-receipts"; };
-    query: { "shipment_id"?: number | null; "sku_id"?: number | null; };
-    headers: Record<string, never>;
+    query: { "shipment_id"?: number | null; "sku_id"?: number | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3561,8 +3761,8 @@ export interface operations {
   "stock_create_api_production_inventory__resource__post": {
     security: "SessionCookie";
     path: { "resource": "display-settings" | "documents" | "reservations" | "holds" | "plans" | "destination-bindings" | "transport-records" | "transport-events" | "destination-receipts" | "destination-settlements"; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3572,8 +3772,8 @@ export interface operations {
   "stock_change_api_production_inventory__resource___document_id___action__post": {
     security: "SessionCookie";
     path: { "resource": "documents" | "reservations" | "holds" | "loans" | "plans" | "destination-receipts" | "destination-settlements" | "transport-records" | "transport-events"; "document_id": number; "action": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3583,8 +3783,8 @@ export interface operations {
   "production_correction_confirm_api_production_order_production_corrections_confirm_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ProductionCorrectionInput"];
     responses: {
       200: unknown;
@@ -3594,8 +3794,8 @@ export interface operations {
   "production_correction_preview_api_production_order_production_corrections_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ProductionCorrectionInput"];
     responses: {
       200: unknown;
@@ -3605,8 +3805,8 @@ export interface operations {
   "production_receipt_pending_api_production_order_production_receipt_pending_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3616,8 +3816,8 @@ export interface operations {
   "order_source_samples_api_production_order_source_drafts_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3627,8 +3827,8 @@ export interface operations {
   "order_source_detail_api_production_order_source_drafts__sample_id__get": {
     security: "SessionCookie";
     path: { "sample_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3638,8 +3838,8 @@ export interface operations {
   "order_source_save_api_production_order_source_drafts__sample_id__post": {
     security: "SessionCookie";
     path: { "sample_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["SaveSourceDraft"];
     responses: {
       200: unknown;
@@ -3649,8 +3849,8 @@ export interface operations {
   "workbench_table_preview_api_production_orders__document_id__tables__operation__preview_post": {
     security: "SessionCookie";
     path: { "document_id": number; "operation": "receipt" | "packing"; };
-    query: { "expected_revision": string; "filename"?: string; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "expected_revision": string; "filename"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3660,8 +3860,8 @@ export interface operations {
   "workbench_template_api_production_orders__document_id__tables__operation__template_get": {
     security: "SessionCookie";
     path: { "document_id": number; "operation": "receipt" | "packing"; };
-    query: { "expected_revision": string; };
-    headers: Record<string, never>;
+    query: { "expected_revision": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3671,8 +3871,8 @@ export interface operations {
   "order_table_export_api_production_orders__order_id__table_get": {
     security: "SessionCookie";
     path: { "order_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3682,8 +3882,8 @@ export interface operations {
   "production_status_presets_api_production_production_status_presets_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3693,8 +3893,8 @@ export interface operations {
   "save_production_status_presets_api_production_production_status_presets_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3704,8 +3904,8 @@ export interface operations {
   "receipt_batch_sources_api_production_receipt_batches_sources_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "orders": string; };
-    headers: Record<string, never>;
+    query: { "orders": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3715,8 +3915,8 @@ export interface operations {
   "receipt_batch_preview_api_production_receipt_batches_table_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "orders": string; "filename"?: string; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "orders": string; "filename"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3726,8 +3926,8 @@ export interface operations {
   "receipt_batch_template_api_production_receipt_batches_table_template_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "orders": string; };
-    headers: Record<string, never>;
+    query: { "orders": string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3737,8 +3937,8 @@ export interface operations {
   "shipment_source_detail_api_production_shipment_source_drafts__source_id__get": {
     security: "SessionCookie";
     path: { "source_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3748,8 +3948,8 @@ export interface operations {
   "shipment_source_save_api_production_shipment_source_drafts__source_id__post": {
     security: "SessionCookie";
     path: { "source_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["SavePackingDraft"];
     responses: {
       200: unknown;
@@ -3759,8 +3959,8 @@ export interface operations {
   "warehouse_dispatch_combine_api_production_shipments_table_combine_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["DispatchSourcesInput"];
     responses: {
       200: unknown;
@@ -3770,8 +3970,8 @@ export interface operations {
   "warehouse_dispatch_preview_api_production_shipments_table_preview_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "owner_id": number; "filename"?: string; "layout"?: "standard" | "packing_totals"; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "warehouse_id": number; "owner_id": number; "filename"?: string; "layout"?: "standard" | "packing_totals"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3781,8 +3981,8 @@ export interface operations {
   "warehouse_dispatch_review_save_api_production_shipments_table_reviews_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["DispatchReviewInput"];
     responses: {
       200: unknown;
@@ -3792,8 +3992,8 @@ export interface operations {
   "warehouse_dispatch_review_read_api_production_shipments_table_reviews__review_id__get": {
     security: "SessionCookie";
     path: { "review_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3803,8 +4003,8 @@ export interface operations {
   "warehouse_dispatch_original_api_production_shipments_table_sources__source_id__get": {
     security: "SessionCookie";
     path: { "source_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3814,8 +4014,8 @@ export interface operations {
   "warehouse_dispatch_template_api_production_shipments_table_template_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "warehouse_id": number; "owner_id": number; };
-    headers: Record<string, never>;
+    query: { "warehouse_id": number; "owner_id": number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3825,8 +4025,8 @@ export interface operations {
   "skus_api_production_skus_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "contract_version"?: number; "report_source_scope_id"?: number | null; };
-    headers: Record<string, never>;
+    query: { "contract_version"?: number; "all_stores"?: boolean; "report_source_scope_id"?: number | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3836,8 +4036,8 @@ export interface operations {
   "source_draft_list_api_production_source_drafts_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3847,8 +4047,8 @@ export interface operations {
   "source_draft_upload_api_production_source_drafts__kind__upload_post": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; };
-    query: { "filename"?: string; };
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "filename"?: string; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3858,8 +4058,8 @@ export interface operations {
   "source_check_api_production_sources__kind__check_post": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; };
-    query: Record<string, never>;
-    headers: { "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3869,8 +4069,8 @@ export interface operations {
   "summary_api_production_summary_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3880,8 +4080,8 @@ export interface operations {
   "table_baseline_read_api_production_table_baselines__baseline_id__get": {
     security: "SessionCookie";
     path: { "baseline_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3891,9 +4091,31 @@ export interface operations {
   "table_baseline_original_api_production_table_baselines__baseline_id__original_get": {
     security: "SessionCookie";
     path: { "baseline_id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "warehouse_access_api_production_warehouse_access_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "warehouse_access_save_api_production_warehouse_access__entity_id__put": {
+    security: "SessionCookie";
+    path: { "entity_id": number; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
+    requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
       422: components["schemas"]["ApiErrorResponse"];
@@ -3902,8 +4124,8 @@ export interface operations {
   "warehouses_api_production_warehouses_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3913,8 +4135,8 @@ export interface operations {
   "directory_save_api_production_warehouses_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "entity_id"?: number | null; };
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "entity_id"?: number | null; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3924,8 +4146,8 @@ export interface operations {
   "directory_detail_api_production_warehouses__entity_id__get": {
     security: "SessionCookie";
     path: { "entity_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3935,8 +4157,8 @@ export interface operations {
   "directory_save_api_production_warehouses__entity_id__put": {
     security: "SessionCookie";
     path: { "entity_id": number | null; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3946,8 +4168,8 @@ export interface operations {
   "workbench_api_production_workbench_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3957,8 +4179,8 @@ export interface operations {
   "list_documents_api_production__kind__get": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -3968,8 +4190,8 @@ export interface operations {
   "create_api_production__kind__post": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3979,8 +4201,8 @@ export interface operations {
   "delete_api_production__kind___document_id__delete": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; "document_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -3990,8 +4212,8 @@ export interface operations {
   "document_api_production__kind___document_id__get": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; "document_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "order_view"?: "store" | "factory"; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: unknown;
@@ -4001,8 +4223,8 @@ export interface operations {
   "update_api_production__kind___document_id__put": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; "document_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -4012,8 +4234,8 @@ export interface operations {
   "change_api_production__kind___document_id___action__post": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; "document_id": number; "action": "confirm" | "correct" | "void" | "demand-changes" | "close-tracking" | "reopen-tracking" | "allocation-corrections" | "production-progress" | "complete-production" | "reopen-production"; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;
     responses: {
       200: unknown;
@@ -4023,8 +4245,8 @@ export interface operations {
   "create_return_dedup_staging_api_publications_return_dedup_staging_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["ReturnDedupStagingRequest"];
     responses: {
       202: components["schemas"]["ReturnDedupStagingResponse"];
@@ -4034,8 +4256,8 @@ export interface operations {
   "get_return_dedup_staging_api_publications_return_dedup_staging__job_id__get": {
     security: "SessionCookie";
     path: { "job_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ReturnDedupStagingResponse"];
@@ -4045,8 +4267,8 @@ export interface operations {
   "retry_return_dedup_staging_api_publications_return_dedup_staging__job_id__retry_post": {
     security: "SessionCookie";
     path: { "job_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["ReturnDedupRetryRequest"];
     responses: {
       200: components["schemas"]["ReturnDedupStagingResponse"];
@@ -4056,8 +4278,8 @@ export interface operations {
   "preview_return_initialization_api_publications_return_initialization_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["ReturnInitializationPreview"];
@@ -4067,8 +4289,8 @@ export interface operations {
   "initialize_returns_api_publications_return_initialization_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; "X-Store-Id"?: number | null; };
     requestBody: components["schemas"]["ReturnInitializationRequest"];
     responses: {
       202: components["schemas"]["ReturnDedupStagingResponse"];
@@ -4078,8 +4300,8 @@ export interface operations {
   "export_published_details_api_published_details_export_csv_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_type": components["schemas"]["ReportType"]; "from": string; "to": string; "scope_token": string; "column_id": Array<string>; "search"?: string | null; "sort_column_id"?: string | null; "direction"?: "asc" | "desc"; "report_date"?: string | null; };
-    headers: Record<string, never>;
+    query: { "report_type": components["schemas"]["ReportType"]; "from": string; "to": string; "scope_token": string; "column_id": Array<string>; "search"?: string | null; "sort_column_id"?: string | null; "direction"?: "asc" | "desc"; "report_date"?: string | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Blob;
@@ -4092,8 +4314,8 @@ export interface operations {
   "published_details_range_api_published_details_range_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_type": components["schemas"]["ReportType"]; };
-    headers: Record<string, never>;
+    query: { "report_type": components["schemas"]["ReportType"]; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["PublishedRangeResponse"];
@@ -4106,8 +4328,8 @@ export interface operations {
   "published_detail_rows_api_published_details_rows_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_type": components["schemas"]["ReportType"]; "from": string; "to": string; "search"?: string | null; "sort_column_id"?: string | null; "direction"?: "asc" | "desc"; "page"?: number; "page_size"?: number; "scope_token"?: string | null; "report_date"?: string | null; };
-    headers: Record<string, never>;
+    query: { "report_type": components["schemas"]["ReportType"]; "from": string; "to": string; "search"?: string | null; "sort_column_id"?: string | null; "direction"?: "asc" | "desc"; "page"?: number; "page_size"?: number; "scope_token"?: string | null; "report_date"?: string | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["PublishedRowsResponse"];
@@ -4120,8 +4342,8 @@ export interface operations {
   "published_detail_summaries_api_published_details_summaries_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_type": components["schemas"]["ReportType"]; "from": string; "to": string; "search"?: string | null; "page"?: number; "page_size"?: number; "scope_token"?: string | null; };
-    headers: Record<string, never>;
+    query: { "report_type": components["schemas"]["ReportType"]; "from": string; "to": string; "search"?: string | null; "page"?: number; "page_size"?: number; "scope_token"?: string | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["PublishedSummaryResponse"];
@@ -4131,11 +4353,33 @@ export interface operations {
       500: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "store_choices_api_stores_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "current_store_api_stores_current_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "run_validation_api_validation_runs__version_id__post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["RunValidationRequest"];
     responses: {
       200: components["schemas"]["ValidationRunResponse"];
@@ -4145,8 +4389,8 @@ export interface operations {
   "list_versions_api_versions_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_date"?: string | null; "report_type"?: components["schemas"]["ReportType"] | null; "batch_review_run_id"?: number | null; };
-    headers: Record<string, never>;
+    query: { "report_date"?: string | null; "report_type"?: components["schemas"]["ReportType"] | null; "batch_review_run_id"?: number | null; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Array<components["schemas"]["VersionSummaryResponse"]>;
@@ -4156,8 +4400,8 @@ export interface operations {
   "get_version_api_versions__version_id__get": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["VersionDetailResponse"];
@@ -4167,8 +4411,8 @@ export interface operations {
   "get_version_rows_api_versions__version_id__rows_get": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: { "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "page_size"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Record<string, unknown>;
@@ -4178,8 +4422,8 @@ export interface operations {
   "get_date_workbench_api_workbench_dates__report_date__get": {
     security: "SessionCookie";
     path: { "report_date": string; };
-    query: { "report_type": components["schemas"]["ReportType"]; "page"?: number; "page_size"?: number; "search"?: string | null; "sort_column_id"?: string | null; "direction"?: "asc" | "desc"; "changed_only"?: boolean; };
-    headers: Record<string, never>;
+    query: { "report_type": components["schemas"]["ReportType"]; "page"?: number; "page_size"?: number; "search"?: string | null; "sort_column_id"?: string | null; "direction"?: "asc" | "desc"; "changed_only"?: boolean; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["DateWorkbenchResponse"];
@@ -4189,8 +4433,8 @@ export interface operations {
   "create_workbench_revision_api_workbench_dates__report_date___report_type__revision_post": {
     security: "SessionCookie";
     path: { "report_date": string; "report_type": "business_report" | "return_report"; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["CreateWorkbenchRevisionRequest"];
     responses: {
       201: components["schemas"]["WorkbenchRevisionResponse"];
@@ -4200,8 +4444,8 @@ export interface operations {
   "upload_workbench_import_api_workbench_imports_post": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: { "report_date"?: string | null; "expected_report_type"?: components["schemas"]["ReportType"] | null; };
-    headers: { "Idempotency-Key": string; "X-Original-Filename"?: string | null; "X-CSRF-Token"?: string | null; };
+    query: { "report_date"?: string | null; "expected_report_type"?: components["schemas"]["ReportType"] | null; "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Original-Filename"?: string | null; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Blob;
     responses: {
       200: components["schemas"]["WorkbenchImportResponse"];
@@ -4211,8 +4455,8 @@ export interface operations {
   "list_pending_workbench_imports_api_workbench_imports_pending_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: Array<components["schemas"]["WorkbenchImportResponse"]>;
@@ -4222,8 +4466,8 @@ export interface operations {
   "get_workbench_import_api_workbench_imports__batch_id__get": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["WorkbenchImportResponse"];
@@ -4233,8 +4477,8 @@ export interface operations {
   "confirm_workbench_import_api_workbench_imports__batch_id__confirm_post": {
     security: "SessionCookie";
     path: { "batch_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["ConfirmWorkbenchImportRequest"];
     responses: {
       200: components["schemas"]["WorkbenchImportResponse"];
@@ -4244,8 +4488,8 @@ export interface operations {
   "get_workbench_changes_api_workbench_versions__version_id__changes_get": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: { "page"?: number; "page_size"?: number; };
-    headers: Record<string, never>;
+    query: { "page"?: number; "page_size"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {
       200: components["schemas"]["WorkbenchChangePageResponse"];
@@ -4255,8 +4499,8 @@ export interface operations {
   "set_workbench_cell_api_workbench_versions__version_id__rows__row_id__cells__column_id__patch": {
     security: "SessionCookie";
     path: { "version_id": number; "row_id": number; "column_id": string; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["SetWorkbenchCellRequest"];
     responses: {
       200: components["schemas"]["WorkbenchCellMutationResponse"];
@@ -4266,8 +4510,8 @@ export interface operations {
   "undo_workbench_cell_api_workbench_versions__version_id__undo_post": {
     security: "SessionCookie";
     path: { "version_id": number; };
-    query: Record<string, never>;
-    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: components["schemas"]["UndoWorkbenchCellRequest"];
     responses: {
       200: components["schemas"]["WorkbenchCellMutationResponse"];

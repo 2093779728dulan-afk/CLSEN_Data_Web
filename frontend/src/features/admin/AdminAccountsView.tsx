@@ -5,7 +5,7 @@ import type { Principal } from "../../api/types";
 import { Button, Checkbox, Dialog, EmptyState, FormField, Input, PageHeader, Select, Skeleton, StatusBadge, StatusMessage, Table } from "../../design-system";
 import css from "./AdminAccountsView.module.css";
 
-export type AdminSection = "users" | "site" | "audit" | "maintenance" | "recovery";
+export type AdminSection = "users" | "stores" | "site" | "audit" | "maintenance" | "recovery";
 export type UserFormState = {
   displayName: string; email: string; password: string; roles: string[];
   status: UserResponse["status"]; username: string;
@@ -48,7 +48,7 @@ export function AdminWorkspaceHeader({ principal, section, onSectionChange }: { 
   return <>
     <PageHeader eyebrow="系统管理" title="管理员控制台" description="管理账号、报告口径与审核记录。每次变更保留历史。"
       actions={<aside aria-label="当前管理边界" className={css.operator}><StatusBadge label="管理员" tone="quiet" /><strong>{principal.display_name}</strong></aside>} />
-    <nav aria-label="管理员功能" className={css.navigation}>{([ ["users", "账号与角色"], ["site", "站点配置"], ["audit", "内部审计"], ["maintenance", "备份与任务"], ["recovery", "草稿恢复"] ] as const).map(([value, label]) =>
+    <nav aria-label="管理员功能" className={css.navigation}>{([ ["users", "账号与角色"], ["stores", "店铺管理"], ["site", "站点配置"], ["audit", "内部审计"], ["maintenance", "备份与任务"], ["recovery", "草稿恢复"] ] as const).map(([value, label]) =>
       <Button key={value} type="button" variant={section === value ? "secondary" : "quiet"} aria-current={section === value ? "page" : undefined} onClick={() => onSectionChange(value)}>{label}</Button>)}</nav>
   </>;
 }

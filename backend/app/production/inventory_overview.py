@@ -59,7 +59,7 @@ PRODUCTION_KEYS = {
     "production.received": "已入库",
 }
 STOCK_KEYS = {
-    "domestic": "广州成品仓",
+    "domestic": "国内仓",
     "available": "美国FBA可售",
     "transit": "美国FBA在途",
     "unsellable": "美国FBA不可售",
@@ -922,6 +922,13 @@ def read_sheet(
     ]
     source = load_sheet_source(settings, context, engine)
     catalog = production_skus(settings, context, engine)
+    if getattr(context, "store_id", None) is not None:
+        catalog = {
+            sku: item
+            for sku, item in catalog.items()
+            if item.get("store_attribution") == "BOUND"
+            and item.get("store_id") == str(context.store_id)
+        }
     if source is not None:
         source = reconcile_source_catalog(source, catalog)
     facts = (
@@ -2008,6 +2015,9 @@ def _evidence_column_label(sheet: dict[str, Any], key: str) -> str | None:
 def _column_title(sheet: dict[str, Any], key: str) -> str:
     if key == "sku":
         return "款号 / SKU"
+    if key == "domestic":
+        name = sheet.get("resolved_scope", {}).get("domestic", {}).get("warehouse_name")
+        return str(name or "").strip() or STOCK_KEYS[key]
     evidence_label = _evidence_column_label(sheet, key)
     if evidence_label:
         return evidence_label
@@ -2040,7 +2050,7 @@ def _sheet_headers(sheet: dict[str, Any], key: str) -> tuple[str, str, str]:
     if key in PRODUCTION_KEYS:
         return "未完成订单", f"截至 {as_of}", PRODUCTION_KEYS[key]
     if key == "domestic":
-        return f"库存 {as_of}", "成品仓库存", "广州成品仓"
+        return f"库存 {as_of}", "成品仓库存", _column_title(sheet, key)
     if key in STOCK_KEYS:
         return (
             "美国FBA",

@@ -73,7 +73,7 @@ it("keeps form unchanged when a preview belongs to a different warehouse owner",
 it("explicitly selects original packing totals without changing the standard template link",async()=>{
  const apply=vi.fn();const preview={...valid,kind:"packing",warehouse_id:"1",owner_id:"7",order_id:"",order_revision:"",rows:[{row:2,sku_id:"1001",order_line_id:"",units:"4"}],cartons:[],box_count:0};write.mockResolvedValue(preview);
  render(<OperationTableImport kind="packing" warehouse={{warehouse_id:"1",owner_id:"7"}} context="1:7" eligible={["1001"]} locked={false} onBusy={()=>undefined} onApply={apply}/>,{wrapper:({children})=><MemoryRouter><AuthzGenerationProvider boundary={{principalId:1,roles:["admin"],siteId:1,siteConfigVersionId:1}} onRevoked={()=>undefined}>{children}</AuthzGenerationProvider></MemoryRouter>});
- await userEvent.selectOptions(screen.getByLabelText("表格格式"),"packing_totals");expect(screen.getByText(/第一列作为SKU/)).toBeVisible();await upload();expect(write.mock.calls[0]?.[0]).toContain("layout=packing_totals");expect(screen.getByRole("link",{name:"下载出货模板"})).toHaveAttribute("href","/api/production/shipments/table/template?warehouse_id=1&owner_id=7");expect(apply).toHaveBeenCalledExactlyOnceWith(preview);
+ await userEvent.selectOptions(screen.getByLabelText("表格格式"),"packing_totals");expect(screen.getByText(/支持“总数量”表和旧版“箱1、箱2”表/)).toBeVisible();await upload();expect(write.mock.calls[0]?.[0]).toContain("layout=packing_totals");expect(screen.getByRole("link",{name:"下载出货模板"})).toHaveAttribute("href","/api/production/shipments/table/template?warehouse_id=1&owner_id=7");expect(apply).toHaveBeenCalledExactlyOnceWith(preview);
 });
 
 it("shows original row counts and located SKU issues without applying partial quantities",async()=>{
@@ -97,8 +97,8 @@ it.each([false, true])("shows original SKU quantities before registration and di
  expect(within(table).getByText("UNKNOWN-Blue-M")).toBeVisible();
  expect(within(table).getByText(readingError ? "待核" : "5")).toBeVisible();
  expect(screen.getByText(readingError ? "原单有内容待核对" : "原单读取完成")).toBeVisible();
- expect(screen.getByText(/后续出货校验/).closest("details")).not.toHaveAttribute("open");
- expect(screen.getByText(/SKU未建账/)).not.toBeVisible();
+ expect(screen.getByText(/后续出货校验/).closest("details")).toBeNull();
+ expect(screen.getByText(/SKU未建账/)).toBeVisible();
  expect(apply).not.toHaveBeenCalled();
  await userEvent.click(screen.getByRole("button",{name:"重新选择文件"}));
  expect(screen.queryByRole("table",{name:"原单商品明细"})).not.toBeInTheDocument();
