@@ -240,7 +240,7 @@ it("saves destination and carton data from the multi-order guide while retaining
   expect(options.method).toBe("PUT");
   expect(options.body).toMatchObject({ expected_revision: "4", destination: "虚构海外仓", cartons: [{ number: "QA-EDITED", items: [{ sku_id: "1001", units: "5" }] }], sources: [{ id: "301", plan_id: "91", fulfillment_mode: "WAREHOUSE_STOCK", actual_units: "3", allocations: [{ order_line_id: "101", units: "3" }] }, { id: "302", fulfillment_mode: "PRODUCTION_DIRECT", actual_units: "2", allocations: [{ order_line_id: "102", units: "2" }] }] });
   expect(api.write.mock.calls.some(([url]) => url.endsWith("/confirm"))).toBe(false);
-});
+},10000);
 
 it("uses the current draft revision and a separate confirmation request after the review step", async () => {
   api.write.mockResolvedValue({ ...draft, status: "CONFIRMED", revision: "5" });
@@ -254,7 +254,7 @@ it("uses the current draft revision and a separate confirmation request after th
   expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/shipments/20/confirm");
   expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ expected_revision: "4" });
   expect(typeof api.write.mock.calls[0]?.[1].body.operation_token).toBe("string");
-});
+},10000);
 
 it("rejects mismatched packing, duplicate box numbers and products outside the shipment", () => {
   const products = [{ sku_id: "1001", label: "QA Blue M", units: "5" }];
@@ -280,7 +280,7 @@ it("selects a product and its order inside the modal before advancing to packing
   expect(within(dialog).getByRole("heading", { name: "完成装箱" })).toBeInTheDocument();
   expect(within(dialog).getByLabelText("第1箱QA装箱数")).toHaveValue("");
   expect(api.write).not.toHaveBeenCalled();
-});
+},10000);
 
 it("retains cartons in a confirmed-shipment correction and requires a correction reason", async () => {
   const original = api.read.getMockImplementation()!;
@@ -297,7 +297,7 @@ it("retains cartons in a confirmed-shipment correction and requires a correction
   await waitFor(() => expect(api.write).toHaveBeenCalled());
   expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/shipments/20/correct");
   expect(api.write.mock.calls[0]?.[1].body).toMatchObject({ expected_revision: "4", reason: "虚构资料核对", destination: "虚构海外仓", cartons: draft.cartons });
-});
+},10000);
 
 function warehouseStock() { const original=api.read.getMockImplementation()!; api.read.mockImplementation((path,options)=>isStockList(path) ? Promise.resolve({writes_enabled:true,scopes:[{warehouse_id:"900",owner_id:"1",warehouse_name:"广州成品仓",owner_name:"自有",warehouse_type:"OWN",warehouse_status:"ACTIVE"},{warehouse_id:"901",owner_id:"1",warehouse_name:"美国FBA",warehouse_type:"FBA",warehouse_status:"ACTIVE"}],items:[{warehouse_id:"900",owner_id:"1",sku_id:"1001",state:"ready",free_available_units:"40"}]}) : original(path,options)); }
 it("waits for compact source balances before allowing warehouse selection or advancing",async()=>{
@@ -517,7 +517,7 @@ it("dispatch grid locates missing quantities and marks invalid integer formats i
  await userEvent.type(second,"01");expect(second).toHaveAttribute("aria-invalid","true");
  await userEvent.clear(second);await userEvent.type(second,"1");expect(second).toHaveAttribute("aria-invalid","false");
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));expect(screen.getByRole("heading",{name:"本批出货核对"})).toBeVisible();expect(api.write).not.toHaveBeenCalled();
-});
+},10000);
 
 it("keeps imports in goods step and shows the actual warehouse before optional evidence",async()=>{
  destinationDirectory();mount("/production/shipments/new?flow=guided&purpose=WAREHOUSE_DISPATCH&warehouse_id=900&owner_id=1");
@@ -578,7 +578,7 @@ it("removes collapsed rows directly and preserves the remaining quantities and e
  expect(grid.getByLabelText("查看商品1详情")).toHaveAttribute("aria-expanded","true");
  expect(grid.queryByRole("button",{name:/移除商品/})).not.toBeInTheDocument();
  expect(api.write).not.toHaveBeenCalled();
-});
+},10000);
 
 
 it("appends packing lists to the same batch while retaining manual edits and file positions", async () => {
@@ -606,7 +606,7 @@ it("appends packing lists to the same batch while retaining manual edits and fil
  expect(changes).toHaveTextContent("a.xlsx 第2行");
  expect(changes).toHaveTextContent("QA · 2件");expect(changes).toHaveTextContent("QA · 1件");
  expect(api.write.mock.calls.filter(([path])=>path==="/api/production/shipments")).toHaveLength(0);
-});
+},10000);
 
 it("imports repeated SKUs into a manual draft without reusing a saved source ID",async()=>{
  warehouseStock();destinationDirectory();

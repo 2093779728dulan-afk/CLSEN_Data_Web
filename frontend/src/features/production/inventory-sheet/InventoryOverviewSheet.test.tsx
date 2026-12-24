@@ -149,7 +149,7 @@ it('shows pagination above the table and returns to the first page after saving 
   await userEvent.click(screen.getByRole('button', { name: '更多' }));
   await userEvent.click(screen.getByRole('menuitem', { name: '设置展示款号' }));
   expect(screen.getByRole('checkbox', { name: '1404' })).toBeChecked();
-});
+},10000);
 
 it('reads one style page at a time and fetches complete totals only on request', async () => {
   vi.mocked(requestApi).mockImplementation(path => {

@@ -140,6 +140,9 @@ def test_fixture_cleanup_removes_grant_replacement_chain_before_source(
 ) -> None:
     case = catalog_snapshot_case
     scope_id = _confirm_scope(case)
+    unrelated_grants = case.dataset_case.scalar(
+        "SELECT COUNT(*) FROM analytics_mcp_grants WHERE site_id <> 1"
+    )
     previous: str | None = None
     with case.dataset_case.migration_engine.begin() as connection:
         for _ in range(2):
@@ -162,8 +165,24 @@ def test_fixture_cleanup_removes_grant_replacement_chain_before_source(
             )
             previous = grant_id
     _cleanup(case)
-    assert case.dataset_case.scalar("SELECT COUNT(*) FROM analytics_mcp_grants") == 0
-    assert case.dataset_case.scalar("SELECT COUNT(*) FROM report_source_scopes") == 0
+    assert (
+        case.dataset_case.scalar(
+            "SELECT COUNT(*) FROM analytics_mcp_grants WHERE site_id = 1"
+        )
+        == 0
+    )
+    assert (
+        case.dataset_case.scalar(
+            "SELECT COUNT(*) FROM report_source_scopes WHERE site_id = 1"
+        )
+        == 0
+    )
+    assert (
+        case.dataset_case.scalar(
+            "SELECT COUNT(*) FROM analytics_mcp_grants WHERE site_id <> 1"
+        )
+        == unrelated_grants
+    )
 
 
 def _seed_ready_dedup(

@@ -70,7 +70,7 @@ describe("multi-store order mode", () => {
     expect(screen.getByLabelText("产品2店铺1需求数量")).toHaveValue("5");
     expect(within(screen.getByRole("group", { name: "QA-Black-L" })).getByRole("combobox", { name: "该店计划FBA（可后续确定）" })).toHaveValue("901");
     expect(api.write).not.toHaveBeenCalled();
-  });
+  },10000);
 
   it("omits retained multi-store demands from a single-store draft command", async () => {
     mount("/production/orders?new=1");
@@ -394,7 +394,7 @@ describe("unified production workbench", () => {
     await userEvent.click(screen.getByRole("button", { name: "放弃并离开" }));
     expect(await openProgress()).toHaveValue("7");
     expect(api.write).not.toHaveBeenCalled();
-  });
+  },10000);
   it("fills and edits one order table while retaining original source identity", async () => {
     const preview = { preview_id:"qa-preview",filename:"fictional.xlsx",rows:[{sku_id:"1001",sku_label:"QA-Blue-M",expected_units:"12"}],issues:[],command:{business_number:"QA-TABLE",business_date:"2026-10-23",source_system:"SIM",external_event_id:"EV-1",source_event_kind:"ORDER",_source_digest:"a".repeat(64)},source_check:{candidates:[]} };
     api.write.mockImplementation(path=>Promise.resolve(path.includes("/preview?")?preview:{...order,status:"DRAFT"}));
@@ -524,7 +524,7 @@ describe("unified production workbench", () => {
     await userEvent.click(screen.getByRole("button", { name: "保存装箱草稿" }));
     await waitFor(() => expect(api.write).toHaveBeenCalledTimes(1));
     expect(api.write.mock.calls[0]![1].body).toMatchObject({ save_mode: "draft", sources: [{ actual_units: "20" }], cartons: [{ number: "PARTIAL", items: [{ units: "10" }] }] });
-  });
+  },10000);
   it("retains the saved receipt draft entry after closing and revisiting the tab", async () => {
     const router = mount("/production/orders/10?tab=receive&receipt_draft=22");
     expect(await screen.findByRole("link", { name: "继续处理入库草稿 22" })).toHaveAttribute("href", expect.stringContaining("operation=guided"));

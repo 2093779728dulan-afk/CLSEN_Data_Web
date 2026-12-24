@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "69d5f4d2d9ed07a198cb2e236afc654640d1d163",
-  "source_tree": "4d7ae151cfd8e06848eb4370aa4d1178e149331d",
+  "source_sha": "8d8a8fa4ca346f1386730c22e214a7ca6e22a389",
+  "source_tree": "d0fe2c69f2f87ef1521e5b8b2b29610b985709ee",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -2669,8 +2669,8 @@
     },
     {
       "path": "backend/tests/integration/test_catalog_snapshot_consistency.py",
-      "git_blob": "e86de900b3b8e580a0151bae48940e0ba8dafa83",
-      "sha256": "e0c60d9c731d7c3e2f6125c981e11d0fa9419d78c5b90f6f2998bc53db82aece"
+      "git_blob": "11ce797666300405bdaaa98b53cbad2a5ae3c6e6",
+      "sha256": "97a833b340c1eb5e40d480390840fbc31aa3d4ce2ac2dff852cdef52d3420868"
     },
     {
       "path": "backend/tests/integration/test_catalog_source_keys.py",
@@ -6499,8 +6499,8 @@
     },
     {
       "path": "frontend/src/features/production/DirectoryWorkspace.test.tsx",
-      "git_blob": "db7e3cd7b011bc5934e2f2f9336d6bb58fe520a1",
-      "sha256": "75f657ff50f69e77410b60f13811a29a943f315e540c5285cecde69b32a2e489"
+      "git_blob": "fad6f98b62d3c4678745c525f8cfa23f8b1f8461",
+      "sha256": "4c5600364a68ff534fe554220d3297217e0863a7f236c8812b56a16fe1781ac3"
     },
     {
       "path": "frontend/src/features/production/DirectoryWorkspace.tsx",
@@ -6904,8 +6904,8 @@
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.test.tsx",
-      "git_blob": "ec0b78f42f7621403302d2e2c1c7cda3b9aead6c",
-      "sha256": "4eac6797ae725a9b970f94a5af961830157bb75d2e60c172eac36e05de1d6683"
+      "git_blob": "455c255dbc3ac8e10ef499cb1a634ff1a48924e7",
+      "sha256": "385e1766b0ad13ea813b3d7c85bd5bda809677c33208f903628e92cc7ca6531c"
     },
     {
       "path": "frontend/src/features/production/OrderWorkbench.tsx",
@@ -7004,8 +7004,8 @@
     },
     {
       "path": "frontend/src/features/production/ProductionProgressOverview.test.tsx",
-      "git_blob": "7c805c0c848da28ef072aa56ec91c3f073746cad",
-      "sha256": "e91b03160584599badbe523329b9cfe0cd4e98ff7226edc851d98e56f359d383"
+      "git_blob": "2bd2179b5e2692e0e2868a97838de5ad0a1343e5",
+      "sha256": "692ca9a476b37111e9d59aee20a70dd0773b2f609575ce09fb70c0578c54f44b"
     },
     {
       "path": "frontend/src/features/production/ProductionProgressOverview.tsx",
@@ -7099,8 +7099,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "8e5494c1f0108f6210b0c342ddadf279ff38a13a",
-      "sha256": "66d53fdab109dd7f0101d65dc34bdfcbce0f989265fb82b248ae7de2e38136c8"
+      "git_blob": "d8244ec5855261d1443e0d605724acbc1b801e7d",
+      "sha256": "1bdb4dfb36ac564969961c48ad85d50d7ccc9849c1abef33e188e990851a48ae"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",
@@ -7374,8 +7374,8 @@
     },
     {
       "path": "frontend/src/features/production/inventory-sheet/InventoryOverviewSheet.test.tsx",
-      "git_blob": "c38ecee50a39833767995301c3f89f93b70a2fbc",
-      "sha256": "759fc3d21e208e7d56b19bafde703b40f6eb25c59e79df3195fa91a25634a3a2"
+      "git_blob": "4921215eb1a364f571d9fbdb8ec586e8a3564b73",
+      "sha256": "e8c06c6fe55d9bd78dde40a7ae3de212afde48551133e0b52992ef381dbff606"
     },
     {
       "path": "frontend/src/features/production/inventory-sheet/InventoryOverviewSheet.tsx",

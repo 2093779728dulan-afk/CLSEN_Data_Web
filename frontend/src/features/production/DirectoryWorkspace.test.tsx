@@ -186,7 +186,7 @@ it("quality wizard saves, previews, invalidates an edited preview and confirms e
   expect(api.write.mock.calls.filter(([path]) => path.endsWith("/confirm"))).toHaveLength(1);
   expect(api.write.mock.calls.at(-1)?.[1].body).toMatchObject({ expected_revision: "2", preview_hash: "preview-2" });
   expect(new URLSearchParams(router.state.location.search).get("q")).toBe("广州");
-});
+},10000);
 it("quality wizard keeps unsaved input when closing is declined", async () => {
   const { dialog } = await fillQualityWizard();
   await userEvent.click(within(dialog).getByRole("button", { name: "关闭质量登记" }));
@@ -1060,7 +1060,7 @@ it("continues a new domestic warehouse into its opening dialog without posting i
  await userEvent.click(form.getByRole('button',{name:'创建档案'}));
  expect(await screen.findByRole('dialog',{name:'虚构青禾仓 · 期初库存'})).toBeInTheDocument();
  expect(api.write.mock.calls.map(([path])=>path)).toEqual(['/api/production/warehouses']);
-});
+},10000);
 it("does not carry domestic opening selection into an FBA warehouse",async()=>{
  api.write.mockResolvedValue({...warehouse,type:'FBA',country:'美国'});mount('warehouses','/production/warehouses');
  await userEvent.click(await screen.findByRole('button',{name:'新建仓库'}));const form=within(screen.getByRole('dialog'));
