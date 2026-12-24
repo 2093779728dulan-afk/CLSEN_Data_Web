@@ -19,6 +19,7 @@ from app.api.dependencies import (
     SESSION_COOKIE_NAME,
     get_current_business_context,
     get_database_engine,
+    get_production_read_context,
     require_csrf_principal,
 )
 from app.api.errors import ApiError
@@ -40,9 +41,7 @@ def catalog_write_context(
     return context
 
 
-CatalogReadContext = Annotated[
-    CurrentSiteContext, Depends(get_current_business_context)
-]
+CatalogReadContext = Annotated[CurrentSiteContext, Depends(get_production_read_context)]
 CatalogWriteContext = Annotated[CurrentSiteContext, Depends(catalog_write_context)]
 CatalogEngine = Annotated[Engine, Depends(get_database_engine)]
 CatalogIdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
@@ -179,7 +178,6 @@ def catalog_error(error: Exception) -> ApiError:
             "工作簿中的文本字段被保存为数字。"
             "请将款号、身份编号等字段恢复为文本后上传。不要改动身份列。",
         )
-    code = getattr(error, "code", None)
     if not isinstance(code, str):
         return ApiError(
             500,

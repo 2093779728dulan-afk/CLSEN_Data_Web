@@ -15,8 +15,10 @@ from alembic import command
 from alembic.config import Config
 from app.analytics_mcp.access import McpAccess, grant_business_context, verify_token
 from app.api.dependencies import (
+    get_current_business_context,
     get_database_engine,
     get_database_session,
+    get_production_read_context,
     require_csrf_principal,
     require_principal,
 )
@@ -92,6 +94,11 @@ def store_api(alembic_config: Config, mysql_engine: Engine) -> Iterator[dict[str
         app.dependency_overrides[get_database_session] = session
         app.dependency_overrides[require_principal] = lambda: state["principal"]
         app.dependency_overrides[require_csrf_principal] = lambda: state["principal"]
+        # This rollback-only fixture substitutes authentication, while retaining
+        # the real store/scope resolver on its task-owned connection.
+        app.dependency_overrides[get_production_read_context] = (
+            get_current_business_context
+        )
         try:
             with TestClient(app) as client:
                 yield {

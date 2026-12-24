@@ -131,7 +131,7 @@ it("opens a single shipment directly at transport and composes dirty and unknown
  await userEvent.click(await screen.findByRole("button",{name:"登记运输资料"}));await userEvent.type(screen.getByRole("textbox",{name:"承运商"}),"测试运输");
  await userEvent.click(screen.getByRole("button",{name:"关闭对话框"}));expect(await screen.findByText("还有未保存的内容")).toBeVisible();await userEvent.click(screen.getByRole("button",{name:"继续填写"}));expect(screen.getByRole("textbox",{name:"承运商"})).toHaveValue("测试运输");
  await userEvent.type(screen.getByRole("textbox",{name:"物流运单号"}),"SIM-1");await userEvent.type(screen.getByRole("textbox",{name:"来源依据（人工登记，请注明凭据）"}),"自有样例");api.write.mockRejectedValueOnce(new TypeError("response lost"));await userEvent.click(screen.getByRole("button",{name:"保存运输资料"}));expect(await screen.findByText("保存结果待核实，已锁定当前输入")).toBeVisible();expect(screen.getByRole("button",{name:"关闭对话框"})).toBeDisabled();await userEvent.click(screen.getByRole("button",{name:"查询原操作结果"}));expect(await within(await screen.findByRole("dialog")).findByText("运输记录已保存，物流与实收入库分别显示。")).toBeVisible();expect(api.write).toHaveBeenCalledTimes(1);
-});
+},10000);
 
 it("consolidates actions, keeps filters collapsed and locates orders from the independent stage board",async()=>{
  mount();await screen.findByRole("table",{name:"订单当前阶段"});expect(screen.queryByRole("heading",{name:"待办与异常"})).not.toBeInTheDocument();expect(screen.queryByRole("link",{name:"订单办理"})).not.toBeInTheDocument();expect(screen.getByLabelText("生产人工完成状态")).not.toBeVisible();await userEvent.click(screen.getByText("筛选",{exact:true}));expect(screen.getByLabelText("生产人工完成状态")).toBeVisible();

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "504120a3ecaf9d48476e98acb888a1e7fdb877bd",
-  "source_tree": "a4cf313ac84c4150b374a5504318c51b23c9570a",
+  "source_sha": "ce3f4051945d534759e59cf36dfa3571793e8366",
+  "source_tree": "29d3fe0f4d056d26c2428614e4fbc1ee576be411",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -1109,8 +1109,8 @@
     },
     {
       "path": "backend/app/api/catalog_common.py",
-      "git_blob": "2dda3ff7e057a2090a52e6e8e6b8a8bd3bf7e845",
-      "sha256": "95bb7e5a7009a460edb3a89b2a4863cf8f1205076bbcf3a7dce217bb1b3f8a9c"
+      "git_blob": "3c1dc29c0757b9147aedacb5df2c30a1d9159221",
+      "sha256": "236b26678ddf7ed4b8a646cdfdca709c6deacab18676ec53175b1971832e36e8"
     },
     {
       "path": "backend/app/api/catalog_dedup.py",
@@ -2584,8 +2584,8 @@
     },
     {
       "path": "backend/tests/integration/test_business_stores.py",
-      "git_blob": "68d690b53f812666817c021a47f879e5fc23542e",
-      "sha256": "31da5a00afe69bb3330684a9f150490654c6dd8152e22697de7ec332ee1de061"
+      "git_blob": "53d3e164a1d8565f68084d1fe858f40e9031d580",
+      "sha256": "2d3b4025584af90af5bc986b7cf5148a3af05fb78f0f2d90e4a5d5353bd86086"
     },
     {
       "path": "backend/tests/integration/test_catalog_api_workflow.py",
@@ -2719,8 +2719,8 @@
     },
     {
       "path": "backend/tests/integration/test_legacy_product_analytics_compatibility.py",
-      "git_blob": "00ec6e69d6eeac70a055922c3ef39fe8717682e3",
-      "sha256": "02bf91eb290d38186586bd2434ee6f679a62f2fde220406c1e907e7c8bbc844c"
+      "git_blob": "51c8ce4cb13c2596a8d8bd32a2a481fac40d1910",
+      "sha256": "5a2fd767348737045581c9b3e7407f4915e650a0f679117090c3f029e4dcbe47"
     },
     {
       "path": "backend/tests/integration/test_migrations.py",
@@ -3194,8 +3194,8 @@
     },
     {
       "path": "backend/tests/unit/catalog/test_workbook.py",
-      "git_blob": "dbbceaa0cdb5c676897173250108f7274c81fc27",
-      "sha256": "b72eed5af5dcf82f4ae16a71f73403463d2b035db92e15ba26816a6d2162edbb"
+      "git_blob": "5da48fc7562a06c55a66adc2374725c07416f743",
+      "sha256": "b1df15916a616f546a183268ff875efac451ba7fe185bfd0d1743915fba6a101"
     },
     {
       "path": "backend/tests/unit/catalog/test_workflow.py",
@@ -7004,8 +7004,8 @@
     },
     {
       "path": "frontend/src/features/production/ProductionProgressOverview.test.tsx",
-      "git_blob": "5440200ff271d1cbc58665b792585a65b182950c",
-      "sha256": "a97369cb9297ab578ef95fe0f9246e12a523fd731a63e7a93f91648ddee51af0"
+      "git_blob": "7c805c0c848da28ef072aa56ec91c3f073746cad",
+      "sha256": "e91b03160584599badbe523329b9cfe0cd4e98ff7226edc851d98e56f359d383"
     },
     {
       "path": "frontend/src/features/production/ProductionProgressOverview.tsx",

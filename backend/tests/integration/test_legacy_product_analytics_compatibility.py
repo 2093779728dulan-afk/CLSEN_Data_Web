@@ -32,10 +32,11 @@ def test_legacy_card_success_adds_only_identity_headers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     expected = object()
+    selected_context = context_for_site()
 
     class FakeQueryService:
-        def __init__(self, _session: object) -> None:
-            pass
+        def __init__(self, _session: object, *, context: object) -> None:
+            assert context is selected_context
 
         def product_card(
             self,
@@ -47,11 +48,11 @@ def test_legacy_card_success_adds_only_identity_headers(
             assert from_date == to_date == date(2026, 8, 22)
             return expected
 
-    monkeypatch.setattr(dashboard, "_service", lambda _session: object())
+    monkeypatch.setattr(dashboard, "_service", lambda _session, _context: object())
     monkeypatch.setattr(dashboard, "ProductLedgerQueryService", FakeQueryService)
     response = Response()
     result = dashboard.product_card(
-        context=context_for_site(),
+        context=selected_context,
         style_code="2301",
         _principal=object(),  # type: ignore[arg-type]
         database_session=object(),  # type: ignore[arg-type]

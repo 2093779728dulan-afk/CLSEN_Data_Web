@@ -14,6 +14,17 @@ from app.catalog.workbook import (
     render_catalog_workbook,
     workbook_from_export_payload,
 )
+from sqlalchemy.exc import TimeoutError as SqlAlchemyTimeoutError
+
+
+def test_database_timeout_is_internal_error_without_sqlalchemy_code() -> None:
+    from app.api.catalog_common import catalog_error
+
+    error = catalog_error(SqlAlchemyTimeoutError("pool exhausted", code="3o7r"))
+    assert error.status_code == 500
+    detail = cast(dict[str, str], error.detail)
+    assert detail["code"] == "catalog_internal_error"
+    assert "pool exhausted" not in detail["message"]
 
 
 @pytest.mark.parametrize(
