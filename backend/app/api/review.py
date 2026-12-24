@@ -61,7 +61,12 @@ from app.review.types import (
 from app.validation.fields import FieldValue
 
 router = APIRouter(
-    dependencies=[Depends(require_report_path_scope)], prefix="/api", tags=["review"]
+    dependencies=[
+        Depends(require_roles("admin", "data_manager")),
+        Depends(require_report_path_scope),
+    ],
+    prefix="/api",
+    tags=["review"],
 )
 _Manager = Annotated[Principal, Depends(require_write_roles("admin", "data_manager"))]
 _ManagerRead = Annotated[Principal, Depends(require_roles("admin", "data_manager"))]

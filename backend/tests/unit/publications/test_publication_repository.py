@@ -1958,6 +1958,17 @@ class _RecoveryConnection:
     ) -> _Result:
         sql = " ".join(str(statement).split())
         self.executions.append(sql)
+        if "FROM daily_datasets" in sql:
+            assert _parameters is not None
+            return _Result(
+                {
+                    "id": _parameters["dataset_id"],
+                    "site_id": 1,
+                    "report_date": date(2026, 8, 9),
+                    "report_type": "business_report",
+                    "effective_scope_id": None,
+                }
+            )
         if "FROM publication_commands" in sql:
             return _Result(
                 {
@@ -2010,6 +2021,17 @@ class _CrossMoveRecoveryConnection:
     ) -> _Result:
         sql = " ".join(str(statement).split())
         self.executions.append(sql)
+        if "FROM daily_datasets" in sql:
+            assert _parameters is not None
+            return _Result(
+                {
+                    "id": _parameters["dataset_id"],
+                    "site_id": 1,
+                    "report_date": date(2026, 8, 9),
+                    "report_type": "business_report",
+                    "effective_scope_id": None,
+                }
+            )
         if "FROM publication_commands" in sql:
             command = (
                 _finalize_move_command()
@@ -2118,6 +2140,17 @@ class _MoveRevisionRecoveryConnection:
         command = _create_move_revision_command(
             action="cancel" if self.cancelled else "merge"
         )
+        if "FROM daily_datasets" in sql:
+            assert _parameters is not None
+            return _Result(
+                {
+                    "id": _parameters["dataset_id"],
+                    "site_id": 1,
+                    "report_date": date(2026, 8, 9),
+                    "report_type": "business_report",
+                    "effective_scope_id": None,
+                }
+            )
         if "FROM draft_operation_tokens" in sql:
             return _Result(
                 {

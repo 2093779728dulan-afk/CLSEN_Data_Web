@@ -19,6 +19,7 @@ from sqlalchemy.engine import Engine
 from app.api.dependencies import (
     get_current_report_context,
     get_database_engine,
+    require_roles,
     require_write_roles,
 )
 from app.api.errors import ApiError
@@ -54,7 +55,11 @@ from app.parsers.workflow import (
 from app.report_scope import validated_report_scope
 from app.site_context import CurrentSiteContext
 
-router = APIRouter(prefix="/api/imports", tags=["imports"])
+router = APIRouter(
+    dependencies=[Depends(require_roles("admin", "data_manager"))],
+    prefix="/api/imports",
+    tags=["imports"],
+)
 _AMAZON_US_SITE_CODE = "amazon_us"
 _Manager = Annotated[Principal, Depends(require_write_roles("admin", "data_manager"))]
 _Engine = Annotated[Engine, Depends(get_database_engine)]

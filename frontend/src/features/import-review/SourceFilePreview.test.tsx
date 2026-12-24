@@ -46,7 +46,7 @@ describe("SourceFilePreview", () => {
     expect(await screen.findByText("SECOND")).toBeVisible();
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith(
       "/api/imports/12/raw-file/preview?encoding=utf-8&row_limit=200",
-      { credentials: "same-origin" },
+      { credentials: "same-origin", headers: expect.any(Headers) as Headers },
     ));
   });
 });

@@ -207,7 +207,7 @@ it('retains source links and review fields with only the compact overview index'
   await userEvent.click(await screen.findByRole('button',{name:'1112-Black-L · SIM FBA · SIM owner · 查看明细'}));
   const dialog=await screen.findByRole('dialog',{name:'1112-Black-L'});
   await userEvent.click(within(dialog).getByText('来源与历史 · 1条库存记录'));
-  expect(dialog).toHaveTextContent('核对修订 3 · 货权状态 ASSIGNED');
+  expect(dialog).toHaveTextContent('核对修订 3');
   expect(dialog).toHaveTextContent('仓库表按正常可发库存登记');
   expect(dialog).toHaveTextContent('来源日期 2026-12-01 · FICTIONAL-SOURCE');
   expect(within(dialog).getByRole('link',{name:'查看来源资料'})).toHaveAttribute('href','/production/inventory?review=SIM%20review%2F1');

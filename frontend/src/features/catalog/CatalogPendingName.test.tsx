@@ -25,7 +25,7 @@ it("allows category preview with an empty name and never stores the display labe
   fireEvent.click(screen.getByRole("button", { name: "修改名称 / 分类" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "生成变更预览" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "生成变更预览" }));
-  await waitFor(() => expect(services.prepare).toHaveBeenCalledWith(style, 1, "", null));
+  await waitFor(() => expect(services.prepare).toHaveBeenCalledWith(style, 1, "", null, expect.stringMatching(/^[0-9a-f-]{36}$/)));
   expect(screen.getAllByText("名称待补")).toHaveLength(2);
 });
 

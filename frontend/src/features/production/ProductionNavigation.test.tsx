@@ -83,9 +83,9 @@ beforeEach(() => {
     if (path === "/api/production/inventory-reviews/current") return { review_id: null, source: stock, source_identity: "qa", can_manage: false };
     if (path.startsWith("/api/production/inventory-reviews/")) return { review_id: "qa-review", revision: 1, source: stock, effective: stock, can_manage: false };
     if (path.startsWith("/api/production/summary?")) return { expected_units: "100", actual_units: "70", difference_units: "30", shipment_period_filtered: false, items: [], skus: [] };
-    if (path === "/api/production/orders/101") return order;
+    if (path.startsWith("/api/production/orders/101")) return order;
     if (path.startsWith("/api/production/orders?") || path.startsWith("/api/production/shipments?")) return { items: [], page: 1, page_size: 20, total: 0 };
-    if (["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path)) return { items: [], scopes: [] };
+    if (["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path)) return { items: [], scopes: [{warehouse_id:"1",owner_id:"1",warehouse_name:"虚构库存仓1",warehouse_status:"ACTIVE",warehouse_type:"OWN",is_active:true}] };
     if (path.startsWith("/api/production/inventory/forecast?")) return { items: [], excluded_pending: [] };
     if (path.startsWith("/api/production/inventory/")) return { items: [] };
     throw new Error(`Unexpected fictional request: ${path}`);
@@ -127,7 +127,7 @@ describe("independent production pages", () => {
   });
   it("order receipt entry starts from the confirmed order without an independent order search", async () => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path: string) => path === "/api/production/orders/101" ? Promise.resolve({ ...order, received_units: "0" }) : ["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path) ? Promise.resolve({ items: [], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path) as Promise<unknown>);
+    api.read.mockImplementation((path: string) => path.startsWith("/api/production/orders/101") ? Promise.resolve({ ...order, received_units: "0" }) : ["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path) ? Promise.resolve({ items: [], scopes: [], writes_enabled: true, production_receipts_supported: true }) : original(path) as Promise<unknown>);
     const user = userEvent.setup(); mount("/production/orders/101");
     await user.click(await screen.findByRole("button", { name: "登记生产实收" }));
     await screen.findByRole("heading", { name: "从订单登记生产实收" });
@@ -142,7 +142,7 @@ describe("independent production pages", () => {
     { canWrite: true, supported: true, writes: true, status: "VOID" },
   ])("order receipt entry respects role, capability, write policy and source status: %j", async ({ canWrite, supported, writes, status }) => {
     const original = api.read.getMockImplementation()!;
-    api.read.mockImplementation((path: string) => path === "/api/production/orders/101" ? Promise.resolve({ ...order, status, received_units: "0" }) : ["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path) ? Promise.resolve({ items: [], scopes: [], writes_enabled: writes, production_receipts_supported: supported }) : original(path) as Promise<unknown>);
+    api.read.mockImplementation((path: string) => path.startsWith("/api/production/orders/101") ? Promise.resolve({ ...order, status, received_units: "0" }) : ["/api/production/inventory/availability", "/api/production/inventory/availability?projection=scopes", "/api/production/inventory/availability?projection=balances"].includes(path) ? Promise.resolve({ items: [], scopes: [], writes_enabled: writes, production_receipts_supported: supported }) : original(path) as Promise<unknown>);
     mount("/production/orders/101", canWrite);
     await screen.findByRole("heading", { name: order.business_number, level: 1 });
     expect(screen.queryByRole("button", { name: "登记生产实收" })).not.toBeInTheDocument();

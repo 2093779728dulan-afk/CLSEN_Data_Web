@@ -19,7 +19,10 @@ from app.api.errors import ApiError
 from app.auth.sessions import Principal
 
 router = APIRouter(
-    dependencies=[Depends(require_report_path_scope)],
+    dependencies=[
+        Depends(require_roles("admin", "data_manager")),
+        Depends(require_report_path_scope),
+    ],
     prefix="/api/drafts",
     tags=["drafts"],
 )

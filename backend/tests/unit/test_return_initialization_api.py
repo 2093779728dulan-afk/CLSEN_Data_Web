@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from app.api import publications
 from app.api.dependencies import (
-    get_current_site_context,
+    get_current_report_context,
     get_database_engine,
     get_session_service,
     require_principal,
@@ -30,7 +30,7 @@ def test_initialization_http_roles_csrf_and_site_context(
         csrf_token_hash=b"x" * 32,
     )
     app.dependency_overrides[require_principal] = lambda: principal
-    app.dependency_overrides[get_current_site_context] = lambda: _context(
+    app.dependency_overrides[get_current_report_context] = lambda: _context(
         "data_manager"
     )
     app.dependency_overrides[get_database_engine] = lambda: MagicMock()

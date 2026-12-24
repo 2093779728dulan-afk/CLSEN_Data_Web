@@ -39,7 +39,7 @@ def query_engine() -> Iterator[Engine]:
         """
         CREATE TABLE daily_datasets (
             id INTEGER PRIMARY KEY, site_id INTEGER, report_date DATE,
-            report_type TEXT
+            report_type TEXT, report_source_scope_id INTEGER
         )
         """,
         """
@@ -65,6 +65,8 @@ def query_engine() -> Iterator[Engine]:
         )
         """,
         "CREATE TABLE dataset_drafts (dataset_id INTEGER PRIMARY KEY)",
+        "CREATE TABLE report_dataset_scope_assignments "
+        "(dataset_id INTEGER, site_id INTEGER, report_source_scope_id INTEGER)",
     )
     with engine.begin() as connection:
         for statement in statements:
@@ -91,7 +93,7 @@ def query_engine() -> Iterator[Engine]:
         )
         connection.exec_driver_sql(
             """
-            INSERT INTO daily_datasets VALUES
+            INSERT INTO daily_datasets (id, site_id, report_date, report_type) VALUES
                 (10, 1, '2026-08-10', 'business_report'),
                 (20, 1, '2026-08-11', 'business_report')
             """
@@ -129,7 +131,10 @@ def _command_ids(engine: Engine) -> list[int]:
     with engine.connect() as connection:
         return [
             int(row["move_command_id"])
-            for row in connection.execute(_UNDOABLE_PUBLISHED_MOVES).mappings()
+            for row in connection.execute(
+                _UNDOABLE_PUBLISHED_MOVES,
+                {"selected_site": 1, "selected_scope": None},
+            ).mappings()
         ]
 
 

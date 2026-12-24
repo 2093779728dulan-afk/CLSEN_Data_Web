@@ -6,7 +6,12 @@ from typing import NoReturn, cast
 
 import pytest
 from app.api import review as review_api
-from app.api.dependencies import get_database_engine, require_csrf_principal
+from app.api.dependencies import (
+    get_database_engine,
+    require_csrf_principal,
+    require_principal,
+    require_report_path_scope,
+)
 from app.auth.sessions import Principal
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -186,6 +191,8 @@ def boundary_client(
     application = FastAPI()
     application.include_router(review_api.router)
     application.dependency_overrides[require_csrf_principal] = _principal
+    application.dependency_overrides[require_principal] = _principal
+    application.dependency_overrides[require_report_path_scope] = lambda: None
     application.dependency_overrides[get_database_engine] = lambda: engine
 
     with TestClient(application) as client:

@@ -10,7 +10,12 @@ from typing import Any, ClassVar, cast
 
 import pytest
 from app.api import published_details as published_api
-from app.api.dependencies import get_database_session, get_session_service
+from app.api.dependencies import (
+    get_current_report_context,
+    get_database_session,
+    get_session_service,
+    require_report_path_scope,
+)
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from app.config import Settings
@@ -35,6 +40,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
+from tests.site_context_support import context_for_site
 
 NOW = datetime(2026, 8, 17, 12, tzinfo=UTC)
 
@@ -128,7 +134,9 @@ class _FakeQueryService:
     last_scope: PublishedDetailScope | None = None
     failure: Exception | None = None
 
-    def __init__(self, database_session: Session, _codec: object) -> None:
+    def __init__(
+        self, database_session: Session, _codec: object, *, context: object
+    ) -> None:
         session = cast(_FakeSession, database_session)
         self.database_session = session
         type(self).sessions.append(session)
@@ -295,6 +303,10 @@ def api_client(
         principal,
         auth_sessions,
     )
+    application.dependency_overrides[get_current_report_context] = lambda: (
+        context_for_site(3, principal=principal)
+    )
+    application.dependency_overrides[require_report_path_scope] = lambda: None
     with TestClient(application, raise_server_exceptions=False) as client:
         client.cookies.set("clsen_session", "session-proof")
         yield client, session, auth_sessions
@@ -548,7 +560,7 @@ def test_cancelled_stream_closes_before_request_session_teardown() -> None:
 
     dependency = get_database_session(cast(SessionFactory, session_factory))
     owned_session = next(dependency)
-    service = _FakeQueryService(owned_session, object())
+    service = _FakeQueryService(owned_session, object(), context=context_for_site(3))
     stream = _FakeCsvExporter(service).stream_published_csv(
         _scope(_principal()),
         object(),

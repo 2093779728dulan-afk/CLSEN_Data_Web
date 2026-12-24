@@ -18,7 +18,7 @@ describe("analysis and AI access navigation ownership", () => {
   it.each(["/products", "/products/reports?cycle=month", "/products/daily?sku_ids=100", "/products/availability"])("keeps only business tabs on %s", path => {
     show(path);
     const nav = screen.getByRole("navigation", { name: "经营数据核对导航" });
-    expect(within(nav).getAllByRole("link").map(link => link.textContent)).toEqual(["经营总览", "数据明细", "实际供数范围"]);
+    expect(within(nav).getAllByRole("link").map(link => link.textContent)).toEqual(["经营总览", "数据明细", "实际供数范围", "多店汇总"]);
     expect(within(nav).queryByRole("link", { name: /接入|身份/ })).not.toBeInTheDocument();
     const main = screen.getByRole("navigation", { name: "工作区" });
     expect(within(main).getByRole("link", { name: "产品分析" })).toHaveAttribute("aria-current", "page");

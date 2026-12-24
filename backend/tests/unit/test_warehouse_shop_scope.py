@@ -17,7 +17,7 @@ def test_local_binding_does_not_classify_another_site_or_warehouse(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings: Any = MagicMock(production_inventory_source_root=str(tmp_path))
-    context: Any = MagicMock(site_id=1)
+    context: Any = MagicMock(site_id=1, store_id=None, report_source_scope_id=None)
     engine: Any = MagicMock()
     engine.url.database = "clsen_data_test_shop_scope"
     binding = {
@@ -62,7 +62,7 @@ def test_local_binding_does_not_classify_another_site_or_warehouse(
 def test_unready_publication_cannot_be_treated_as_an_approved_empty_shop() -> None:
     engine: Any = MagicMock()
     rows = engine.connect.return_value.__enter__.return_value.execute.return_value
-    context: Any = MagicMock(site_id=1)
+    context: Any = MagicMock(site_id=1, store_id=None, report_source_scope_id=None)
     for missing in ([], [{"current_catalog_version_id": None}]):
         rows.mappings.return_value.all.return_value = missing
         with pytest.raises(ApiError):

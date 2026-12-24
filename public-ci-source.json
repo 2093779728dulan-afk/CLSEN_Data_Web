@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "2e937160ae71cd4b4ae1a22cd5ff3e12d3a65f51",
-  "source_tree": "0174f31e1448457afaee1170329a9e180afba43d",
+  "source_sha": "b57b7ffeb575534e81a51a2e06a609e504cc72f2",
+  "source_tree": "d0925dd58e4b806c0381edc14e34a004c70b27fb",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -1169,8 +1169,8 @@
     },
     {
       "path": "backend/app/api/drafts.py",
-      "git_blob": "5069016df364ca7a1fe314802c7e30dfcd799ec8",
-      "sha256": "58f46c6d63e3f62c5129d4fea18668eafb215ede67d602cd600c2a07641aa706"
+      "git_blob": "45c1aa1e79f0dab674e59e87232ef754b9f238c1",
+      "sha256": "9da4da88ec3335de359fd356be95686eee334b1e67b60947c1c577b52e09c797"
     },
     {
       "path": "backend/app/api/errors.py",
@@ -1179,8 +1179,8 @@
     },
     {
       "path": "backend/app/api/imports.py",
-      "git_blob": "12075ac18127bfea8823ec2dfbed697bc54d6761",
-      "sha256": "96d349969d55e0503a338bcc4abb4bba17d1a209535bc15094b0f795c6d0f50b"
+      "git_blob": "c391bb3c376811621f4700e16faf0740fb4c321e",
+      "sha256": "686e471e190666999af36a91c803597a2ee0262155f9a3c359fac1f4e068b8a9"
     },
     {
       "path": "backend/app/api/maintenance.py",
@@ -1219,8 +1219,8 @@
     },
     {
       "path": "backend/app/api/review.py",
-      "git_blob": "2740e2374415ea1086335a3cff517801e5b2d960",
-      "sha256": "9a07aa98dfea5b95ef9970e41db2de16f122337e5a58a32b5b150de8ad5ec791"
+      "git_blob": "0fea55fc8fd85294794cfad4bd88f8a6d9b0b40a",
+      "sha256": "37f0c74e540c2dc07de99114f3958c2dfdd69809c1c3faa08fcc1544afeb521f"
     },
     {
       "path": "backend/app/api/review_workspace.py",
@@ -3389,8 +3389,8 @@
     },
     {
       "path": "backend/tests/unit/publications/test_publication_repository.py",
-      "git_blob": "c12ad529b14089bc2757068d354fb5bf8d9cde5d",
-      "sha256": "564e2de9bf3d64cd098cf82574688c910b94b4968b35c49f3a65078f9f57f77b"
+      "git_blob": "b401bf0413f43ef9c8fcea7a7cfdaecd99cf26d0",
+      "sha256": "6c927f1d50945af7cab3fb15519a3993b79b703f342e50c1142e935a547ecd04"
     },
     {
       "path": "backend/tests/unit/publications/test_publication_service.py",
@@ -3399,8 +3399,8 @@
     },
     {
       "path": "backend/tests/unit/publications/test_queries.py",
-      "git_blob": "9d56f3be08e702ece566d4904eb29ff7ea354ec1",
-      "sha256": "4ad87172407d331398ea965c15511b06c6951d1d93705757628496dd6ec94585"
+      "git_blob": "b8df3ff7294fe6f0df4991ba1203eb3fea1e6ac1",
+      "sha256": "c9378a678e740586cece276f15211e89fc2d9ecb7730b6e1d039ea4a320b574b"
     },
     {
       "path": "backend/tests/unit/publications/test_rules.py",
@@ -3439,8 +3439,8 @@
     },
     {
       "path": "backend/tests/unit/review/test_api_validation.py",
-      "git_blob": "2076a8fd248bf54ddbb1bb60eed594205bad2183",
-      "sha256": "2953e9220487daffdf38fb9616bfb600ae82b934ed485810401742271c822fad"
+      "git_blob": "172635dc5a3698bf5af43d518b42e20efed729d9",
+      "sha256": "38045456828e4638f2b39b76b5750bf56913ff44334637f0f6d0851c8a27e4b8"
     },
     {
       "path": "backend/tests/unit/review/test_repository.py",
@@ -3734,8 +3734,8 @@
     },
     {
       "path": "backend/tests/unit/test_production_read_context.py",
-      "git_blob": "63990003b18d38835ad01ed155546d90d62c8111",
-      "sha256": "548cf1f8eb55abc2e7c46924943793d85004aa1c4e46e78e8837af043a897b8b"
+      "git_blob": "de72206c85b2af808c40dbaf3aa7d7f1ba912179",
+      "sha256": "86db1079f5a57f8d94007db78ff3b0b0eae2b977e27bc93405f36411eb9e8ce5"
     },
     {
       "path": "backend/tests/unit/test_production_readonly_snapshots.py",
@@ -3764,8 +3764,8 @@
     },
     {
       "path": "backend/tests/unit/test_published_details_api.py",
-      "git_blob": "a442c9394819def323e6644f0b5ad703b562d336",
-      "sha256": "669132ae9cdd7a79e7b29994984cc8e4a0ef5797cd3e3c5bdea8a1f2ca3f320b"
+      "git_blob": "31257df2bbc01e8f4c0e46fe1ec28a20a288bca2",
+      "sha256": "e34de9fa40f5dd574495e6f97770de2e1088738e07b00ba32eb6bd1813c88372"
     },
     {
       "path": "backend/tests/unit/test_raw_files_api.py",
@@ -3779,8 +3779,8 @@
     },
     {
       "path": "backend/tests/unit/test_return_initialization_api.py",
-      "git_blob": "f67847cf21e3cd866b181cfdd2f23a482af66db1",
-      "sha256": "6a68086f27cbc9a0e2c8ef37b89134e21f1fa196f844f43355f850517b86e622"
+      "git_blob": "1c53a82a35824bbf42b4e332bbfca9bbcfda2d92",
+      "sha256": "04375f4592727bf0c7b0044bb21939180d4c13d9e16cc2054a5f9b0091f33222"
     },
     {
       "path": "backend/tests/unit/test_schema_preflight.py",
@@ -3819,8 +3819,8 @@
     },
     {
       "path": "backend/tests/unit/test_warehouse_shop_scope.py",
-      "git_blob": "3ee85f7e164361c385a4cd6374a3c0a8f66cd476",
-      "sha256": "15f35c3d1f4be344a24b5edb439df2143c1e0e6b788fe8f63d2e151db1771918"
+      "git_blob": "35bdc7ef90940494114885f2be689a444ea957b9",
+      "sha256": "a476be72273f88097a5b95abee3617c1d47bb49c8993d649217e46c88590ecaa"
     },
     {
       "path": "backend/tests/unit/test_workbench_report_context.py",
@@ -5744,8 +5744,8 @@
     },
     {
       "path": "frontend/src/features/catalog/CatalogPendingName.test.tsx",
-      "git_blob": "19767474671258b128b1b9e13b590bb345cbd66b",
-      "sha256": "36c60271ff505c94528377d3ed3388b71fc9e6e8180ad4b2f2cdf7d9822ea7b8"
+      "git_blob": "14a1bdf317414ab8832f9a93452944c5b89c87d4",
+      "sha256": "db289251dd9dbc4a0454239da023ba43bf03a75d10f0dfed1eb2b66f968df60b"
     },
     {
       "path": "frontend/src/features/catalog/CatalogPlatformStatus.tsx",
@@ -6334,8 +6334,8 @@
     },
     {
       "path": "frontend/src/features/import-review/SourceFilePreview.test.tsx",
-      "git_blob": "7e7ac07fa3f8ecab7a37ed498b3ef11073c88221",
-      "sha256": "c697e2b3649ba70979fe051dd0175dd7c00a5bd0af04f83b16b2235225582582"
+      "git_blob": "03d1739ca6c5861fc09e4be8eedb2a364db1a9ae",
+      "sha256": "5c9a0c2391bbb40c0add590fc7da5a1788cde496b1a4d672264dde580ec5e8cc"
     },
     {
       "path": "frontend/src/features/import-review/SourceFilePreview.tsx",
@@ -6499,8 +6499,8 @@
     },
     {
       "path": "frontend/src/features/production/DirectoryWorkspace.test.tsx",
-      "git_blob": "06ca0801f2a498fe2784745f08d141ae558f165d",
-      "sha256": "d9e360f8a809247f9f220c893edadb20fbbc6c7afaf20393a75a806566b20417"
+      "git_blob": "db7e3cd7b011bc5934e2f2f9336d6bb58fe520a1",
+      "sha256": "75f657ff50f69e77410b60f13811a29a943f315e540c5285cecde69b32a2e489"
     },
     {
       "path": "frontend/src/features/production/DirectoryWorkspace.tsx",
@@ -6729,8 +6729,8 @@
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.test.tsx",
-      "git_blob": "44b4a38b47563ba4c425292bc6b8e669b8e7a70f",
-      "sha256": "db46f53d3893e3df33ec08a9a464c2ada8177698768b99ff6016de41b03f80a4"
+      "git_blob": "e8069c4f9d1d93835478c1590bdb5a552d0bc46c",
+      "sha256": "16e7cc2c21851fdce5223c32859f95752a35530c1769454dcd285291120778e4"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.tsx",
@@ -6799,8 +6799,8 @@
     },
     {
       "path": "frontend/src/features/production/OperationExperience.test.tsx",
-      "git_blob": "158887e1de3124cf3ca0110c5db57487e19ef4c1",
-      "sha256": "e063e307688d5b2c0c4a4cc1ea31f10f20a9e89969252eac3dc73ff2d524acc6"
+      "git_blob": "b6b8bbe651b907a55fd4519b01f86587cc62b3f1",
+      "sha256": "d8e1ce6c2c0efe616966d7324c3fd4ac91465432973c7364eb93cc47d3325b13"
     },
     {
       "path": "frontend/src/features/production/OperationTableImport.test.tsx",
@@ -6959,8 +6959,8 @@
     },
     {
       "path": "frontend/src/features/production/ProductionNavigation.test.tsx",
-      "git_blob": "209f28681dca592298bef9943aec0c346fc3e1fe",
-      "sha256": "1b1a6f1e232bbdc7899e0a4743eedbf26b7fc14a8009444922f6a0b397d1e460"
+      "git_blob": "1db8698e4b74c4cb73956833cca895776221fbac",
+      "sha256": "6716da509f5cd26747d80a3bb6fbb8b3426e7a67047103952325f6cc2c01ad76"
     },
     {
       "path": "frontend/src/features/production/ProductionNavigation.tsx",
@@ -7129,8 +7129,8 @@
     },
     {
       "path": "frontend/src/features/production/SkuAcrossWarehouses.test.tsx",
-      "git_blob": "506f09845a4c6822c057f323abe01fdc4eb53f3a",
-      "sha256": "e9c3fedf0b95ae4c2c9b01027746290911c7e453ddc4cd25739d9d8a0dc16c4d"
+      "git_blob": "7ce96fdcc16fc7a69b89fe4e353e5d8ddf6afb55",
+      "sha256": "4182d87444e01f74d40dfac8f3b703ef9e49f3fd484b64ae790a0df75f2745a0"
     },
     {
       "path": "frontend/src/features/production/SkuAcrossWarehouses.tsx",
@@ -7819,8 +7819,8 @@
     },
     {
       "path": "frontend/src/features/products/SalesNavigation.test.tsx",
-      "git_blob": "7c3d7b4f8f5abb340b148c5e1f8bc523cea2a48a",
-      "sha256": "425a4aac276c21e5509f932c3b4656b316adf8869c20507ac8a52e2b729ac83e"
+      "git_blob": "cc841f02044656c727b5c50e69009a9993927791",
+      "sha256": "cf9fa933dff78b141d4f8f6111cbbd50e04e869dac7c8e3abd77dc2edceb50ae"
     },
     {
       "path": "frontend/src/features/products/SalesObjectPicker.tsx",
@@ -10549,8 +10549,8 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-catalog-product-list--batch-table-mobile.png",
-      "git_blob": "2ce6a9ce4204c62c419bdcc3f39fa6268e9d2277",
-      "sha256": "94c4677add6397821e6aedbc2aa0ecee9b649b7fb38f49cb61fc5dbb8fc34aad"
+      "git_blob": "a20ef5c786358a9739a658bb99c71246525a2f6f",
+      "sha256": "9f81d6c5a474f3a8e9be1c437f5939f8ebc3c5f2c40e735461827ff33c7c2438"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-catalog-product-list--batch-table-tablet.png",
@@ -11989,8 +11989,8 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-by-source-orders-mobile.png",
-      "git_blob": "7cf0a2abdad732eac060b1a8aad0de33bf1bfa7c",
-      "sha256": "dcf823f6efdab044eb18b78e8a139ad9989ccda83bae23591b4a8d2decb71b1b"
+      "git_blob": "4614423e2c4150a6495746c3046d0d32d264d896",
+      "sha256": "9f7358badd123b57c4875c1a23c73cf334a14e78776fd0e2354bd27fc23d093e"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--fba-by-source-orders-tablet.png",
@@ -12949,8 +12949,8 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-production--demand-history-mobile.png",
-      "git_blob": "78af812acfe2e1b0c14a5931605d9da13522f666",
-      "sha256": "06ee1efbd1d87fb13b987d724202b3277eec6691dfd5ebe5b63279d886ecd57b"
+      "git_blob": "e09bf631bcb3ad6874fd87bd48eb34f050c7527c",
+      "sha256": "d3d9372d3ba6c2971e39468613fcc435f927f7882f009faace2afbc8c512c43d"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-production--demand-history-tablet.png",
@@ -13009,8 +13009,8 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-production--order-detail-mobile.png",
-      "git_blob": "35f6aa679b6c94e7168b208a92cc914ac7184564",
-      "sha256": "2365bda8b208b0c87573566a0dd8595a272bce3752998c973797056ec8f57482"
+      "git_blob": "9a3a986f321bbe4536f221994a15f64e38e07b52",
+      "sha256": "b6f35156961767b8c3e993e1332b512f78f36eef551ee93a1db63e041527c193"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-production--order-detail-tablet.png",
@@ -18309,8 +18309,8 @@
     },
     {
       "path": "frontend/tests/storybook/visual-baseline-approval.json",
-      "git_blob": "6c715aaa19b580559e7b2d213b2b896d65842aa9",
-      "sha256": "a145b5795c42258460a988577964f24779f95b66f1ac8c4b28ba61959458da38"
+      "git_blob": "d3bd2db443fdc8b7a0481df4e47b3aae33ec147e",
+      "sha256": "1151f5c5696abb56fd6643255aca27c94dd4bb3b877666e0507f7f1106d6f8dd"
     },
     {
       "path": "frontend/tests/storybook/visual.spec.ts",
@@ -18664,8 +18664,8 @@
     },
     {
       "path": "tools/project_optimization_baseline.py",
-      "git_blob": "af659f936572585886f2aa84c55cb067f9479486",
-      "sha256": "556c9015ebf9b26c13c3cfc13a2c79c35e06d39543be95ccd1e62dd832410234"
+      "git_blob": "9b81fabce356c96863c38dfce23e861c07cccef3",
+      "sha256": "93dc381c052b66aa52e4cad5d8cb66207d870873db90f81067b9d8b5e134c580"
     },
     {
       "path": "tools/tests/__init__.py",
@@ -18679,8 +18679,8 @@
     },
     {
       "path": "tools/tests/test_project_optimization_baseline.py",
-      "git_blob": "755c713d4f57d1647e35d3e08582f6fb15495eab",
-      "sha256": "392b4a18c4449c5c8bdf812a19244e04f4a76fcb5fbb8e6a5edb78e0dd0fd023"
+      "git_blob": "858c23c676894b93a60659d4c89481882bd9cbec",
+      "sha256": "ea8bb8c35f3a75c33801d5a7f15d730b06b1d269d4783e3c0ab52a787873872e"
     },
     {
       "path": "tools/verify_golden_manifest.py",

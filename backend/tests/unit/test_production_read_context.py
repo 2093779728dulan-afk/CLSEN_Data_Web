@@ -54,6 +54,20 @@ def test_authentication_finishes_before_downstream_read(
         return context
 
     monkeypatch.setattr(deps, "resolve_current_site_context", resolve)
+
+    def resolve_business(
+        session: object,
+        *,
+        site: CurrentSiteContext,
+        principal: Principal,
+        store_id: int | None,
+    ) -> CurrentSiteContext:
+        assert site == context and principal.user_id == context.principal_user_id
+        assert store_id is None
+        events.append("store")
+        return site
+
+    monkeypatch.setattr(deps, "business_context", resolve_business)
     app = FastAPI()
     app.dependency_overrides[deps.get_session_factory] = lambda: cast(
         SessionFactory, OwnedSession

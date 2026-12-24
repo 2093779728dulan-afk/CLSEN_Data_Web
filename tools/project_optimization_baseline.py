@@ -67,6 +67,8 @@ _ENTRYPOINT_IDS = [
     "live-worker",
 ]
 _ROUTE_KINDS = {
+    "/stores": "permission-gated",
+    "/products/stores": "feature-gated",
     "/home": "feature-gated",
     "/production/*": "feature-gated",
     "/catalog/production-sources": "feature-gated",
@@ -96,6 +98,7 @@ _ROUTE_KINDS = {
     "/products/identities": "feature-gated",
 }
 _ROUTE_ROLES = {
+    "/stores": ["admin"],
     "/catalog/production-sources": ["admin", "data_manager"],
     "/catalog/imports/:import_id": ["admin", "data_manager"],
     "/catalog/unmatched": ["admin", "data_manager"],
@@ -370,7 +373,7 @@ _OWNER_ROLES = {
 }
 _ENTRYPOINTS_DIGEST = "0162b9a1d8126ecc81b1d72a9dc4e9965e1266499fe3684cb484706d417f31f6"
 # B includes the approved inventory home; earlier source snapshots retain their contract.
-_ROUTES_DIGEST = "efea3cd159dbbfb0a4e49a548b71023955b3fd16f6db8604a1261bb73aae092d"
+_ROUTES_DIGEST = "319eabac2ded9886f6ad56e3e52fe4570eb70ae7aee8f5c05cc142de04851b89"
 _QUEUES_DIGEST = "6931ccac3e30bacf0816eb28322a2dd3ec20dbbf309b2c052105da71796934dc"
 _MYSQL_HOSTED_EXCLUSIONS_DIGEST = (
     "928035e81f91f712a334915a5527580f8e9aabb934337058019d406523bb77fe"
@@ -441,7 +444,10 @@ def _validate_entrypoints(entries: object, repository_root: Path) -> None:
 
 def _validate_routes(routes: object) -> None:
     rows = _as_list(routes, "routes must be a list")
-    _require(len(rows) == len(_ROUTE_KINDS), "routes must contain 27 unique identities")
+    _require(
+        len(rows) == len(_ROUTE_KINDS),
+        f"routes must contain {len(_ROUTE_KINDS)} unique identities",
+    )
     paths: list[str] = []
     base_keys = {
         "path",

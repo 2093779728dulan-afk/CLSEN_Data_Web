@@ -33,7 +33,7 @@ function installWarehouseCenterMocks(options: { warehouses?: DirectoryRecord[]; 
     if (warehouseMatch) return warehouses.find(item => item.id === warehouseMatch[1]) || readyWarehouse;
     if (path.startsWith("/api/production/inventory/availability?")) return { items: stockItems, scopes: readyWarehouse.scopes, writes_enabled: true, opening_enabled: false, production_receipts_supported: true };
     if ((path === "/api/production/inventory/availability" || path === "/api/production/inventory/availability?projection=scopes")) return { items: stockItems, scopes: readyWarehouse.scopes, writes_enabled: true, production_receipts_supported: true };
-    if (path === "/api/production/skus?contract_version=2") return { items: catalogItems };
+    if (path.startsWith("/api/production/skus?contract_version=2")) return { items: catalogItems };
     if (path.startsWith("/api/production/inventory/documents?")) return { items: options.documents || [], limit: 200 };
     const movementMatch = path.match(/^\/api\/production\/inventory\/documents\/(\d+)$/);
     if (movementMatch) return (options.documents || []).find(item => (item as { id: string }).id === movementMatch[1]);
@@ -46,7 +46,7 @@ function installWarehouseCenterMocks(options: { warehouses?: DirectoryRecord[]; 
 function installShopStock(catalogVersion = "5:5", memberIds = ["1001", "1002"]) {
   installWarehouseCenterMocks({ warehouses: [{ ...readyWarehouse, inventory_product_scope: { state: "ready", warehouse_id: "1", report_source_scope_id: "7", catalog_version: "5:5", sku_ids: memberIds } }] });
   const original = api.read.getMockImplementation()!;
-  api.read.mockImplementation(path => path === "/api/production/skus?contract_version=2"
+  api.read.mockImplementation(path => path.startsWith("/api/production/skus?contract_version=2")
     ? Promise.resolve({ items: catalogItems.map(sku => ({ ...sku, catalog_version: catalogVersion })) }) : original(path));
 }
 it("opens warehouse profile without inventory or catalog reads, then loads stock in parallel", async () => {
@@ -85,7 +85,7 @@ it("partitions shop stock without new reads and preserves filters, detail and op
   const router = mount("warehouses", "/production/warehouses/1?owner=1");
   const table = await screen.findByRole("table", { name: "本仓款色尺码库存" });
   expect(screen.getByRole("button", { name: "广州店商品" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("6");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("6");
   expect(within(table).queryByText("White")).not.toBeInTheDocument();
   await userEvent.click(within(table).getByRole("button", { name: /Blue M 库存明细/ }));
   expect(screen.getByRole("region", { name: "规格库存明细" })).toBeInTheDocument();
@@ -94,7 +94,7 @@ it("partitions shop stock without new reads and preserves filters, detail and op
   expect(screen.queryByRole("region", { name: "规格库存明细" })).not.toBeInTheDocument();
   expect(within(table).getByText("White")).toBeInTheDocument();
   expect(within(table).queryByText("Blue")).not.toBeInTheDocument();
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("1");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("1");
   expect(api.read).toHaveBeenCalledTimes(reads);
   expect(api.write).not.toHaveBeenCalled();
   expect(new URLSearchParams(router.state.location.search).get("stock_goods")).toBe("other");
@@ -106,7 +106,7 @@ it("partitions shop stock without new reads and preserves filters, detail and op
   await userEvent.click(screen.getByRole("button", { name: "广州店商品" }));
   expect(screen.getByLabelText("搜索本仓款号、颜色或尺码")).toHaveValue("White");
   expect(within(table).getByText("没有匹配的商品")).toBeInTheDocument();
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("0");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("0");
   await act(async () => { await router.navigate(-1); });
   expect(screen.getByRole("button", { name: "其他成品" })).toHaveAttribute("aria-pressed", "true");
 });
@@ -115,7 +115,7 @@ it("keeps read-only filtering and treats an approved empty shop as a valid compl
   mount("warehouses", "/production/warehouses/1?stock_goods=other", false);
   const table = await screen.findByRole("table", { name: "本仓款色尺码库存" });
   expect(within(table).getByText("White")).toBeInTheDocument();
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("7");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("7");
   expect(screen.queryByRole("link", { name: "入库" })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "广州店商品" }));
   expect(within(table).getByText("没有匹配的商品")).toBeInTheDocument();
@@ -288,7 +288,7 @@ it("quality wizard resumes the saved draft after reload and checks its owner", a
 it("quality wizard never opens a resumed draft from another owner", async () => {
   installWarehouseCenterMocks({ documents: [{ id: "51", kind: "MOVE", warehouse_id: "1", owner_id: "9", status: "POSTED", revision: "2", business_date: "2026-10-26", reason: "其他货权", lines: [] }] });
   mount("warehouses", "/production/warehouses/1?tab=adjust&adjust_view=quality&operation=new&editor=1&wizard_draft=51");
-  await screen.findByText("单据不属于当前仓库及货主");
+  await screen.findByText("单据不属于当前仓库范围");
   expect(screen.queryByRole("dialog", { name: "登记质量变化" })).not.toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
 });
@@ -584,18 +584,18 @@ it("groups warehouse states and keeps owner context across the four workspace ta
 it("shows only on-hand quantities in the warehouse matrix and keeps availability in detail", async () => {
   installWarehouseCenterMocks(); mount("warehouses", "/production/warehouses/1?owner=1");
   const table = await screen.findByRole("table", { name: "本仓款色尺码库存" });
-  expect(within(table).getByRole("button", { name: "2301" })).toBeInTheDocument();
+  expect(within(table).getAllByRole("button", { name: "2301" })[0]!).toBeInTheDocument();
   expect(within(table).getByRole("columnheader", { name: "款号" })).toBeInTheDocument();
   expect(within(table).getByRole("columnheader", { name: "颜色" })).toBeInTheDocument();
   expect(screen.queryByText(/短袖T恤/)).not.toBeInTheDocument();
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("7");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("7");
   expect(screen.queryByText("当前可发")).not.toBeInTheDocument();
   expect(within(table).queryByText("可发")).not.toBeInTheDocument();
   expect(within(table).queryAllByText("—")).toHaveLength(0);
   expect(screen.queryByText(/“—”为未登记，0为明确零库存/)).not.toBeInTheDocument();
   await userEvent.click(within(table).getByRole("button", { name: "2301 Blue M 库存明细 SKU 1001" }));
   expect(screen.getByRole("region", { name: "规格库存明细" })).toHaveTextContent("在库4当前可发3合格4待检0次品0预留1冻结0");
-  await userEvent.click(within(table).getByRole("button", { name: "2301" }));
+  await userEvent.click(within(table).getAllByRole("button", { name: "2301" })[0]!);
   expect(within(table).getByText("2种颜色")).toBeInTheDocument();
   expect(within(table).getAllByLabelText("在库7件")).toHaveLength(2);
   expect(screen.queryByRole("region", { name: "规格库存明细" })).not.toBeInTheDocument();
@@ -661,7 +661,7 @@ it("filters loaded records by status and date and previews a draft before confir
 it("opens stocktake through the existing inventory draft workflow with a locked scope", async () => {
   installWarehouseCenterMocks(); mount("warehouses", "/production/warehouses/1?owner=1&tab=adjust&adjust_view=count&operation=new&editor=1");
   const dialog = await screen.findByRole("dialog", { name: "登记盘点" });
-  await waitFor(() => expect(dialog).toHaveTextContent("虚构广州仓 · 公司自有（虚构）"));
+  await waitFor(() => expect(dialog).toHaveTextContent("虚构广州仓"));
   expect(within(dialog).queryByLabelText(/^仓库/)).not.toBeInTheDocument();
   expect(within(dialog).getByRole("button", { name: "下一步" })).toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
@@ -787,7 +787,7 @@ it("rejects a shipment from another owner in the shared warehouse wizard", async
   const original = api.read.getMockImplementation()!;
   api.read.mockImplementation(path => path === "/api/production/orders/10" ? Promise.resolve(source) : path === "/api/production/shipments/21" ? Promise.resolve({ id: "21", status: "DRAFT", revision: "1", warehouse_id: "1", owner_id: "9" }) : original(path));
   mount("warehouses", "/production/warehouses/1?owner=1&tab=records&mode=ship&ship=1&source_order=10&shipment=21");
-  expect(await screen.findByText("发货批次不属于当前仓库及货主")).toBeInTheDocument();
+  expect(await screen.findByText("发货批次不属于当前仓库范围")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "下一步" })).not.toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
 });
@@ -797,7 +797,7 @@ it("does not expose confirmation for a shipment from another owner", async () =>
   const original = api.read.getMockImplementation()!;
   api.read.mockImplementation(path => path === "/api/production/shipments/21" ? Promise.resolve(shipment) : original(path));
   mount("warehouses", "/production/warehouses/1?owner=1&tab=records&mode=ship&shipment=21");
-  expect(await screen.findByText("发货批次不属于当前仓库及货主")).toBeInTheDocument();
+  expect(await screen.findByText("发货批次不属于当前仓库范围")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "核对并确认本出货草稿" })).not.toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
 });
@@ -941,10 +941,10 @@ it("filters stock reasons and restores scope without changing inventory", async 
   expect(within(table).getByText("筛选合计")).toBeInTheDocument();
   expect(within(table).queryByText("White")).not.toBeInTheDocument();
   expect(within(table).getAllByLabelText("在库6件")).toHaveLength(2);
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("6");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("6");
   await userEvent.click(screen.getByRole("button", { name: "全部规格" }));
   expect(within(table).getByText("White")).toBeInTheDocument();
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("7");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("7");
   expect(api.write).not.toHaveBeenCalled();
 });
 it("queries older warehouse records with scope, pagination, filters and URL restoration", async () => {
@@ -1088,27 +1088,33 @@ it("opens warehouse multi-order receipt with the current warehouse preselected a
 it("retains a warehouse owner choice when multiple owners are registered",async()=>{
  const second={...readyWarehouse.scopes![0]!,owner_id:"2",owner_name:"第二货主（虚构）"};
  installWarehouseCenterMocks({warehouses:[{...readyWarehouse,scopes:[...readyWarehouse.scopes!,second]}]});
- const router=mount("warehouses","/production/warehouses/1?owner=1&tab=profile");
- const select=await screen.findByRole("combobox",{name:"货主"});
- await userEvent.selectOptions(select,"2");
- expect(router.state.location.search).toContain("owner=2");await waitFor(()=>expect(screen.getByRole("combobox",{name:"货主"})).toHaveValue("2"));expect(api.write).not.toHaveBeenCalled();
+ const router=mount("warehouses","/production/warehouses/1?owner=2&tab=profile");
+ await screen.findByRole("heading",{name:"虚构广州仓"});
+ expect(screen.queryByRole("combobox",{name:"货主"})).not.toBeInTheDocument();
+ expect(router.state.location.search).toContain("owner=2");expect(api.write).not.toHaveBeenCalled();
 });
 it("does not hide an unresolved warehouse owner from an existing link",async()=>{
- installWarehouseCenterMocks();mount("warehouses","/production/warehouses/1?owner=9&tab=profile");
- expect(await screen.findByRole("combobox",{name:"货主"})).toHaveValue("9");
- expect(screen.getByRole("option",{name:"货权范围待核"})).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+ installWarehouseCenterMocks();const router=mount("warehouses","/production/warehouses/1?owner=9&tab=profile");
+ await screen.findByRole("heading",{name:"虚构广州仓"});
+ expect(screen.queryByRole("combobox",{name:"货主"})).not.toBeInTheDocument();
+ expect(router.state.location.search).toContain("owner=9");expect(api.write).not.toHaveBeenCalled();
 });
 
 it("formal store selection keeps the complete shared warehouse balance visible", async () => {
   setBusinessStore(11);
   installShopStock();
+  const read=api.read.getMockImplementation()!;
+  api.read.mockImplementation(async (path,options)=>{
+    const value=await read(path,options) as {items?:Record<string,unknown>[]};
+    return path.includes("inventory/availability?") ? {...value,items:value.items?.map(item=>({...item,product_attribution:item.sku_id==="1003"?"UNASSIGNED":"BOUND",product_store_id:item.sku_id==="1003"?null:"11",product_store_name:"广州店"}))} : value;
+  });
   mount("warehouses", "/production/warehouses/1?owner=1");
   const table = await screen.findByRole("table", { name: "本仓款色尺码库存" });
-  expect(screen.getByRole("button", { name: "全部共同库存" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "全仓" })).toHaveAttribute("aria-pressed", "true");
   expect(within(table).getByText("White")).toBeVisible();
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("7");
-  await userEvent.click(screen.getByRole("button", { name: "当前店铺已关联商品" }));
-  expect(screen.getByText("在库", { selector: "span" }).parentElement).toHaveTextContent("6");
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("7");
+  await userEvent.click(screen.getByRole("button", { name: "广州店" }));
+  expect(screen.getByLabelText("库存数量汇总")).toHaveTextContent("6");
   expect(api.write).not.toHaveBeenCalled();
 });
 
