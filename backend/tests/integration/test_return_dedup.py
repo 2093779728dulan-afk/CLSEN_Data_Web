@@ -32,10 +32,14 @@ from app.publications.service import PublicationService
 from app.site_context import CurrentSiteContext, resolve_current_site_context
 from sqlalchemy.orm import Session
 
+from tests.integration.dataset_test_support import _delete_case_content
 from tests.integration.dataset_test_support import (
     dataset_case as _dataset_case,  # noqa: F401
 )
-from tests.integration.publication_test_support import PublicationIntegrationCase
+from tests.integration.publication_test_support import (
+    PublicationIntegrationCase,
+    _cleanup_publication_records,
+)
 from tests.integration.publication_test_support import (
     publication_case as _publication_case,  # noqa: F401
 )
@@ -174,6 +178,7 @@ def _publication_service(case: PublicationIntegrationCase) -> PublicationService
 
 
 def _cleanup(case: PublicationIntegrationCase) -> None:
+    _cleanup_publication_records(case.dataset_case)
     with case.dataset_case.migration_engine.begin() as connection:
         for statement in (
             "DELETE FROM return_dedup_snapshot_groups",
@@ -189,7 +194,6 @@ def _cleanup(case: PublicationIntegrationCase) -> None:
             "DELETE FROM catalog_audit_events WHERE site_id = 1",
             "DELETE FROM catalog_command_effects WHERE site_id = 1",
             "DELETE FROM catalog_command_claims WHERE site_id = 1",
-            "DELETE FROM report_source_scopes WHERE site_id = 1",
         ):
             if statement == "__delete_return_dedup_snapshots__":
                 while connection.scalar(
@@ -210,6 +214,10 @@ def _cleanup(case: PublicationIntegrationCase) -> None:
                         raise AssertionError("dedup snapshot cleanup made no progress")
                 continue
             connection.execute(sa.text(statement))
+        _delete_case_content(connection, case.dataset_case)
+        connection.execute(
+            sa.text("DELETE FROM report_source_scopes WHERE site_id = 1")
+        )
         connection.execute(
             sa.text(
                 """

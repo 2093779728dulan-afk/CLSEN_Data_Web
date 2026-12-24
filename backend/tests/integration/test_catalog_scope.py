@@ -28,7 +28,11 @@ from app.site_context import CurrentSiteContext, resolve_current_site_context
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from tests.integration.dataset_test_support import NOW, DatasetIntegrationCase
+from tests.integration.dataset_test_support import (
+    NOW,
+    DatasetIntegrationCase,
+    _delete_case_content,
+)
 from tests.integration.dataset_test_support import (
     dataset_case as _dataset_case,  # noqa: F401 - registers the shared fixture
 )
@@ -184,6 +188,8 @@ def _cleanup_catalog_scope(case: DatasetIntegrationCase) -> None:
         connection.execute(
             sa.text("DELETE FROM catalog_command_claims WHERE site_id = 1")
         )
+        # Immutable source references must be removed before their scope.
+        _delete_case_content(connection, case)
         connection.execute(
             sa.text("DELETE FROM report_source_scopes WHERE site_id = 1")
         )

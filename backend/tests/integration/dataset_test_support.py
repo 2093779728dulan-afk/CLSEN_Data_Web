@@ -584,57 +584,10 @@ def _mapping_rows(
 
 
 def _cleanup_case(case: DatasetIntegrationCase) -> None:
-    user_ids = case.user_ids
-    batch_ids = tuple(item.batch_id for item in case.baselines)
-    raw_file_ids = tuple(item.raw_file_id for item in case.baselines)
     with case.migration_engine.begin() as connection:
-        user_bind: sa.BindParameter[Any] = sa.bindparam(
-            "user_ids",
-            expanding=True,
-        )
-        dataset_statement = sa.text(
-            "SELECT id FROM daily_datasets WHERE id IN ("
-            "SELECT DISTINCT dataset_id FROM dataset_versions "
-            "WHERE created_by IN :user_ids)"
-        ).bindparams(user_bind)
-        dataset_parameters: dict[str, Any] = {"user_ids": user_ids}
-        if case.tracked_dates:
-            dataset_statement = sa.text(
-                "SELECT id FROM daily_datasets WHERE report_date IN :report_dates "
-                "OR id IN (SELECT DISTINCT dataset_id FROM dataset_versions "
-                "WHERE created_by IN :user_ids)"
-            ).bindparams(
-                user_bind,
-                sa.bindparam("report_dates", expanding=True),
-            )
-            dataset_parameters["report_dates"] = tuple(case.tracked_dates)
-        dataset_ids = tuple(
-            int(value)
-            for value in connection.scalars(
-                dataset_statement,
-                dataset_parameters,
-            )
-        )
-        version_ids: tuple[int, ...] = ()
-        if dataset_ids:
-            dataset_bind: sa.BindParameter[Any] = sa.bindparam(
-                "dataset_ids",
-                expanding=True,
-            )
-            version_ids = tuple(
-                int(value)
-                for value in connection.scalars(
-                    sa.text(
-                        "SELECT id FROM dataset_versions "
-                        "WHERE dataset_id IN :dataset_ids"
-                    ).bindparams(dataset_bind),
-                    {"dataset_ids": dataset_ids},
-                )
-            )
-            _delete_dataset_graph(connection, dataset_ids, version_ids, user_ids)
-        _delete_actor_records(connection, user_ids)
-        if batch_ids:
-            _delete_parse_graph(connection, batch_ids, raw_file_ids)
+        _delete_case_content(connection, case)
+        user_ids = case.user_ids
+        user_bind: sa.BindParameter[Any] = sa.bindparam("user_ids", expanding=True)
         connection.execute(
             sa.text("DELETE FROM user_roles WHERE user_id IN :user_ids").bindparams(
                 user_bind
@@ -645,6 +598,58 @@ def _cleanup_case(case: DatasetIntegrationCase) -> None:
             sa.text("DELETE FROM users WHERE id IN :user_ids").bindparams(user_bind),
             {"user_ids": user_ids},
         )
+
+
+def _delete_case_content(connection: Connection, case: DatasetIntegrationCase) -> None:
+    user_ids = case.user_ids
+    batch_ids = tuple(item.batch_id for item in case.baselines)
+    raw_file_ids = tuple(item.raw_file_id for item in case.baselines)
+    user_bind: sa.BindParameter[Any] = sa.bindparam(
+        "user_ids",
+        expanding=True,
+    )
+    dataset_statement = sa.text(
+        "SELECT id FROM daily_datasets WHERE id IN ("
+        "SELECT DISTINCT dataset_id FROM dataset_versions "
+        "WHERE created_by IN :user_ids)"
+    ).bindparams(user_bind)
+    dataset_parameters: dict[str, Any] = {"user_ids": user_ids}
+    if case.tracked_dates:
+        dataset_statement = sa.text(
+            "SELECT id FROM daily_datasets WHERE report_date IN :report_dates "
+            "OR id IN (SELECT DISTINCT dataset_id FROM dataset_versions "
+            "WHERE created_by IN :user_ids)"
+        ).bindparams(
+            user_bind,
+            sa.bindparam("report_dates", expanding=True),
+        )
+        dataset_parameters["report_dates"] = tuple(case.tracked_dates)
+    dataset_ids = tuple(
+        int(value)
+        for value in connection.scalars(
+            dataset_statement,
+            dataset_parameters,
+        )
+    )
+    version_ids: tuple[int, ...] = ()
+    if dataset_ids:
+        dataset_bind: sa.BindParameter[Any] = sa.bindparam(
+            "dataset_ids",
+            expanding=True,
+        )
+        version_ids = tuple(
+            int(value)
+            for value in connection.scalars(
+                sa.text(
+                    "SELECT id FROM dataset_versions WHERE dataset_id IN :dataset_ids"
+                ).bindparams(dataset_bind),
+                {"dataset_ids": dataset_ids},
+            )
+        )
+        _delete_dataset_graph(connection, dataset_ids, version_ids, user_ids)
+    _delete_actor_records(connection, user_ids)
+    if batch_ids:
+        _delete_parse_graph(connection, batch_ids, raw_file_ids)
 
 
 def _delete_dataset_graph(
