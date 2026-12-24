@@ -24,11 +24,14 @@ class WarehouseTransitBatchTest {
         });
         try(var transport=mockConstruction(ShipmentTransportStore.class,(mock,context)->when(mock.state(any(),eq(77L))).thenReturn(row("status","IN_TRANSIT","events",List.of(),"record",null)));
             var receipts=mockConstruction(DestinationReceiptStore.class,(mock,context)->when(mock.state(any(),eq(77L))).thenReturn(row("bindings",List.of(row("source_line_id","1","units","2","received_units","1","settled_units","0"),row("source_line_id","2","units","3","received_units","1","settled_units","0")),"receipts",List.of())))){
-            var store=new WarehouseTransitStore(db,json,mock(InventoryService.class));
+            var inventory=mock(InventoryService.class);var access=mock(StoreAccess.class);
+            when(inventory.storeAccess()).thenReturn(access);
+            when(access.documentPredicate(any(),anyString(),anyBoolean())).thenReturn("1=1");
+            var store=new WarehouseTransitStore(db,json,inventory);
             var page=json.valueToTree(store.batches(actor,Map.of("sku_id","11","shipment_id","77","page","2","page_size","5"),Instant.now()));
             assertEquals("whole_batch",page.path("detail_scope").asText());var item=page.path("items").get(0);
             assertEquals(2,item.path("sources").size());assertEquals("5",item.path("shipped_units").asText());assertEquals("2",item.path("received_units").asText());assertEquals("3",item.path("unreceived_units").asText());
-            String sql=queries.get(0);assertTrue(sql.contains("s.site_id=? AND s.status='CONFIRMED'"));assertTrue(sql.contains("s.id=?"));assertTrue(sql.contains("EXISTS(SELECT 1"));assertFalse(sql.contains("AND s.destination_id=?"));
+            String sql=queries.get(0);assertTrue(sql.contains("s.site_id=? AND s.status='CONFIRMED' AND 1=1"));assertTrue(sql.contains("s.id=?"));assertTrue(sql.contains("EXISTS(SELECT 1"));assertFalse(sql.contains("AND s.destination_id=?"));
             assertEquals(List.of(91L,"77","11",5,5),args.get(0));assertFalse(queries.stream().anyMatch(q->q.startsWith("SELECT id,sku_id")&&q.contains("AND sku_id=?")));
             queries.clear();args.clear();var legacy=json.valueToTree(store.read(actor,Map.of("warehouse_id","2","sku_id","11"),Instant.now()));
             assertEquals(1,legacy.path("items").get(0).path("sources").size());assertEquals("2",legacy.path("items").get(0).path("shipped_units").asText());assertFalse(legacy.has("detail_scope"));assertTrue(queries.get(0).contains("AND s.destination_id=?"));
@@ -37,7 +40,10 @@ class WarehouseTransitBatchTest {
         assertTrue(mockingDetails(db).getInvocations().stream().noneMatch(i->i.getMethod().getName().equals("update")));
     }
     @Test void validatesBatchIdsAndPagingBeforeReading(){
-        var store=new WarehouseTransitStore(mock(JdbcTemplate.class),json,mock(InventoryService.class));
+        var inventory=mock(InventoryService.class);var access=mock(StoreAccess.class);
+        when(inventory.storeAccess()).thenReturn(access);
+        when(access.documentPredicate(any(),anyString(),anyBoolean())).thenReturn("1=1");
+        var store=new WarehouseTransitStore(mock(JdbcTemplate.class),json,inventory);
         assertThrows(ProductionError.class,()->store.batches(actor,Map.of("shipment_id","0"),Instant.now()));
         assertThrows(ProductionError.class,()->store.batches(actor,Map.of("page_size","101"),Instant.now()));
         assertThrows(ProductionError.class,()->store.batches(actor,Map.of("node","FORGED"),Instant.now()));

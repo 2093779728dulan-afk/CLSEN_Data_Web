@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
+from unittest.mock import MagicMock
 from uuid import UUID
 
 import pytest
@@ -19,6 +21,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 from starlette.types import Message, Scope
+from tests.site_context_support import context_for_site
 
 
 class _CapturingIngestService:
@@ -212,6 +215,7 @@ def test_upload_freezes_the_server_resolved_current_site_configuration(
 
     response = asyncio.run(
         imports_api.upload_import(
+            context_for_site(principal=_principal()),
             _request(b"header\nvalue\n"),
             _principal(),
             engine,
@@ -255,6 +259,7 @@ def test_duplicate_upload_prefers_detected_date_until_the_batch_is_confirmed(
 
     response = asyncio.run(
         imports_api.upload_import(
+            context_for_site(principal=_principal()),
             _request(b"header\nvalue\n"),
             _principal(),
             cast(Engine, engine),
@@ -284,7 +289,13 @@ def test_confirm_parse_uses_the_batch_frozen_site_configuration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workflow = _CapturingParseWorkflow()
-    engine = cast(Engine, object())
+    engine = MagicMock(spec=Engine)
+    connection = engine.connect.return_value.__enter__.return_value
+    connection.execute.return_value.mappings.return_value.one_or_none.return_value = {
+        "site_id": 1,
+        "report_source_scope_id": 1,
+    }
+    connection.scalar.return_value = 1
     monkeypatch.setattr(imports_api, "_workflow", lambda _engine: workflow)
     monkeypatch.setattr(
         imports_api,
@@ -294,6 +305,7 @@ def test_confirm_parse_uses_the_batch_frozen_site_configuration(
     )
 
     response = imports_api.confirm_parse(
+        replace(context_for_site(principal=_principal()), report_source_scope_id=1),
         19,
         imports_api.ConfirmParseRequest(
             report_type="business_report",

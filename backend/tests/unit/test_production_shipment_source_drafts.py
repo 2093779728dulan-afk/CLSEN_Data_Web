@@ -217,8 +217,10 @@ def test_sku_after_total_is_reported_instead_of_silently_excluded(
     book.close()
     source = read_packing_source(root)
     assert source["source_units"] == "11"
-    assert number not in source["excluded_rows"]
+    excluded_rows = cast(list[int], source["excluded_rows"])
+    issues = cast(list[dict[str, object]], source["issues"])
+    assert number not in excluded_rows
     assert any(
-        issue["row"] == number and "合计行后" in issue["message"]
-        for issue in source["issues"]
+        issue["row"] == number and "合计行后" in cast(str, issue["message"])
+        for issue in issues
     )

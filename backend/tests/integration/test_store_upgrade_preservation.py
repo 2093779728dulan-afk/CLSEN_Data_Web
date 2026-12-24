@@ -187,7 +187,8 @@ def test_0039_store_upgrade_preserves_published_facts_and_fixed_old_sources(
             assert db.scalar(sa.text("SELECT COUNT(*) FROM business_stores")) == 0
             assert db.execute(
                 sa.text(
-                    "SELECT id,store_id,source_digest FROM manual_table_batches WHERE id=:id"
+                    "SELECT id,store_id,source_digest FROM manual_table_batches "
+                    "WHERE id=:id"
                 ),
                 {"id": manual_id},
             ).one() == (manual_id, None, digest.hex())

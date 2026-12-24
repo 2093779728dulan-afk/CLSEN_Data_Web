@@ -297,6 +297,7 @@ def test_same_actor_store_switch_keeps_uploads_and_old_sources_separate(
     tmp_path: Path,
 ) -> None:
     from dataclasses import replace
+
     from app.production.source_registry import registered_sources, uploaded_source
 
     raw = workbook()

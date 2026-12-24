@@ -1,4 +1,4 @@
-from typing import Any
+from typing import cast
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -19,7 +19,7 @@ def test_standard_codes_resolve_only_the_explicit_seller_scope() -> None:
     connection.execute.return_value.mappings.return_value.all.return_value = [
         {"seller_sku_match_bytes": b"External-A", "sku_id": 3}
     ]
-    catalog = {
+    catalog: dict[str, dict[str, str | None]] = {
         "3": {"catalog_version": "17:1", "code": "Internal-A", "status": "active"}
     }
     selected = replace(context(), store_id=2, report_source_scope_id=9)
@@ -31,10 +31,10 @@ def test_standard_codes_resolve_only_the_explicit_seller_scope() -> None:
     connection.scalars.return_value = [9, 10]
     with pytest.raises(ApiError) as error:
         resolve_standard_codes(engine, context(), catalog, ["External-A"])
-    assert error.value.detail["code"] == "source_scope_ambiguous"
+    assert cast(dict[str, str], error.value.detail)["code"] == "source_scope_ambiguous"
 
 
-def context(role: str = "data_manager") -> Any:
+def context(role: str = "data_manager") -> CurrentSiteContext:
     return CurrentSiteContext(
         principal_user_id=7,
         principal_roles=frozenset({role}),
@@ -140,7 +140,7 @@ def test_standard_code_normalization_is_linear_and_ambiguities_still_reject(
     connection = engine.connect.return_value.__enter__.return_value
     connection.scalars.return_value = [9]
     connection.execute.return_value.mappings.return_value.all.return_value = []
-    catalog = {
+    catalog: dict[str, dict[str, str | None]] = {
         str(i): {"catalog_version": "17:1", "code": f"CODE-{i}", "status": "active"}
         for i in range(500)
     }

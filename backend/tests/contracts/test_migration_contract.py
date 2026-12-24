@@ -53,6 +53,7 @@ EXPECTED_MIGRATIONS = (
     ("0040", "0039", "0040_business_stores.py"),
     ("0041", "0040", "0041_report_source_business_keys.py"),
     ("0042", "0041", "0042_manual_table_store_context.py"),
+    ("0043", "0042", "0043_product_ownership.py"),
 )
 
 

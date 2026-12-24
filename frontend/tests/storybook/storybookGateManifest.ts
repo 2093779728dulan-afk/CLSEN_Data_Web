@@ -14,6 +14,12 @@ export const OPERATION_GUIDANCE_STORY_IDS = [
   "patterns-operation-guidance--card-patterns",
 ] as const;
 
+export const OPERATION_IMPORT_REVIEW_STORY_IDS = [
+  "patterns-operation-guidance-import-review--long-source",
+  "patterns-operation-guidance-import-review--modified",
+  "patterns-operation-guidance-import-review--unchanged",
+] as const;
+
 export const FBA_RECEIPT_TRACKING_STORY_IDS = [
   "production-fba-historical-receipt-tracking--pending-evidence",
   "production-fba-historical-receipt-tracking--partially-covered",
@@ -605,6 +611,7 @@ export const TABLE_HEADER_STORY_IDS = [
 export const VISUAL_STORY_IDS = [
   ...FORM_DIALOG_TEMPLATE_STORY_IDS,
   ...OPERATION_GUIDANCE_STORY_IDS,
+  ...OPERATION_IMPORT_REVIEW_STORY_IDS,
   ...SEARCH_SELECT_STORY_IDS,
   ...FBA_REPORT_HISTORY_STORY_IDS,
   ...OPERATIONS_EXPERIENCE_STORY_IDS,

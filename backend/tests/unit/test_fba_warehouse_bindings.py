@@ -7,7 +7,7 @@ from app.api.errors import ApiError
 
 
 @pytest.mark.parametrize("roles", [frozenset({"viewer"}), frozenset({"data_manager"})])
-def test_fba_binding_management_requires_admin(roles):
+def test_fba_binding_management_requires_admin(roles: frozenset[str]) -> None:
     context = MagicMock(principal_roles=roles)
     with pytest.raises(ApiError) as read:
         production.fba_warehouse_bindings(MagicMock(), context)
@@ -17,7 +17,9 @@ def test_fba_binding_management_requires_admin(roles):
     assert write.value.status_code == 403
 
 
-def test_binding_command_does_not_forward_user_supplied_store_or_source(monkeypatch):
+def test_binding_command_does_not_forward_user_supplied_store_or_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     context = MagicMock(principal_roles=frozenset({"admin"}))
     key = uuid4()
     forwarded = MagicMock(return_value={"id": "7"})

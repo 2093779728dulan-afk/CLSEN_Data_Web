@@ -38,7 +38,7 @@
 .sidebar nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .sidebar nav section { padding-bottom: 5px; }
 .sidebar nav section h2 { margin: 0; padding: 14px 20px 8px; color: var(--color-text-muted); font-size: 12px; font-weight: 500; }
-.sidebar nav section h2 span { color: #63758f; font-weight: 400; }
+.sidebar nav section h2 span { color: var(--color-text-muted); font-weight: 400; }
 .sidebar nav a {
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) 16px;

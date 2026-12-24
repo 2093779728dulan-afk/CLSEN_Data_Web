@@ -1699,13 +1699,13 @@ def test_runtime_account_can_complete_full_file_ingest(
             )
             connection.execute(
                 sa.text(
-                    "DELETE FROM import_batches WHERE created_by_user_id = :user_id"
+                    "DELETE FROM file_ingest_leases WHERE created_by_user_id = :user_id"
                 ),
                 {"user_id": user_id},
             )
             connection.execute(
                 sa.text(
-                    "DELETE FROM file_ingest_leases WHERE created_by_user_id = :user_id"
+                    "DELETE FROM import_batches WHERE created_by_user_id = :user_id"
                 ),
                 {"user_id": user_id},
             )

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import yaml
+import yaml  # type: ignore[import-untyped]
 
 
 def test_web_and_mcp_keep_production_platform_identity_review_aligned() -> None:

@@ -266,7 +266,8 @@ export async function prepareInteractiveStory(page: Page, storyId: string): Prom
     if (state === "editing") await expect(page.getByRole("button", { name: "生成变更预览", exact: true })).toBeEnabled();
     else if (state === "preview") await expect(page.getByRole("table", { name: "变更预览", exact: true })).toBeVisible();
     else if (state === "preparing") await expect(page.getByRole("button", { name: "正在生成预览", exact: true })).toBeDisabled();
-    else if (["prepare-failure", "approval-failure", "refresh-failure", "unsaved", "read-failure", "save-failure"].includes(state)) await expect(page.getByRole("alert")).toBeVisible();
+    else if (state === "refresh-failure") await expect(page.getByRole("status").filter({ hasText: "本次修改已批准，页面刷新未完成" })).toBeVisible();
+    else if (["prepare-failure", "approval-failure", "unsaved", "read-failure", "save-failure"].includes(state)) await expect(page.getByRole("alert")).toBeVisible();
     else if (state === "loading") await expect(page.getByRole("status", { name: "正在读取分类", exact: true })).toBeVisible();
     else if (state === "empty") await expect(page.getByText("尚无分类，从右侧新建", { exact: true })).toBeVisible();
     else if (state === "saved") await expect(page.getByText("分类已保存", { exact: true })).toBeVisible();

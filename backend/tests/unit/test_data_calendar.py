@@ -13,6 +13,7 @@ from app.api.data_calendar import (
 from app.api.errors import ApiError
 from app.auth.sessions import Principal
 from sqlalchemy.orm import Session
+from tests.site_context_support import context_for_site
 
 
 def _principal(*roles: str) -> Principal:
@@ -82,6 +83,7 @@ def test_roleless_entry_query_enables_the_published_only_filter() -> None:
     session = _RecordingSession()
     assert (
         list_calendar_entries(
+            context_for_site(principal=_principal()),
             _principal(),
             cast(Session, session),
             date(2026, 8, 1),
@@ -128,6 +130,7 @@ def test_calendar_signals_override_complete_publication() -> None:
 def test_daily_calendar_rejects_more_than_366_inclusive_days_before_querying() -> None:
     with pytest.raises(ApiError) as error:
         list_calendar_days(
+            context_for_site(principal=_principal("data_manager")),
             _principal("data_manager"),
             cast(Session, object()),
             date(2025, 1, 1),

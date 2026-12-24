@@ -23,6 +23,7 @@ from tests.integration.test_style_analytics_api import (
     _range,
     style_api_client_fixture,  # noqa: F401
 )
+from tests.site_context_support import context_for_site
 
 pytestmark = pytest.mark.mysql
 
@@ -50,6 +51,7 @@ def test_legacy_card_success_adds_only_identity_headers(
     monkeypatch.setattr(dashboard, "ProductLedgerQueryService", FakeQueryService)
     response = Response()
     result = dashboard.product_card(
+        context=context_for_site(),
         style_code="2301",
         _principal=object(),  # type: ignore[arg-type]
         database_session=object(),  # type: ignore[arg-type]

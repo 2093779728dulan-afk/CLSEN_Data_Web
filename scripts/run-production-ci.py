@@ -474,6 +474,12 @@ def run(output: Path, *, offline: bool) -> dict[str, object]:
             ["docker", "start", "--attach", containers[migration]],
             log="image-migration.log",
         )
+        java_migration = int(
+            sql(
+                f"SELECT MAX(CAST(version AS UNSIGNED)) "
+                f"FROM {production}.flyway_schema_history WHERE success=1"
+            )
+        )
         containers[java] = command(
             [
                 "docker",
@@ -516,7 +522,7 @@ def run(output: Path, *, offline: bool) -> dict[str, object]:
         result.update(
             status="passed",
             tls="VERIFY_IDENTITY",
-            java_migration=27,
+            java_migration=java_migration,
             image_id=json.loads(command(["docker", "image", "inspect", image]))[0][
                 "Id"
             ],

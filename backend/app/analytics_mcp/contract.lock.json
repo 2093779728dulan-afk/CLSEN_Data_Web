@@ -5,7 +5,7 @@
   "contract_id": "clsen-mcp-consumption",
   "files": {
     "bundle": "6fedb3a4af5ee60e3ae6f417012ef41f756a14ffb5b7b36474d607ded3a2e53d",
-    "runtime": "953792d0e9e71e78d8b059f7726b9565a9ef678d2f96611fbca436a44b420e44",
+    "runtime": "2a4b534ec23aab38754a58ff0222bca55cc87325f0cc63b417bcea481f3500b7",
     "sync_script": "5114ff2aa8f2d8b89304daae3034e125abdb2b5a173bba364e2fae67e466e6f6"
   },
   "source": "CLSEN_Rag/docs/contracts/clsen-mcp-contract.md"

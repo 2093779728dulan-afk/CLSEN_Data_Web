@@ -28,6 +28,7 @@ from tests.integration.dataset_test_support import NOW, DatasetIntegrationCase
 from tests.integration.dataset_test_support import (
     dataset_case as _dataset_case,  # noqa: F401 - registers the shared fixture
 )
+from tests.site_context_support import context_for_site
 
 pytestmark = pytest.mark.mysql
 
@@ -418,6 +419,7 @@ def test_first_edit_revision_is_idempotent_and_copies_extension_snapshot(
     operation_token = uuid4()
 
     first = create_workbench_revision(
+        context_for_site(principal=principal),
         report_date,
         "business_report",
         payload,
@@ -426,6 +428,7 @@ def test_first_edit_revision_is_idempotent_and_copies_extension_snapshot(
         operation_token,
     )
     recovered = create_workbench_revision(
+        context_for_site(principal=principal),
         report_date,
         "business_report",
         payload,

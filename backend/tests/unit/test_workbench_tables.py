@@ -47,13 +47,17 @@ def test_original_two_box_packing_preserves_box_totals_and_unmapped_rows() -> No
     book.save(raw)
     book.close()
     scope = {"warehouse_id": "1", "owner_id": "1"}
-    result = preview_dispatch(raw.getvalue(), "packing.xlsx", scope, CATALOG, "packing_totals")
+    result = preview_dispatch(
+        raw.getvalue(), "packing.xlsx", scope, CATALOG, "packing_totals"
+    )
     assert result["issues"] == [] and result["total_units"] == "5"
     assert result["cartons"] == [
         {"number": "箱1", "items": [{"sku_id": "1001", "units": "2"}]},
         {"number": "箱2", "items": [{"sku_id": "1001", "units": "3"}]},
     ]
-    unmatched = preview_dispatch(raw.getvalue(), "packing.xlsx", scope, {}, "packing_totals")
+    unmatched = preview_dispatch(
+        raw.getvalue(), "packing.xlsx", scope, {}, "packing_totals"
+    )
     assert unmatched["source_total_units"] == "5"
     assert len(unmatched["source_rows"]) == 1
     assert unmatched["issues"][0]["stage"] == "business"

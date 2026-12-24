@@ -32,7 +32,7 @@ def test_corrupted_worksheet_returns_a_localized_input_error() -> None:
     with pytest.raises(ApiError) as error:
         parse_order_table(stream.getvalue(), "broken.xlsx")
     assert error.value.status_code == 422
-    assert "读取" in error.value.detail["message"]
+    assert "读取" in cast(dict[str, str], error.value.detail)["message"]
 
 
 def test_mixed_demand_round_trip_keeps_two_rows_but_one_physical_sku() -> None:

@@ -14,6 +14,7 @@ from tests.integration.dataset_test_support import (
 from tests.integration.dataset_test_support import (
     dataset_case as _dataset_case,  # noqa: F401 - registers shared fixture
 )
+from tests.site_context_support import context_for_site
 
 pytestmark = pytest.mark.mysql
 
@@ -120,6 +121,9 @@ def test_batch_review_filter_reads_only_linked_ready_version(
             session = Session(bind=connection)
             try:
                 result = list_versions(
+                    context=context_for_site(
+                        principal=_manager(dataset_case.owner_user_id)
+                    ),
                     principal=_manager(dataset_case.owner_user_id),
                     database_session=session,
                     batch_review_run_id=run_id,

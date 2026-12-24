@@ -10,6 +10,8 @@ from app.auth.sessions import Principal
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from tests.site_context_support import context_for_site
+
 pytestmark = pytest.mark.mysql
 
 
@@ -32,12 +34,14 @@ def test_daily_calendar_queries_are_valid_and_roleless_access_fails_closed(
 
     with Session(mysql_engine) as session:
         reviewer_days = list_calendar_days(
+            context_for_site(principal=_principal("data_manager")),
             _principal("data_manager"),
             session,
             date(2091, 1, 1),
             date(2091, 1, 2),
         )
         roleless_days = list_calendar_days(
+            context_for_site(principal=_principal()),
             _principal(),
             session,
             date(2091, 1, 1),
@@ -159,6 +163,7 @@ def test_rejected_import_is_not_reported_as_a_failed_import(
 
         with Session(mysql_engine) as session:
             days = list_calendar_days(
+                context_for_site(principal=_principal("data_manager")),
                 _principal("data_manager"),
                 session,
                 rejected_date,

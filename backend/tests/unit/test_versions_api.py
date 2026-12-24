@@ -9,6 +9,7 @@ import pytest
 from app.api.errors import ApiError
 from app.api.versions import get_version, list_versions
 from app.auth.sessions import Principal
+from tests.site_context_support import context_for_site
 
 NOW = datetime(2026, 8, 10, 8, 30, tzinfo=UTC)
 
@@ -105,6 +106,7 @@ def test_viewer_version_list_is_constrained_to_published_status() -> None:
     session = _Session((_version_row(),))
 
     result = list_versions(
+        context=context_for_site(principal=_principal("viewer")),
         principal=_principal("viewer"),
         database_session=session,  # type: ignore[arg-type]
         report_date=date(2026, 8, 9),
@@ -119,6 +121,9 @@ def test_viewer_version_list_is_constrained_to_published_status() -> None:
         "report_date": date(2026, 8, 9),
         "report_type": "business_report",
         "can_view_all": False,
+        "report_site_id": 1,
+        "report_scope_id": None,
+        "report_legacy_scope_id": None,
     }
 
 
@@ -137,6 +142,7 @@ def test_management_roles_can_request_complete_version_history(role: str) -> Non
     )
 
     result = list_versions(
+        context=context_for_site(principal=_principal(role)),
         principal=_principal(role),
         database_session=session,  # type: ignore[arg-type]
         report_date=date(2026, 8, 9),
@@ -153,6 +159,7 @@ def test_version_list_requires_date_and_type_without_batch_filter() -> None:
 
     with pytest.raises(ApiError) as captured:
         list_versions(
+            context=context_for_site(principal=_principal("data_manager")),
             principal=_principal("data_manager"),
             database_session=session,  # type: ignore[arg-type]
         )
@@ -172,6 +179,7 @@ def test_batch_review_filter_returns_only_server_joined_ready_versions() -> None
     session = _Session(({"id": 81},), (ready,))
 
     result = list_versions(
+        context=context_for_site(principal=_principal("data_manager")),
         principal=_principal("data_manager"),
         database_session=session,  # type: ignore[arg-type]
         batch_review_run_id=81,
@@ -192,6 +200,9 @@ def test_batch_review_filter_returns_only_server_joined_ready_versions() -> None
         == {
             "batch_review_run_id": 81,
             "site_code": "amazon_us",
+            "report_site_id": 1,
+            "report_scope_id": None,
+            "report_legacy_scope_id": None,
         }
     )
 
@@ -202,6 +213,7 @@ def test_batch_review_filter_hides_unpublished_task_from_viewer(role: str) -> No
 
     with pytest.raises(ApiError) as captured:
         list_versions(
+            context=context_for_site(principal=_principal(role)),
             principal=_principal(role),
             database_session=session,  # type: ignore[arg-type]
             batch_review_run_id=81,
@@ -216,6 +228,7 @@ def test_missing_or_cross_site_batch_review_uses_not_found() -> None:
 
     with pytest.raises(ApiError) as captured:
         list_versions(
+            context=context_for_site(principal=_principal("admin")),
             principal=_principal("admin"),
             database_session=session,  # type: ignore[arg-type]
             batch_review_run_id=999,
@@ -260,6 +273,7 @@ def test_version_detail_returns_safe_lineage_and_latest_public_notes() -> None:
     )
 
     result = get_version(
+        context=context_for_site(principal=_principal("viewer")),
         version_id=13,
         principal=_principal("viewer"),
         database_session=session,  # type: ignore[arg-type]
@@ -301,6 +315,7 @@ def test_hidden_or_unknown_version_uses_the_same_not_found_response() -> None:
 
     with pytest.raises(ApiError) as captured:
         get_version(
+            context=context_for_site(principal=_principal("viewer")),
             version_id=999,
             principal=_principal("viewer"),
             database_session=session,  # type: ignore[arg-type]

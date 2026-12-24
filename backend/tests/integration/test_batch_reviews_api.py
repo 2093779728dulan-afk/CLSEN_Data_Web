@@ -14,6 +14,7 @@ from tests.integration.dataset_test_support import (
 from tests.integration.dataset_test_support import (
     dataset_case as _dataset_case,  # noqa: F401 - registers shared fixture
 )
+from tests.site_context_support import context_for_site
 
 pytestmark = pytest.mark.mysql
 
@@ -37,6 +38,7 @@ def test_preflight_and_get_api_models_round_trip_persisted_server_facts(
     run_id: int | None = None
     try:
         created = create_preflight(
+            context=context_for_site(principal=principal),
             payload=PreflightRequest(batch_ids=[baseline.batch_id]),
             principal=principal,
             engine=runtime_engine,
@@ -44,6 +46,7 @@ def test_preflight_and_get_api_models_round_trip_persisted_server_facts(
         )
         run_id = created.id
         recovered = get_batch_review(
+            context=context_for_site(principal=principal),
             run_id=created.id,
             principal=principal,
             engine=runtime_engine,

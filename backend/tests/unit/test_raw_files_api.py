@@ -12,6 +12,7 @@ from app.auth.sessions import Principal
 from app.config import StorageSettings
 from app.imports.storage import ContentHashMismatchError
 from sqlalchemy.orm import Session
+from tests.site_context_support import context_for_site
 
 
 class _MappingResult:
@@ -24,6 +25,9 @@ class _MappingResult:
     def first(self) -> dict[str, object] | None:
         return self._row
 
+    def scalars(self) -> tuple[object, ...]:
+        return ()
+
 
 class _DatabaseSession:
     def __init__(self, row: dict[str, object] | None) -> None:
@@ -35,12 +39,23 @@ class _DatabaseSession:
         _statement: object,
         parameters: dict[str, object],
     ) -> _MappingResult:
+        if "FROM report_source_scopes" in str(_statement):
+            return _MappingResult(None)
         self.parameters = parameters
         return _MappingResult(self.row)
+
+    def scalar(self, statement: object, parameters: dict[str, object]) -> int | None:
+        assert parameters == {"site": 1}
+        if "FROM store_legacy_defaults" in str(statement):
+            return None
+        assert "COUNT(*)" in str(statement)
+        return 0
 
 
 def _row(*, integrity_status: str = "available") -> dict[str, object]:
     return {
+        "site_id": 1,
+        "report_source_scope_id": None,
         "storage_key": "sha256/ab/" + "ab" * 32,
         "sha256": bytes.fromhex("ab" * 32),
         "original_filename": "每日 报告.csv",
@@ -51,7 +66,9 @@ def _row(*, integrity_status: str = "available") -> dict[str, object]:
 
 
 def _principal() -> Principal:
-    return cast(Principal, SimpleNamespace())
+    return cast(
+        Principal, SimpleNamespace(user_id=1, roles=frozenset({"data_manager"}))
+    )
 
 
 def test_download_returns_verified_bytes_and_safe_attachment_headers(
@@ -80,6 +97,7 @@ def test_download_returns_verified_bytes_and_safe_attachment_headers(
     monkeypatch.setattr(raw_files, "LocalContentStore", lambda *args: _ContentStore())
 
     response = raw_files.download_raw_file(
+        context_for_site(principal=_principal()),
         17,
         _principal(),
         cast(Session, database_session),
@@ -126,6 +144,7 @@ def test_head_checks_metadata_without_reading_storage(
     database_session = _DatabaseSession(_row())
 
     response = raw_files.check_raw_file(
+        context_for_site(principal=_principal()),
         17,
         _principal(),
         cast(Session, database_session),
@@ -159,6 +178,7 @@ def test_preview_returns_bounded_rows_and_truncation(
     monkeypatch.setattr(raw_files, "LocalContentStore", lambda *args: _ContentStore())
 
     result = raw_files.preview_raw_file(
+        context_for_site(principal=_principal()),
         17,
         _principal(),
         cast(Session, _DatabaseSession(_row())),
@@ -187,6 +207,7 @@ def test_download_rejects_a_database_integrity_failure(
 
     with pytest.raises(ApiError) as raised:
         raw_files.download_raw_file(
+            context_for_site(principal=_principal()),
             18,
             _principal(),
             cast(Session, _DatabaseSession(_row(integrity_status=integrity_status))),
@@ -214,6 +235,7 @@ def test_download_maps_content_hash_failure_to_safe_api_error(
 
     with pytest.raises(ApiError) as raised:
         raw_files.download_raw_file(
+            context_for_site(principal=_principal()),
             19,
             _principal(),
             cast(Session, _DatabaseSession(_row())),

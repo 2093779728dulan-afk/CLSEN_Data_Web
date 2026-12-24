@@ -40,6 +40,7 @@ from tests.integration.dataset_test_support import (
 from tests.integration.dataset_test_support import (
     dataset_case as _dataset_case,  # noqa: F401 - registers the shared fixture
 )
+from tests.site_context_support import context_for_site
 
 pytestmark = pytest.mark.mysql
 
@@ -253,6 +254,16 @@ def test_merge_preview_api_reads_the_complete_mysql_conflict_matrix(
             _materialize_command(dataset_case, baseline)
         )
         response = preview_merge_conflicts(
+            context=context_for_site(
+                principal=Principal(
+                    user_id=dataset_case.owner_user_id,
+                    username="merge-preview-owner",
+                    display_name="Merge preview owner",
+                    roles=frozenset({"data_manager"}),
+                    session_id=1,
+                    csrf_token_hash=b"merge-preview-csrf",
+                )
+            ),
             target_version_id=target.version_id,
             source_kind="parse_baseline",
             source_id=baseline.parse_baseline_id,

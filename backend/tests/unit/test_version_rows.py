@@ -9,6 +9,7 @@ from app.workbench.queries import (
     DateWorkbenchQueryService,
     WorkbenchHeadResponse,
 )
+from tests.site_context_support import context_for_site
 
 
 def test_unpublished_version_cannot_expose_rows() -> None:
@@ -19,7 +20,7 @@ def test_unpublished_version_cannot_expose_rows() -> None:
         ),
         pytest.raises(ApiError),
     ):
-        get_version_rows(7, MagicMock(), session, 1, 50)
+        get_version_rows(context_for_site(), 7, MagicMock(), session, 1, 50)
     session.execute.assert_not_called()
 
 

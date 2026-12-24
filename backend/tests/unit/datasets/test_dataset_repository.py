@@ -60,6 +60,9 @@ class _RowsResult(_MappingResult):
     def all(self) -> tuple[Mapping[str, object], ...]:
         return self._rows
 
+    def scalars(self) -> tuple[object, ...]:
+        return tuple(row["id"] for row in self._rows)
+
 
 class _InsertResult(_MappingResult):
     def __init__(self, lastrowid: int) -> None:
@@ -99,6 +102,16 @@ class _RecoveryConnection:
             )
         if "FROM draft_operation_results" in sql:
             return _MappingResult(self.result_row)
+        if "FROM daily_datasets" in sql:
+            return _MappingResult(
+                {
+                    "id": bound["dataset_id"],
+                    "site_id": 1,
+                    "report_date": date(2026, 8, 9),
+                    "report_type": "business_report",
+                    "effective_scope_id": None,
+                }
+            )
         raise AssertionError(f"unexpected execute statement: {sql}")
 
     def scalars(
@@ -694,6 +707,14 @@ def test_new_dataset_creates_its_lock_row_in_the_same_savepoint() -> None:
             if "WHERE id =" in sql:
                 events.append("dataset_id_preview")
                 return 12
+            if "FROM store_legacy_defaults" in sql:
+                return None
+            if "COUNT(*) FROM business_stores" in sql:
+                return 0
+            if "COUNT(*) FROM report_source_scopes" in sql:
+                return 0
+            if "SELECT report_source_scope_id FROM daily_datasets" in sql:
+                return None
             raise AssertionError(f"unexpected scalar SQL: {sql}")
 
         def execute(
@@ -728,6 +749,7 @@ def test_new_dataset_creates_its_lock_row_in_the_same_savepoint() -> None:
 
     dataset, created = _repository()._lock_or_create_dataset(
         cast(Connection, CreateConnection()),
+        report_source_scope_id=None,
         site_id=1,
         report_date=date(2026, 8, 9),
         report_type="business_report",
@@ -737,6 +759,7 @@ def test_new_dataset_creates_its_lock_row_in_the_same_savepoint() -> None:
     assert created is True
     assert dataset.dataset_id == 12
     assert events == [
+        "scope_preview",
         "dataset_preview",
         "savepoint_begin",
         "dataset_insert",
@@ -745,6 +768,7 @@ def test_new_dataset_creates_its_lock_row_in_the_same_savepoint() -> None:
         "dataset_id_preview",
         "lock_acquire",
         "dataset_read",
+        "scope_preview",
         "scope_preview",
     ]
 
@@ -785,6 +809,8 @@ def test_existing_key_is_re_read_only_after_its_sync_row_is_locked() -> None:
 
     dataset = _repository()._dataset_for_key(
         cast(Connection, ExistingKeyConnection()),
+        site_id=1,
+        report_source_scope_id=None,
         report_date=date(2026, 8, 9),
         report_type="business_report",
         lock=True,
@@ -817,6 +843,8 @@ def test_duplicate_dataset_recovery_uses_a_select_only_current_read() -> None:
 
     dataset = _repository()._current_dataset_for_key(
         cast(Connection, CurrentReadConnection()),
+        site_id=1,
+        report_source_scope_id=None,
         report_date=date(2026, 8, 9),
         report_type="business_report",
     )
