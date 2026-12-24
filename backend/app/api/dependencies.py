@@ -332,7 +332,16 @@ def require_report_path_scope(
             raise ApiError(
                 422, "report_identity_invalid", "报表资料ID无效。"
             ) from error
-        require_report_resource(database_session, context, kind, identity)
+        if identity < 1:
+            raise ApiError(422, "report_identity_invalid", "报表资料ID必须为正整数。")
+        try:
+            require_report_resource(database_session, context, kind, identity)
+        except ApiError as error:
+            if error.status_code == 404 and request.url.path.startswith("/api/drafts/"):
+                raise ApiError(
+                    404, "draft_not_found", "The requested draft was not found."
+                ) from error
+            raise
 
 
 ProductionReadContext = Annotated[

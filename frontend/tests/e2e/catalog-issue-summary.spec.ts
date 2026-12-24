@@ -10,6 +10,7 @@ for (const width of [1280, 390]) {
     const issues = [{ section: "styles", row_key: style.row_key, field: "/standard_name", severity: "error", reason_code: "required" }, { section: "skus", row_key: sku.row_key, field: "/standard_size", severity: "error", reason_code: "required" }];
     await page.route(url => url.pathname.startsWith("/api/"), async route => {
       const req = route.request(); const path = new URL(req.url()).pathname;
+      if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
       if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "fictional-issue-manager", display_name: "虚构审核账号", roles: ["data_manager"] } });
       if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
       if (path === "/api/dashboard/style-readiness") return route.fulfill({ json: { published_reports: 0, prerequisites_present: false } });

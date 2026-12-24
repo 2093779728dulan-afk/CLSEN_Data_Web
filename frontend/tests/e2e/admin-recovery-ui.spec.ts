@@ -7,6 +7,7 @@ for (const width of [1280, 390]) test(`actual recovery entry remains context-onl
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const r = route.request(); const path = new URL(r.url()).pathname;
     if (r.method() === "GET") {
+      if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
       if (path === "/api/auth/me") return route.fulfill({ json: accountPrincipal });
       if (path === "/api/data-calendar/site-context") { const c = siteConfigs[0]!; return route.fulfill({ json: { site_id: c.site_id, site_code: c.site_code, display_name: c.site_display_name, site_config_version_id: c.id, source_timezone: c.source_timezone, reporting_timezone: c.reporting_timezone, currency_code: c.currency_code } }); }
       if (path === "/api/admin/users") return route.fulfill({ json: accountUsers });

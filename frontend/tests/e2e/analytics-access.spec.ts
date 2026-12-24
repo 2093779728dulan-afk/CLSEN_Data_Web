@@ -7,6 +7,7 @@ test("logged-in viewer creates, activates, rotates and revokes a personal MCP co
   await page.context().addCookies([{ name: "clsen_csrf", value: "synthetic-csrf", domain: "127.0.0.1", path: "/" }]);
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const request = route.request(); const url = new URL(request.url());
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 7, username: "mcp-test-viewer", display_name: "合成查看员", roles: ["viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "合成美国站", site_config_version_id: 1, reporting_timezone: "UTC", source_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname === "/api/analytics-access") return route.fulfill({ json: { public_url: "http://127.0.0.1:24390/mcp", site_id: 1, site_code: "US", read_only: true, service_name: "clsen-sales-analytics", can_manage_members: false, grants: grant ? [grant] : [] } });

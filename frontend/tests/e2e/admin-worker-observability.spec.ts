@@ -43,6 +43,7 @@ test("shows Worker status and refreshes only while the maintenance tab is active
   await page.context().route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
   await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/stores") return json(route, { configured: false, items: [] });
     if (pathname === "/api/auth/me") {
       return json(route, {
         id: 1,

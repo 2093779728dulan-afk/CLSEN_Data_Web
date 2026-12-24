@@ -21,6 +21,7 @@ for (const width of [1280, 390]) {
         if (path === "/api/catalog/imports/from-export") { expect(body.export_id).toBe(8001); expect(body.expected_catalog_publication_revision).toBe(7); return route.fulfill({ json: { import_id: 42 } }); }
         throw new Error(`Unexpected fictional write: ${path}`);
       }
+      if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
       if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "fictional-workbook-manager", display_name: "虚构维护账号", roles: ["data_manager"] } });
       if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
       if (path === "/api/catalog/styles") return route.fulfill({ json: { catalog: { catalog_version_id: 4, catalog_publication_revision: 7, version_number: 4, approved_at: "2099-01-01", category_required: false }, styles: [] } });

@@ -11,6 +11,7 @@ async function install(page: Page) {
   await page.context().route(url => url.pathname.startsWith("/api/"), async route => {
     const request = route.request(); const path = new URL(request.url()).pathname;
     const failure = (code: string, message: string) => route.fulfill({ status: 503, json: { error: { code, message } } });
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: accountPrincipal });
     if (path === "/api/data-calendar/site-context") {
       const current = configs.find(config => config.is_current)!; siteReads.push(current.id);

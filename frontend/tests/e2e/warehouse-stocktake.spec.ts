@@ -47,6 +47,7 @@ async function install(page: Page, role = "data_manager") {
         return json(document);
       }
     } else {
+      if (path === "/api/stores") return json({ configured: false, items: [] });
       if (path === "/api/auth/me") return json({ id: 88, username: "fictional.stocktake", display_name: "虚构盘点测试", roles: [role] });
       if (path === "/api/data-calendar/site-context") return json({ site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "Asia/Shanghai", reporting_timezone: "Asia/Shanghai", currency_code: "USD" });
       if (path === "/api/catalog/production-sources/capabilities") return json({ scopes: [] });

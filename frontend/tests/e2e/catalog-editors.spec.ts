@@ -15,6 +15,7 @@ for (const width of [1280, 390]) {
     await page.route(/^https?:\/\/[^/]+\/api\//, async route => {
       const path = new URL(route.request().url()).pathname;
       const method = route.request().method();
+      if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
       if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "synthetic-editor", display_name: "虚构维护账号", roles: [canManage ? "data_manager" : "viewer"] } });
       if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "示例站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
       if (path === "/api/dashboard/style-readiness") return route.fulfill({ json: { prerequisites_present: true, catalog_approved: true, published_reports: 0 } });

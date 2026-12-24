@@ -9,6 +9,7 @@ async function install(page: Page) {
     const request = route.request(); const path = new URL(request.url()).pathname;
     const json = (value: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(value) });
     if (request.method() === "GET") {
+      if (path === "/api/stores") return json({ configured: false, items: [] });
       if (path === "/api/auth/me") return json({ id: 88, username: "fictional-reviewer", display_name: "虚构审核员", roles: ["data_manager"] });
       if (path === "/api/data-calendar/site-context") return json({ site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" });
       if (path === "/api/data-calendar") return json([{ report_date: "2026-08-10", report_type: "business_report", dataset_id: 41, version_id: 51, version_no: 2, status: workspace.head.status }]);

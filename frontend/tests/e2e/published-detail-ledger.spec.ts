@@ -6,6 +6,7 @@ async function install(page: Page) {
   await page.context().route(url => url.pathname.startsWith("/api/"), async route => {
     const url = new URL(route.request().url()); requests.push(url);
     expect(route.request().method()).toBe("GET");
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "synthetic-ledger", display_name: "虚构查看账号", roles: ["viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     const from = url.searchParams.get("from") ?? "2026-09-01"; const to = url.searchParams.get("to") ?? "2026-09-12";

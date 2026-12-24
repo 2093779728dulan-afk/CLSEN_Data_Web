@@ -75,6 +75,7 @@ async function installBatchReviewApi(page: Page, rejectFirstAdvance = false) {
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (path === "/api/stores" && method === "GET") return json(route, { configured: false, items: [] });
     if (path === "/api/auth/me" && method === "GET") return json(route, { id: 3, username: "batch-manager", display_name: "批量审核员", roles: ["data_manager"] });
     if (path === "/api/data-calendar/site-context" && method === "GET") return json(route, { site_id: 1, site_code: "amazon_us", display_name: "Amazon US", site_config_version_id: 1, source_timezone: "America/Los_Angeles", reporting_timezone: "America/Los_Angeles", currency_code: "USD" });
     if (path === `/api/imports/batch-reviews/${runId}` && method === "GET") return json(route, snapshot());

@@ -15,6 +15,7 @@ async function install(page: Page, status = "preview", role = "data_manager") {
       expect(request.headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
       writes.push({ path, body: request.postData() ? request.postDataJSON() as Record<string, unknown> : null });
     }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "synthetic-batch", display_name: "虚构批量审核账号", roles: [role] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/dashboard/daily-ledger") return route.fulfill({ json: { publications: [], site_config_versions: [], rows: [], range: { from_date: "2026-09-01", to_date: "2026-09-30" } } });

@@ -6,6 +6,7 @@ async function install(page: Page) {
   const data = sampleWorkbench("published", false);
   await page.context().route(url => url.pathname.startsWith("/api/"), async route => {
     const url = new URL(route.request().url()); expect(route.request().method()).toBe("GET");
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 188, username: "synthetic-column-viewer", display_name: "虚构列设置查看账号", roles: ["viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname === "/api/dashboard/daily-ledger") return route.fulfill({ json: { publications: [], site_config_versions: [], rows: [], range: { from_date: "2026-09-12", to_date: "2026-09-12" } } });

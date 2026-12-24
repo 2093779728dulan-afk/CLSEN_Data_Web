@@ -11,6 +11,7 @@ async function install(page: Page) {
     const r = route.request(); const url = new URL(r.url()); const path = url.pathname;
     if (path === "/api/imports/11/inspect" && r.method() === "POST") { writes.push(path); expect(r.headers()["x-csrf-token"]).toBe("fictional-review"); return route.fulfill({ json: { ...intakeInspection, report_date: "2026-08-10" } }); }
     if (!["GET", "HEAD"].includes(r.method())) { unexpected.push(`${r.method()} ${path}`); return route.fulfill({ status: 405 }); }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "fictional-reviewer", display_name: "示例数据管理员", roles: ["data_manager"] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "DEMO", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/data-calendar") { calendarQueries.push(url.search); return state.failCalendar ? route.fulfill({ status: 503, json: { error: { code: "fictional_failure", message: "示例日历读取失败" } } }) : route.fulfill({ json: reviewEntries }); }

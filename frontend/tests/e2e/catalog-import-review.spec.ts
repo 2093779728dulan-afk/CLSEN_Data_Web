@@ -12,6 +12,7 @@ async function fixture(page: Page, baseURL: string, mode: "normal" | "save-failu
   ];
   await page.route(/^https?:\/\/[^/]+\/api\//, async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 77, username: "synthetic-manager", display_name: "示例审核员", roles: [mode === "readonly" ? "viewer" : "data_manager"] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "示例站点", site_config_version_id: 2, source_timezone: "America/Los_Angeles", reporting_timezone: "America/Los_Angeles", currency_code: "USD" } });
     if (path === "/api/dashboard/style-readiness") return route.fulfill({ json: { published_reports: 0, prerequisites_present: false } });

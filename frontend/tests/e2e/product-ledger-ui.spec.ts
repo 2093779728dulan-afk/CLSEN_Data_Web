@@ -7,6 +7,7 @@ for (const width of [1280, 390]) test(`actual ledger URL filters, sort failure r
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const r = route.request(); const url = new URL(r.url()); const path = url.pathname;
     if (r.method() !== "GET") { unexpected.push(`${r.method()} ${path}`); return route.fulfill({ status: 405 }); }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "demo-viewer", display_name: "示例查看人员", roles: ["viewer"] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "示例美国站点", site_config_version_id: 2, source_timezone: "America/Los_Angeles", reporting_timezone: "America/Los_Angeles", currency_code: "USD" } });
     if (path === "/api/dashboard/sales-records") return route.fulfill({ json: { site_id: "1", site_code: "US", report_source_scope_id: "1", snapshot: "f".repeat(64), page: 1, observations: [], has_more: false, unmapped_sku_count: 0, platform_identity_state: "not_checked", source_report_coverage: { days: [] }, provenance: ledgerFixture().provenance } });

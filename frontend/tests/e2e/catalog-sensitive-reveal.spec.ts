@@ -4,6 +4,7 @@ test("keeps dangerous source values out of ordinary DOM until explicit reveal", 
   const dangerous = "危险\nsource";
   await page.route(/^https?:\/\/[^/]+\/api\//, async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 7, username: "manager", display_name: "目录管理员", roles: ["data_manager"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "美国站", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname === "/api/catalog/imports/20") return route.fulfill({ json: { base_catalog_version_id: null, export_id: 12, failure_reason_code: null, has_original_file: false, import_id: 20, parse_attempt_revision: 0, permissions: { can_approve_high_risk: false, can_approve_normal: false, can_download_original: false, can_edit: true, can_preview: false, can_rebase: true, can_reject: false, can_submit: false, can_validate: true, can_view: true, can_withdraw: true }, source_kind: "online", status: "needs_attention", submitted_by_user_id: null, validation_run_id: null, workflow_revision: 2 } });

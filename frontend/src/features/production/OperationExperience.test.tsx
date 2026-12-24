@@ -17,14 +17,14 @@ afterEach(cleanup);
 it("fills actual remaining stock, keeps manual changes and never posts just by filling",async()=>{
  mount(<ReceiptPanel guided order={order} stock={stock} canWrite saved={()=>undefined}/>);
  await userEvent.click(screen.getByRole("button",{name:"填入待入库数"}));
- const input=screen.getByLabelText("模拟SKU本次入库");expect(input).toHaveValue("50");expect(api.write).not.toHaveBeenCalled();
+ const input=screen.getByLabelText("模拟SKU本次合格");expect(input).toHaveValue("50");expect(api.write).not.toHaveBeenCalled();
  await userEvent.clear(input);await userEvent.type(input,"30");await userEvent.click(screen.getByRole("button",{name:"填入待入库数"}));expect(input).toHaveValue("30");
  await userEvent.click(screen.getByRole("button",{name:"核对并确认"}));await screen.findByRole("button",{name:"确认本次入库"});
  expect(api.write.mock.calls[0]![1].body.lines).toEqual([expect.objectContaining({units:"30",production_allocations:[{order_line_id:"11",units:"30"}]})]);expect(api.write.mock.calls.some(([path])=>path.endsWith("/confirm"))).toBe(false);
 });
 it("permits manual receipt above the suggestion without a plan warning",async()=>{
  mount(<ReceiptPanel guided order={order} stock={stock} canWrite saved={()=>undefined}/>);
- fireEvent.change(screen.getByLabelText("模拟SKU本次入库"),{target:{value:"55"}});
+ fireEvent.change(screen.getByLabelText("模拟SKU本次合格"),{target:{value:"55"}});
  expect(screen.queryByText(/本次超收|本单已完成入库/)).not.toBeInTheDocument();
  await userEvent.click(screen.getByRole("button",{name:"核对并确认"}));await screen.findByRole("button",{name:"确认本次入库"});expect(api.write.mock.calls[0]![1].body.lines).toEqual([expect.objectContaining({units:"55"})]);
 });

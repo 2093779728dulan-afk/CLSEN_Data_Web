@@ -8,6 +8,7 @@ test("quantity reports, real availability and explicit identities stay usable ac
   await page.context().addCookies([{ name: "clsen_csrf", value: "synthetic-csrf", domain: "127.0.0.1", path: "/" }]);
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 7, username: "synthetic-manager", display_name: "合成核对员", roles: ["data_manager"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "合成美国站", site_config_version_id: 1, reporting_timezone: "UTC", source_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname === "/api/dashboard/sales-report") {

@@ -9,6 +9,7 @@ async function install(page: Page) {
     const r = route.request(); const path = new URL(r.url()).pathname;
     const failure = () => route.fulfill({ status: 503, json: { error: { code: "synthetic_unavailable", message: "虚构维护状态读取失败" } } });
     if (r.method() !== "GET") { unexpected.push(`${r.method()} ${path}`); return failure(); }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: accountPrincipal });
     if (path === "/api/data-calendar/site-context") { const c = siteConfigs[0]!; return route.fulfill({ json: { site_id: c.site_id, site_code: c.site_code, display_name: c.site_display_name, site_config_version_id: c.id, source_timezone: c.source_timezone, reporting_timezone: c.reporting_timezone, currency_code: c.currency_code } }); }
     if (path === "/api/admin/users") return route.fulfill({ json: accountUsers });

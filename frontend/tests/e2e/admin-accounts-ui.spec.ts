@@ -15,6 +15,7 @@ async function install(page: Page, role = "admin") {
       const key = request.headers()["idempotency-key"]; expect(key).toMatch(/^[0-9a-f-]{36}$/);
       writes.push({ path, method: request.method(), body: request.postDataJSON() as Record<string, unknown>, key });
     }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { ...accountPrincipal, roles: [role] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "DEMO", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/admin/roles") return state.readFailure ? failure("synthetic_unavailable", "虚构管理资料读取失败") : route.fulfill({ json: accountRoles });

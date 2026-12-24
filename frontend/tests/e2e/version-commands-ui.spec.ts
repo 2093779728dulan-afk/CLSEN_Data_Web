@@ -29,6 +29,7 @@ async function install(page: Page) {
         source_dataset_id: 41, source_version_id: 53, status: "draft", version_id: 54, version_no: 4 } });
     }
     if (request.method() !== "GET") { unexpected.push(`${request.method()} ${path}`); return route.fulfill({ status: 405 }); }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "fictional-commands", display_name: "虚构管理账号", roles: [state.role] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "DEMO", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/admin/published-moves/undoable") return route.fulfill({ json: state.undone ? [] : [candidate] });

@@ -15,7 +15,8 @@ test("return intake preserves context and requires explicit confirmation of a bu
     const url = new URL(route.request().url());
     const path = url.pathname;
     let body: unknown;
-    if (path === "/api/auth/me") body = { id: 1, username: "synthetic-admin", display_name: "测试管理员", roles: ["admin"] };
+    if (path === "/api/stores") body = { configured: false, items: [] };
+    else if (path === "/api/auth/me") body = { id: 1, username: "synthetic-admin", display_name: "测试管理员", roles: ["admin"] };
     else if (path === "/api/auth/csrf") body = { csrf_token: "synthetic-token" };
     else if (path === "/api/data-calendar/site-context") body = { site_id: 1, site_config_version_id: 1, site_code: "amazon_us", display_name: "Amazon US", reporting_timezone: "America/Los_Angeles", source_timezone: "America/Los_Angeles", currency_code: "USD" };
     else if (path === "/api/data-calendar" || path === "/api/data-calendar/days") body = [];

@@ -11,6 +11,7 @@ async function install(page: Page, manager = true, empty = false) {
     const body: unknown = method !== "GET" && req.headers()["content-type"]?.includes("json") ? req.postDataJSON() : req.postData();
     requests.push({ url, method, body, key: req.headers()["idempotency-key"] });
     if (method !== "GET") { expect(manager).toBe(true); expect(req.headers()["x-csrf-token"]).toBe("synthetic-csrf"); expect(req.headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/); }
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "synthetic-workbench", display_name: "虚构工作台账号", roles: [manager ? "data_manager" : "viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname === "/api/dashboard/daily-ledger") return route.fulfill({ json: { publications: [], site_config_versions: [], rows: [], range: { from_date: "2026-09-12", to_date: "2026-09-12" } } });

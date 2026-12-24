@@ -8,6 +8,7 @@ async function install(page: Page) {
     const url = new URL(route.request().url());
     requests.push(url.pathname + url.search);
     expect(route.request().method()).toBe("GET");
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "synthetic-daily", display_name: "虚构查看账号", roles: ["viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname === "/api/dashboard/daily-ledger") {

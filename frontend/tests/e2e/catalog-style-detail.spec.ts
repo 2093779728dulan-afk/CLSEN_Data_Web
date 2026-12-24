@@ -12,6 +12,7 @@ async function fixture(page: Page, edit = false) {
     const url = new URL(route.request().url()); const path = url.pathname;
     if (!edit && route.request().method() !== "GET") throw new Error(`Unexpected fixture write: ${path}`);
     requests.push({ path, method: route.request().method(), page: url.searchParams.get("page") });
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "synthetic-detail-reader", display_name: "虚构详情账号", roles: [edit ? "data_manager" : "viewer"] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "示例站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/dashboard/style-readiness") return route.fulfill({ json: { prerequisites_present: true, catalog_approved: true, published_reports: 0 } });

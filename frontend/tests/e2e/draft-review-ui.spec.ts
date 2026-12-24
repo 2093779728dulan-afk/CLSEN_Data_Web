@@ -18,6 +18,7 @@ async function install(page: Page, role = "data_manager", failRead = false) {
       if (!key) throw new Error("Command must include an idempotency key.");
       writes.push({ path, body: r.postDataJSON() as Record<string, unknown>, key });
     }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "fictional-reviewer", display_name: "虚构审核员", roles: [role] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/data-calendar") return route.fulfill({ json: [{ report_date: "2026-08-10", report_type: "business_report", dataset_id: 41, version_id: 51, version_no: 2, status: workspace.head.status }] });

@@ -26,6 +26,7 @@ async function fixture(page: Page, missingReports = false) {
       }
       throw new Error(`Unexpected synthetic write: ${path}`);
     }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "synthetic-setup", display_name: "虚构准备账号", roles: [state.viewer ? "viewer" : "admin"] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "示例站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/catalog/production-sources/capabilities") return route.fulfill({ json: { scopes: [] } });

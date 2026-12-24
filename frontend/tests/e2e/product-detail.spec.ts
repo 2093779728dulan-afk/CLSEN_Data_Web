@@ -6,6 +6,7 @@ test("detail restores URL semantics, safe source text, null gaps and responsive 
   const unsafe = "<img src=x onerror=alert(1)>";
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 1, username: "viewer", display_name: "查看人员", roles: ["viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "美国站", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname.endsWith("/analysis-fields")) return route.fulfill({ json: { fields: [{ report_type: "business_report", key: "sku", source_header: "SKU", access: "readable", source_type: "text", unit: null }] } });

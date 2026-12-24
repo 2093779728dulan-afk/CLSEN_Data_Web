@@ -9,6 +9,7 @@ async function install(page: Page) {
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const r = route.request(); const path = new URL(r.url()).pathname;
     const failure = (status: number, message: string) => route.fulfill({ status, json: { error: { code: "fictional_failure", message } } });
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") { if (!state.loggedIn) await new Promise<void>(resolve => { releaseMe = resolve; }); return state.loggedIn ? route.fulfill({ json: accountPrincipal }) : failure(401, "示例未登录"); }
     if (path === "/api/auth/csrf") return route.fulfill({ json: { csrf_token: "fictional-login-csrf" } });
     if (path === "/api/auth/login" && r.method() === "POST") {

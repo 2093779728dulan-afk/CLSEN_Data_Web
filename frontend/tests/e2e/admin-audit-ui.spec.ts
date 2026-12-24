@@ -9,6 +9,7 @@ async function install(page: Page, denied = false) {
     const request = route.request(); const url = new URL(request.url()); const path = url.pathname;
     const failure = (message: string) => route.fulfill({ status: 503, json: { error: { code: "synthetic_unavailable", message } } });
     if (request.method() !== "GET") { unexpected.push(`${request.method()} ${path}`); return failure("禁止测试写入"); }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: denied ? { ...accountPrincipal, roles: ["viewer"] } : accountPrincipal });
     if (path === "/api/data-calendar/site-context") { const c = siteConfigs[0]!; return route.fulfill({ json: { site_id: c.site_id, site_code: c.site_code, display_name: c.site_display_name, site_config_version_id: c.id, source_timezone: c.source_timezone, reporting_timezone: c.reporting_timezone, currency_code: c.currency_code } }); }
     if (denied && path === "/api/data-calendar/days") return route.fulfill({ json: [] });

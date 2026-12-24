@@ -10,6 +10,7 @@ for (const width of [1280, 390]) {
       const method = route.request().method();
       requests.push({ path, method });
       if (method !== "GET") throw new Error(`Unexpected write ${method} ${path}`);
+      if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
       if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "fictional-pending-reader", display_name: "虚构候选账号", roles: [mode.review ? "data_manager" : "viewer"] } });
       if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
       if (path === "/api/dashboard/style-readiness") return route.fulfill({ json: { published_reports: 2, prerequisites_present: true, catalog_approved: true } });

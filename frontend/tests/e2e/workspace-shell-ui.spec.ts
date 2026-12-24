@@ -14,6 +14,7 @@ async function install(page: Page) {
       return state.logoutFails ? route.fulfill({ status: 503, json: { error: { code: "fictional_failure", message: "示例网络中断" } } }) : route.fulfill({ status: 204 });
     }
     if (r.method() !== "GET") { unexpected.push(`${r.method()} ${path}`); return route.fulfill({ status: 405 }); }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: accountPrincipal });
     if (path === "/api/data-calendar/site-context") {
       const c = siteConfigs[0]!; return route.fulfill({ json: { site_id: c.site_id, site_code: c.site_code, display_name: c.site_display_name, site_config_version_id: c.id, source_timezone: c.source_timezone, reporting_timezone: c.reporting_timezone, currency_code: c.currency_code } });

@@ -55,6 +55,7 @@ async function installWorkbenchApi(page: Page) {
     const method = route.request().method();
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path === "/api/stores" && method === "GET") return json(route, { configured: false, items: [] });
     if (path === "/api/auth/me" && method === "GET") return json(route, { id: 1, username: "playwright-admin", display_name: "浏览器验收管理员", roles: ["admin"] });
     if (path === "/api/data-calendar/site-context" && method === "GET") return json(route, { site_id: 1, site_code: "amazon_us", display_name: "Amazon US", site_config_version_id: 1, source_timezone: "America/Los_Angeles", reporting_timezone: "America/Los_Angeles", currency_code: "USD" });
     if (path === `/api/workbench/dates/${reportDate}` && method === "GET") return json(route, workbenchPage(url.searchParams.get("sort_column_id") === "title"));

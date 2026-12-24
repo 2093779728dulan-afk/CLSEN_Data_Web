@@ -8,6 +8,7 @@ test("quantity reconciliation completes weekly preview, breakdown, sources and r
   let failOnce = true;
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: { id: 1, username: "synthetic-viewer", display_name: "合成查看员", roles: ["viewer"] } });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "美国站", site_config_version_id: 1, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (url.pathname === "/api/dashboard/sales-records") return route.fulfill({ json: { site_id: "1", site_code: "US", report_source_scope_id: "1", snapshot: "f".repeat(64), page: 1, observations: [], has_more: false, unmapped_sku_count: 0, platform_identity_state: "not_checked", source_report_coverage: { days: [] }, provenance: ledgerFixture().provenance } });

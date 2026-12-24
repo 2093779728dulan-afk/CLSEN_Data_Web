@@ -10,6 +10,7 @@ for (const width of [1280, 390]) test(`actual detail async metrics, URL, color r
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const request = route.request(); const url = new URL(request.url()); const path = url.pathname;
     if (request.method() !== "GET") { unexpected.push(`${request.method()} ${path}`); return route.fulfill({ status: 405 }); }
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "demo-viewer", display_name: "示例查看人员", roles: ["viewer"] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "示例美国站点", site_config_version_id: 2, source_timezone: "America/Los_Angeles", reporting_timezone: "America/Los_Angeles", currency_code: "USD" } });
     if (path === "/api/dashboard/styles/501/analysis") {

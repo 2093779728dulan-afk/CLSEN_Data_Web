@@ -204,6 +204,7 @@ async function installReviewApi(page: Page): Promise<CapturedFlow> {
     const path = url.pathname;
     const method = request.method();
 
+    if (path === "/api/stores" && method === "GET") return json(route, { configured: false, items: [] });
     if (path === "/api/auth/me" && method === "GET") {
       return json(route, {
         id: 1,

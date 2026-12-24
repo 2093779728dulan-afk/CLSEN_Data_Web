@@ -10,6 +10,7 @@ async function fixture(page: Page, mode: "normal" | "failure" | "uninitialized" 
   await page.route(/^https?:\/\/[^/]+\/api\//, async route => {
     const path = new URL(route.request().url()).pathname;
     requests.push({ path, method: route.request().method() });
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 77, username: "synthetic-catalog-reader", display_name: "示例目录账号", roles: [mode === "viewer" ? "viewer" : "data_manager"] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "示例站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
     if (path === "/api/dashboard/style-readiness") return route.fulfill({ json: { prerequisites_present: false, catalog_approved: mode !== "uninitialized", published_reports: 0 } });
@@ -119,7 +120,7 @@ test("catalog read failure recovers on request; forbidden reads have no retry ac
   await page.unrouteAll({ behavior: "wait" });
   const { requests: forbidden } = await fixture(page, "forbidden");
   await expect(page.getByRole("alert")).toContainText("没有查看此商品主档页面的权限");
-  await expect(page.getByRole("button", { name: "刷新商品主档", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "刷新商品主档", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "重新读取", exact: true })).toHaveCount(0);
   expect(forbidden.filter(request => request.path === "/api/catalog/styles").length).toBeGreaterThan(0);
 });

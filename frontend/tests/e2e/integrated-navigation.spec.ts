@@ -18,6 +18,7 @@ async function install(page: Page, role: "viewer" | "data_manager" = "viewer") {
     if (request.method() !== "GET") { unexpected.push(`${request.method()} ${path}`); return route.fulfill({ status: 405 }); }
     reads.push(url);
     const failure = () => route.fulfill({ status: 503, json: { error: { code: "fictional_failure", message: "虚构跨页读取失败" } } });
+    if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: `synthetic-navigation-${role}`, display_name: "虚构串联账号", roles: [role] } });
     if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构美国站点", site_config_version_id: 2, source_timezone: "America/Los_Angeles", reporting_timezone: "America/Los_Angeles", currency_code: "USD" } });
     if (path === "/api/dashboard/sales-report") return route.fulfill({ json: url.searchParams.get("view") === "calendar" ? calendarFixture() : url.searchParams.get("view") === "brief" ? briefFixture() : reportFixture() });

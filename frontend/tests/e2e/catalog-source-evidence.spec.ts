@@ -8,6 +8,7 @@ for (const width of [1280, 390]) {
     await page.route(url => url.pathname.startsWith("/api/"), async route => {
       const req = route.request(); const url = new URL(req.url()); const path = url.pathname;
       if (req.method() !== "GET") { writes++; throw new Error("Unexpected fixture write"); }
+      if (path === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
       if (path === "/api/auth/me") return route.fulfill({ json: { id: 88, username: "fictional-evidence-manager", display_name: "虚构管理账号", roles: ["data_manager"] } });
       if (path === "/api/data-calendar/site-context") return route.fulfill({ json: { site_id: 1, site_code: "US", display_name: "虚构站点", site_config_version_id: 2, source_timezone: "UTC", reporting_timezone: "UTC", currency_code: "USD" } });
       if (path === "/api/dashboard/style-readiness") return route.fulfill({ json: { published_reports: 0, prerequisites_present: false } });

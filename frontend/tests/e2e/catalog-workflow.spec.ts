@@ -9,6 +9,7 @@ test("creates a ready export and opens an online catalog review", async ({ page 
   ]);
   await page.route(/^https?:\/\/[^/]+\/api\//, async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/stores") return route.fulfill({ json: { configured: false, items: [] } });
     if (url.pathname === "/api/auth/me") return route.fulfill({ json: principal });
     if (url.pathname === "/api/data-calendar/site-context") return route.fulfill({ json: site });
     if (url.pathname === "/api/dashboard/style-readiness") return route.fulfill({ json: { published_reports: 74, published_business_reports: 37, published_return_reports: 37, return_snapshot_present: true, catalog_approved: false, prerequisites_present: true } });
