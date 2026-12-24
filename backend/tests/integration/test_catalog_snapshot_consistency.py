@@ -45,6 +45,9 @@ def _cleanup(case: PublicationIntegrationCase) -> None:
     _cleanup_publication_records(case.dataset_case)
     with case.dataset_case.migration_engine.begin() as connection:
         for statement in (
+            "UPDATE analytics_mcp_grants SET replaces_grant_id = NULL "
+            "WHERE site_id = 1",
+            "DELETE FROM analytics_mcp_grants WHERE site_id = 1",
             "DELETE FROM catalog_source_evidence WHERE site_id = 1",
             "DELETE FROM catalog_source_refs WHERE site_id = 1",
             "DELETE FROM catalog_export_payloads WHERE site_id = 1",
@@ -130,6 +133,37 @@ def _confirm_scope(case: PublicationIntegrationCase) -> int:
         return result.report_source_scope_id
     finally:
         engine.dispose()
+
+
+def test_fixture_cleanup_removes_grant_replacement_chain_before_source(
+    catalog_snapshot_case: PublicationIntegrationCase,
+) -> None:
+    case = catalog_snapshot_case
+    scope_id = _confirm_scope(case)
+    previous: str | None = None
+    with case.dataset_case.migration_engine.begin() as connection:
+        for _ in range(2):
+            grant_id = uuid4().hex
+            connection.execute(
+                sa.text("""
+                INSERT INTO analytics_mcp_grants(
+                    grant_id,site_id,report_source_scope_id,user_id,created_by,
+                    subject_stamp,state,expires_at,version,created_at,replaces_grant_id)
+                VALUES(:grant,1,:scope,:actor,:actor,:stamp,'revoked',
+                    UTC_TIMESTAMP(6) + INTERVAL 1 DAY,1,UTC_TIMESTAMP(6),:previous)
+                """),
+                {
+                    "grant": grant_id,
+                    "scope": scope_id,
+                    "actor": case.admin_user_id,
+                    "stamp": b"x" * 32,
+                    "previous": previous,
+                },
+            )
+            previous = grant_id
+    _cleanup(case)
+    assert case.dataset_case.scalar("SELECT COUNT(*) FROM analytics_mcp_grants") == 0
+    assert case.dataset_case.scalar("SELECT COUNT(*) FROM report_source_scopes") == 0
 
 
 def _seed_ready_dedup(

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "ce3f4051945d534759e59cf36dfa3571793e8366",
-  "source_tree": "29d3fe0f4d056d26c2428614e4fbc1ee576be411",
+  "source_sha": "69d5f4d2d9ed07a198cb2e236afc654640d1d163",
+  "source_tree": "4d7ae151cfd8e06848eb4370aa4d1178e149331d",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -1109,8 +1109,8 @@
     },
     {
       "path": "backend/app/api/catalog_common.py",
-      "git_blob": "3c1dc29c0757b9147aedacb5df2c30a1d9159221",
-      "sha256": "236b26678ddf7ed4b8a646cdfdca709c6deacab18676ec53175b1971832e36e8"
+      "git_blob": "5875d6a09373f6ece9c1c08b9d2e51a26eb68db4",
+      "sha256": "415a769c53470f4aaa8f159d26504d38b6c9ad454a1c3cb0a542a0a6ff790e13"
     },
     {
       "path": "backend/app/api/catalog_dedup.py",
@@ -2584,8 +2584,8 @@
     },
     {
       "path": "backend/tests/integration/test_business_stores.py",
-      "git_blob": "53d3e164a1d8565f68084d1fe858f40e9031d580",
-      "sha256": "2d3b4025584af90af5bc986b7cf5148a3af05fb78f0f2d90e4a5d5353bd86086"
+      "git_blob": "68d690b53f812666817c021a47f879e5fc23542e",
+      "sha256": "31da5a00afe69bb3330684a9f150490654c6dd8152e22697de7ec332ee1de061"
     },
     {
       "path": "backend/tests/integration/test_catalog_api_workflow.py",
@@ -2669,8 +2669,8 @@
     },
     {
       "path": "backend/tests/integration/test_catalog_snapshot_consistency.py",
-      "git_blob": "2e3a39f8c56ed4a4619fbb16954b868ac063c82a",
-      "sha256": "2733681bbf4ca1ee65fdfb5175065185b0adc10c1698b30e1aa6a052e29f628b"
+      "git_blob": "e86de900b3b8e580a0151bae48940e0ba8dafa83",
+      "sha256": "e0c60d9c731d7c3e2f6125c981e11d0fa9419d78c5b90f6f2998bc53db82aece"
     },
     {
       "path": "backend/tests/integration/test_catalog_source_keys.py",

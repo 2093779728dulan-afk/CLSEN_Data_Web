@@ -14,12 +14,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
     SESSION_COOKIE_NAME,
     get_current_business_context,
     get_database_engine,
-    get_production_read_context,
+    get_database_session,
     require_csrf_principal,
 )
 from app.api.errors import ApiError
@@ -41,7 +42,21 @@ def catalog_write_context(
     return context
 
 
-CatalogReadContext = Annotated[CurrentSiteContext, Depends(get_production_read_context)]
+def catalog_read_context(
+    request: Request,
+    context: Annotated[CurrentSiteContext, Depends(get_current_business_context)],
+    database_session: Annotated[
+        Session, Depends(get_database_session, scope="function")
+    ],
+) -> CurrentSiteContext:
+    # Engine-owned reads must not wait on the authentication/context connection.
+    # Router-level read guards also protect writes; retain their shared Session.
+    if request.method in {"GET", "HEAD"}:
+        database_session.commit()
+    return context
+
+
+CatalogReadContext = Annotated[CurrentSiteContext, Depends(catalog_read_context)]
 CatalogWriteContext = Annotated[CurrentSiteContext, Depends(catalog_write_context)]
 CatalogEngine = Annotated[Engine, Depends(get_database_engine)]
 CatalogIdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
