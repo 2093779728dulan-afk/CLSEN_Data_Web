@@ -138,13 +138,13 @@ def ingest_case(
             )
             connection.execute(
                 sa.text(
-                    "DELETE FROM import_batches WHERE created_by_user_id = :user_id"
+                    "DELETE FROM file_ingest_leases WHERE created_by_user_id = :user_id"
                 ),
                 {"user_id": user_id},
             )
             connection.execute(
                 sa.text(
-                    "DELETE FROM file_ingest_leases WHERE created_by_user_id = :user_id"
+                    "DELETE FROM import_batches WHERE created_by_user_id = :user_id"
                 ),
                 {"user_id": user_id},
             )

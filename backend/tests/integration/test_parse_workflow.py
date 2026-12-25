@@ -298,6 +298,10 @@ def _delete_batch_graph(connection: Connection, batch_id: int) -> int | None:
     )
     if raw_file_id is None:
         return None
+    connection.execute(
+        sa.text("DELETE FROM file_ingest_leases WHERE completed_batch_id = :batch_id"),
+        {"batch_id": batch_id},
+    )
     materialized_rows = (
         connection.execute(
             sa.text(

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "8d8a8fa4ca346f1386730c22e214a7ca6e22a389",
-  "source_tree": "d0fe2c69f2f87ef1521e5b8b2b29610b985709ee",
+  "source_sha": "f43d044b40f25865015d591404f26bd1fca165d5",
+  "source_tree": "81ac4b6568ea6e1f2307057d5db4b8110fa10b61",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -2709,8 +2709,8 @@
     },
     {
       "path": "backend/tests/integration/test_file_ingest.py",
-      "git_blob": "75091e57f9a68bff5e2f74ca0ae2363757a7ffb9",
-      "sha256": "18d0c2a8af568837515db55139880cb0e995c306f359265aacd13109cee145bc"
+      "git_blob": "094dc7f7c921dc702c802cc72be0a75dced6cf3c",
+      "sha256": "9f8863e871de06063758bcd8e92db0d7defe7e7adc73cda66f9f6df79143a1bc"
     },
     {
       "path": "backend/tests/integration/test_inventory_review_task.py",
@@ -2734,8 +2734,8 @@
     },
     {
       "path": "backend/tests/integration/test_parse_workflow.py",
-      "git_blob": "ef8ab5069ab8254ded0dcacdaa7cf8c95228dd57",
-      "sha256": "3d8e97f71044be76d4f07dd50fb4d8287ae9d9bdbfec21c816da95c645b86f60"
+      "git_blob": "25663ca0feeb6ecdf26030fc78766d0cbb4c8a47",
+      "sha256": "d02efe396c3c88d5e6b9375990fa7b0dc500c13abd37c8d30759a2be01c42196"
     },
     {
       "path": "backend/tests/integration/test_product_analytics_cutover.py",
