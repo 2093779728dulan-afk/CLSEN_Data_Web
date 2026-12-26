@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "8be411d718b9b6314657ea2bacfa0aa050d99f63",
-  "source_tree": "2749e79899df762395fa4e9935842ccb2b571b5b",
+  "source_sha": "5f1f4cf7e8f091d8dd3d423d9461464dc080d18e",
+  "source_tree": "cbabcc38a7189c79fc459ac3aac738962ae3a948",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -409,8 +409,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/CatalogBatchPermissionTest.java",
-      "git_blob": "6b7e129cccbbda3795e7781707dce60b990bb66c",
-      "sha256": "b57517191b84e5dd7b1fe825b6253a83e3800e6c7f342841ba4ee5ba549c6a15"
+      "git_blob": "8417fee43cbf81ed608bd982bd6756fe2251c728",
+      "sha256": "beae043c2813bb6d9c19aa6a543fe35e1bb3651cc6eff6d9f70e8ea89a21970d"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/CatalogLockedPublicationReadTest.java",
@@ -579,13 +579,13 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/StoreAccessTest.java",
-      "git_blob": "7efbbeb33b88c8188dbde7259a01566bf06ccdab",
-      "sha256": "67aaca9c0cc183babb30e7e5ed03cdc42cc948b7d9f0d1678710c6bf1a93a347"
+      "git_blob": "ab3461106006b4ed5dbaa38f15a9ed27a6c193c4",
+      "sha256": "ad81480e15f276bd843761003e11bec9a323df6ca8a53ca4ca4c413c8c255e27"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/StoreBusinessSourceTest.java",
-      "git_blob": "0a7ef2f514c3985ecf2105e5ae994063a440dfe9",
-      "sha256": "40ee75d158761e9647525bb039fd33b602e35e0b1d3eec73570c4a6505ad8f61"
+      "git_blob": "cc49ee86b5fa9c0432f8effe7b30b643ca67be41",
+      "sha256": "42268caae952d1c21f54ad70ffaa28d7d6924a9ebfd5d7de3e48fc7452679137"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/WarehouseDispatchDatabaseTest.java",
@@ -1534,8 +1534,8 @@
     },
     {
       "path": "backend/app/catalog/scope_correction.py",
-      "git_blob": "0acc819040a233024a5a0150e7f4f2db28af2bde",
-      "sha256": "7e6f716b8d3df23635d886e77c29388a92d97baf1e178f795183fc02672c10d9"
+      "git_blob": "3b8557abac4398b10913e5b5f876fffaa3cbf8fb",
+      "sha256": "ee998239e3ddbdd98a68f4154a9e4a1ba1a788849b7549b19074b57c43a506df"
     },
     {
       "path": "backend/app/catalog/scope_projection.py",
@@ -2419,8 +2419,8 @@
     },
     {
       "path": "backend/tests/contracts/test_schema_revision_contract.py",
-      "git_blob": "0122ba771966674d8add0201dc8f2708fd25946b",
-      "sha256": "38e13732dfa9939e2d6ca94d3584d8770038629fc9dc783c49aee7ae8255a114"
+      "git_blob": "f3840af7c688d82a4e218dc4d9832e73e623acc5",
+      "sha256": "c9563ef9211ac78db1d5cbb7866b2de2af8f6e316fcf64b11a65aaa3f87bbe48"
     },
     {
       "path": "backend/tests/contracts/test_server_deployment.py",
@@ -3709,8 +3709,8 @@
     },
     {
       "path": "backend/tests/unit/test_openapi_contract.py",
-      "git_blob": "999255b7495f0cf2aa7edbd244ee54a604044cd6",
-      "sha256": "cec436f4d91980ca3896ef36db997c0282351ee4d32ae939c031e90daff020ad"
+      "git_blob": "2331dd05c13da2781def67ff82641b04a7f2845f",
+      "sha256": "73390719f55d9f290d2a0a50f275b8eae47a4f227a2051e475b6f19fc65db23d"
     },
     {
       "path": "backend/tests/unit/test_opening_tables.py",
@@ -4464,8 +4464,8 @@
     },
     {
       "path": "frontend/src/api/generated.ts",
-      "git_blob": "ae15f60046c1252050c8c00a9264930e4356520f",
-      "sha256": "45f9a320bc6650a727556026c842ef8de52061cbbbe52985926edd368cb2d121"
+      "git_blob": "016caf7d250a3444d2e9fbb3c47b701a579a08ea",
+      "sha256": "def54e05bf679f19702dbf1f46f03ab18c07ff4faf1c73e8e1ce573e2d832a2e"
     },
     {
       "path": "frontend/src/api/productionReadCache.test.ts",
@@ -7124,8 +7124,8 @@
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.test.tsx",
-      "git_blob": "d8244ec5855261d1443e0d605724acbc1b801e7d",
-      "sha256": "d977f9eb85debb74dd055f4e622db2833a2bfab870f4444e1be1cee030981b18"
+      "git_blob": "4a683155201dc2f112301d35bd7940c1f085094c",
+      "sha256": "7eaa8bf1bd9a0b19e3a2859c514f1ad4f3c1bac6174bfa8f19006c46e34af724"
     },
     {
       "path": "frontend/src/features/production/ShipmentEntry.tsx",

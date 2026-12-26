@@ -18,7 +18,7 @@ class CatalogBatchPermissionTest {
         for(long i=1;i<=1001;i+=2)active.add(i);
         when(db.queryForList(anyString(),any(Object[].class))).thenAnswer(c->{
             String sql=c.getArgument(0);Object[] args=(Object[])c.getRawArguments()[1];
-            assertTrue(sql.contains("p.site_id=?"));assertTrue(sql.contains("r.status='enabled' AND sr.status='enabled'"));
+            assertTrue(sql.contains("p.site_id=?"));assertTrue(sql.contains("r.status='enabled' AND COALESCE(store_sr.status,sr.status)='enabled'"));
             assertTrue(args.length<=501);assertTrue(sql.contains("m.sku_id IN ("));
             var rows=new ArrayList<Map<String,Object>>();
             for(int i=args.length-1;i>=1;i--){long sku=((Number)args[i]).longValue();if(active.contains(sku))rows.add(Map.of("sku_id",sku));}

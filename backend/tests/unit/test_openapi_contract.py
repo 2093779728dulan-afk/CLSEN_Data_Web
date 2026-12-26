@@ -310,6 +310,7 @@ def test_all_write_operations_expose_csrf_and_expected_idempotency(
         ("/api/production/fba/snapshot-preview", "post"),
         ("/api/production/fba/inventory-report-preview", "post"),
         # Preparation/preview POSTs do not confirm business facts.
+        ("/api/admin/store-setup/preview", "post"),
         ("/api/production/inventory-reviews/{review_id}/preview", "post"),
         ("/api/production/inventory/count-table/preview", "post"),
         ("/api/production/inventory/count-exchange/preview", "post"),
@@ -587,6 +588,8 @@ def test_server_side_permission_dependencies_are_part_of_route_contract(
         )
 
     admin_routes = {
+        ("/api/admin/store-setup/preview", "post"),
+        ("/api/admin/store-setup/activate", "post"),
         ("/api/admin/stores", "get"),
         ("/api/admin/stores", "post"),
         ("/api/admin/stores/{store_id}", "put"),

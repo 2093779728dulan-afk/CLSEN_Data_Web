@@ -15,7 +15,7 @@ class StoreAccessTest {
     StoreAccess access() {
         when(catalog.enabled()).thenReturn(true);
         when(catalog.schema()).thenReturn("clsen_data_test_stores");
-        when(db.queryForObject(contains("business_stores"),eq(Long.class),eq(1L))).thenReturn(2L);
+        when(db.queryForList(contains("store_activation"),eq(1L))).thenReturn(List.of(Map.of("enabled",1)));
         when(db.queryForObject(contains("store_actor"),eq(Long.class),eq(7L))).thenReturn(1L);
         when(db.queryForList(contains("SELECT s.id"),eq(1L),eq(7L),eq(11L)))
             .thenReturn(List.of(Map.of("id",11L,"report_source_scope_id",21L,"legacy_default",1)));

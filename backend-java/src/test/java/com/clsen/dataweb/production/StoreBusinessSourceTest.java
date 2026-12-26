@@ -14,7 +14,7 @@ class StoreBusinessSourceTest {
     @Test void sameExternalEventNumberDoesNotDeduplicateAcrossDifferentSellers() {
         var db=mock(JdbcTemplate.class);var json=new ObjectMapper();
         when(db.queryForObject("SELECT DATABASE()",String.class)).thenReturn("clsen_orders_qa_sku_20261015");
-        when(db.queryForObject(contains("business_stores"),eq(Long.class),eq(1L))).thenReturn(2L);
+        when(db.queryForList(contains("store_activation"),eq(1L))).thenReturn(List.of(Map.of("enabled",1)));
         when(db.queryForObject(contains("store_actor"),eq(Long.class),eq(7L))).thenReturn(1L);
         for(long store:List.of(11L,12L)){
             when(db.queryForList(contains("SELECT s.id"),eq(1L),eq(7L),eq(store))).thenReturn(List.of(Map.of("id",store,"report_source_scope_id",store+10,"legacy_default",0)));

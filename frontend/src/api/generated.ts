@@ -2,13 +2,14 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: fafa9b2b158b99882c4f63d848324fd3d6eef6c563915f5dbdfd522467cfdc67
+// OpenAPI SHA-256: eda97d82f440e04f46a63b4cb324c69534b0013aec1601386821195c8ffa13f8
 
 export interface components {
   schemas: {
     "AccessActivity": { "items": Array<components["schemas"]["ActivityEntry"]>; "state": "not_configured" | "no_calls" | "available" | "unavailable"; };
     "AccessResponse": { "activity"?: components["schemas"]["AccessActivity"]; "available_stores"?: Array<components["schemas"]["AccessStore"]>; "can_manage_members": boolean; "grants": Array<components["schemas"]["GrantResponse"]>; "public_url": string | null; "read_only"?: true; "service_name"?: "clsen-sales-analytics"; "site_code": string; "site_id": number; };
     "AccessStore": { "display_name": string; "report_source_scope_id": number | null; "store_id": number; };
+    "ActivateRequest": { "assignments"?: Array<components["schemas"]["SetupAssignment"]>; "expected_digest": string; };
     "ActiveDraftMoveTargetRequest": { "action": "merge" | "cancel" | "force_rebuild"; "dataset_id": number; "draft": components["schemas"]["DraftPointerRequest"]; "publication": components["schemas"]["PublicationPointerRequest"]; "rebuild_strategy"?: "merge" | "replace" | null; "target_kind": "active_draft"; };
     "ActiveDraftReassignmentTargetRequest": { "action": "merge" | "cancel"; "expected_active_draft": components["schemas"]["VersionExpectationRequest"]; "expected_dataset_id": number; "expected_publication_version_id"?: number | null; "target_kind": "active_draft"; };
     "ActivityEntry": { "elapsed_ms": number; "error_code": string | null; "grant_id": string; "id": number; "queried_at": string; "selection": Record<string, unknown>; "site_id": number; "snapshot": string | null; "tool": string; "user_id": number; };
@@ -153,8 +154,8 @@ export interface components {
     "Options": { "aggregate_duplicates"?: boolean; "aggregation_reason"?: string; "columns"?: Record<string, number>; "context"?: Record<string, string>; "decisions"?: Record<string, Record<string, unknown>>; "end_row"?: number | null; "header_row"?: number | null; "profile_id"?: string | null; "profile_version"?: number | null; "sheet"?: string; "start_row"?: number | null; "zero_policy"?: "unknown" | "blank_slash_zero"; };
     "OutboxStatus": { "completed": number; "failed": number; "oldest_pending_at": string | null; "pending": number; "processing": number; };
     "OverallLedgerStatus": "complete" | "partial" | "review" | "blocked" | "empty" | "future";
-    "OwnershipConfirm": { "catalog_publication_revision": number; "expected_revision": number; "operation_token": string; "reason": string; "store_id"?: number | null; };
-    "OwnershipTarget": { "store_id"?: number | null; };
+    "OwnershipConfirm": { "catalog_publication_revision": number; "expected_revision": number; "operation_token": string; "reason": string; "sku_ids"?: Array<number> | null; "store_id"?: number | null; };
+    "OwnershipTarget": { "sku_ids"?: Array<number> | null; "store_id"?: number | null; };
     "PackingDraftLine": { "actual_units": string; "order_reference_note"?: string; "review_note"?: string; "source_row": number; };
     "ParentRestoreOptionResponse": { "parent_version_id": number; "value": components["schemas"]["TypedFieldValueResponse"]; };
     "ParseProductionSource": { "content": string; "format": "csv" | "tsv" | "xlsx"; "product_attribution"?: "store" | "unassigned"; "source_name": string; };
@@ -213,7 +214,7 @@ export interface components {
     "ReassignDraftDateRequest": { "merge_decisions"?: Array<components["schemas"]["MergeDecisionRequest"]>; "reason": string; "source_dataset_id": number; "source_draft": components["schemas"]["VersionExpectationRequest"]; "target": components["schemas"]["ReassignmentTargetRequest"]; "target_report_date": string; };
     "ReassignmentTargetRequest": components["schemas"]["EmptyReassignmentTargetRequest"] | components["schemas"]["PublishedReassignmentTargetRequest"] | components["schemas"]["ActiveDraftReassignmentTargetRequest"];
     "RebaseImportRequest": { "expected_catalog_publication_revision": number; "expected_workflow_revision": number; "operation_token": string; "replacement_export_id": number; };
-    "RebaseProductionSource": { "expected_catalog_publication_revision": number; "expected_workflow_revision": number; "operation_token": string; };
+    "RebaseProductionSource": { "expected_catalog_publication_revision": number; "expected_workflow_revision": number; "operation_token": string; "target_store_id"?: number | null; };
     "RenameCatalogScopeRequest": { "display_name": string; "expected_revision": number; "operation_token": string; "reason": string; "scope_id": number; };
     "ReportCalendarDay": { "business_published": boolean; "date": string; "quality": components["schemas"]["ReportQuality"]; "return_published": boolean; "values": components["schemas"]["ReportValues"]; };
     "ReportCycle": components["schemas"]["CalendarCycle"] | "custom";
@@ -287,6 +288,8 @@ export interface components {
     "SeriesDimension": "total" | "color" | "size" | "sku";
     "SetFieldRequest": { "data_revision": number; "dataset_id": number; "field_name": string; "pointed_at": string; "reason": string; "review_revision": number; "row_id": number; "status": "draft" | "ready_for_publish"; "value": components["schemas"]["TypedFieldValueRequest"]; };
     "SetWorkbenchCellRequest": { "expected_cell_revision": number; "head": components["schemas"]["WorkbenchExpectedHeadRequest"]; "reason": string; "value": components["schemas"]["WorkbenchCellValueRequest"]; };
+    "SetupAssignment": { "sku_id": number; "store_id"?: number | null; };
+    "SetupRequest": { "assignments"?: Array<components["schemas"]["SetupAssignment"]>; };
     "SiteConfigVersionResponse": { "change_reason": string | null; "created_at": string; "created_by_user_id": number | null; "currency_code": string; "effective_at": string; "id": number; "is_current": boolean; "reporting_timezone": string; "site_code": string; "site_display_name": string; "site_id": number; "source_timezone": string; "version_number": number; };
     "SiteConfigurationReference": { "currency_code": string; "reporting_timezone": string; "site_code": string; "site_config_version_id": number; "site_id": number; "source_timezone": string; };
     "SiteContextResponse": { "currency_code": string; "display_name": string; "reporting_timezone": string; "site_code": string; "site_config_version_id": number; "site_id": number; "source_timezone": string; };
@@ -368,6 +371,7 @@ export interface components {
 export type AccessActivity = components["schemas"]["AccessActivity"];
 export type AccessResponse = components["schemas"]["AccessResponse"];
 export type AccessStore = components["schemas"]["AccessStore"];
+export type ActivateRequest = components["schemas"]["ActivateRequest"];
 export type ActiveDraftMoveTargetRequest = components["schemas"]["ActiveDraftMoveTargetRequest"];
 export type ActiveDraftReassignmentTargetRequest = components["schemas"]["ActiveDraftReassignmentTargetRequest"];
 export type ActivityEntry = components["schemas"]["ActivityEntry"];
@@ -646,6 +650,8 @@ export type SecretGrantResponse = components["schemas"]["SecretGrantResponse"];
 export type SeriesDimension = components["schemas"]["SeriesDimension"];
 export type SetFieldRequest = components["schemas"]["SetFieldRequest"];
 export type SetWorkbenchCellRequest = components["schemas"]["SetWorkbenchCellRequest"];
+export type SetupAssignment = components["schemas"]["SetupAssignment"];
+export type SetupRequest = components["schemas"]["SetupRequest"];
 export type SiteConfigVersionResponse = components["schemas"]["SiteConfigVersionResponse"];
 export type SiteConfigurationReference = components["schemas"]["SiteConfigurationReference"];
 export type SiteContextResponse = components["schemas"]["SiteContextResponse"];
@@ -734,6 +740,8 @@ export const API_OPERATIONS = {
   "list_site_config_versions_api_admin_site_config_versions_get": { method: "GET", path: "/api/admin/site-config-versions" },
   "create_site_config_version_api_admin_site_config_versions_post": { method: "POST", path: "/api/admin/site-config-versions" },
   "store_report_sources_api_admin_store_report_sources_get": { method: "GET", path: "/api/admin/store-report-sources" },
+  "activate_setup_api_admin_store_setup_activate_post": { method: "POST", path: "/api/admin/store-setup/activate" },
+  "preview_setup_api_admin_store_setup_preview_post": { method: "POST", path: "/api/admin/store-setup/preview" },
   "list_stores_api_admin_stores_get": { method: "GET", path: "/api/admin/stores" },
   "create_store_api_admin_stores_post": { method: "POST", path: "/api/admin/stores" },
   "update_store_api_admin_stores__store_id__put": { method: "PUT", path: "/api/admin/stores/{store_id}" },
@@ -1162,6 +1170,28 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "activate_setup_api_admin_store_setup_activate_post": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: { "Idempotency-Key": string; "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["ActivateRequest"];
+    responses: {
+      200: components["schemas"]["StoreCommandResult"];
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "preview_setup_api_admin_store_setup_preview_post": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: Record<string, never>;
+    headers: { "X-CSRF-Token"?: string | null; };
+    requestBody: components["schemas"]["SetupRequest"];
+    responses: {
+      200: Record<string, unknown>;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "list_stores_api_admin_stores_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -1374,7 +1404,7 @@ export interface operations {
   "list_categories_api_catalog_categories_get": {
     security: "SessionCookie";
     path: Record<string, never>;
-    query: Record<string, never>;
+    query: { "store_id"?: number | null; };
     headers: { "X-Store-Id"?: number | null; };
     requestBody: never;
     responses: {

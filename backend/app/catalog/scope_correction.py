@@ -41,6 +41,7 @@ SUPPORTED_SCHEMA_VERSIONS = frozenset(
         "0041",
         "0042",
         "0043",
+        "0044",
     }
 )
 

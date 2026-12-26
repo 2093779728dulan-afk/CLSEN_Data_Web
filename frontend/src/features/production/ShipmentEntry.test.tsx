@@ -666,7 +666,8 @@ it("preserves the selected store demand when confirming mixed-order warehouse di
  await waitFor(()=>expect(screen.getByLabelText(/^本批实际发货目的地/)).toHaveValue("美国FBA"));
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));await selectChoice(screen.getByLabelText("出货SKU 1"),"1001");await userEvent.type(screen.getByLabelText("本次实际数量 1"),"2");
  await userEvent.click(screen.getByRole("button",{name:"下一步"}));await waitFor(()=>expect(screen.getByLabelText("商品1来源订单1")).toHaveValue("501"));
- await waitFor(()=>expect(screen.getByRole("button",{name:"确认已实际发货"})).toBeEnabled());
+ // Selecting the order allocation starts a fresh availability read before confirmation.
+ await waitFor(()=>expect(screen.getByRole("button",{name:"确认已实际发货"})).toBeEnabled(),{timeout:5000});
  await userEvent.click(screen.getByRole("button",{name:"确认已实际发货"}));
  await waitFor(()=>expect(api.write.mock.calls.find(([path])=>path==="/api/production/shipments")?.[1].body).toMatchObject({sources:[{allocations:[{order_line_id:"501",store_demand_id:"701",units:"2"}]}]}));
 },15000);
