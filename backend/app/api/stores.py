@@ -106,6 +106,14 @@ def _start(
     kind: _AdminOperationKind,
     command: dict[str, object],
 ) -> tuple[bytes, StoreCommandResult | None]:
+    db.execute(
+        sa.text("INSERT IGNORE INTO store_activation(site_id,enabled) VALUES(:site,0)"),
+        {"site": command["site_id"]},
+    )
+    db.execute(
+        sa.text("SELECT revision FROM store_activation WHERE site_id=:site FOR UPDATE"),
+        {"site": command["site_id"]},
+    )
     digest = _command_digest(kind, command)
     replay = _begin_admin_operation(
         db,
@@ -158,7 +166,7 @@ def store_choices(db: _Session, site: _Site, principal: _Principal) -> dict[str,
         "site_id": site.site_id,
         "configured": bool(
             db.scalar(
-                sa.text("SELECT COUNT(*) FROM business_stores WHERE site_id=:site"),
+                sa.text("SELECT enabled FROM store_activation WHERE site_id=:site"),
                 {"site": site.site_id},
             )
         ),
@@ -198,7 +206,16 @@ def list_stores(db: _Session, site: _Site, principal: _Admin) -> dict[str, Any]:
     """),
         {"site": site.site_id},
     ).mappings()
-    return {"site_id": site.site_id, "items": [dict(row) for row in rows]}
+    return {
+        "site_id": site.site_id,
+        "items": [dict(row) for row in rows],
+        "configured": bool(
+            db.scalar(
+                sa.text("SELECT enabled FROM store_activation WHERE site_id=:site"),
+                {"site": site.site_id},
+            )
+        ),
+    }
 
 
 @router.get("/api/admin/store-report-sources")
@@ -467,4 +484,121 @@ def bind_store_scope(
     result = StoreCommandResult(store_id=store_id, revision=int(row["revision"]) + 1)
     return _finish(
         db, request, principal, site.site_id, key, kind, digest, result, command
+    )
+
+
+class SetupAssignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sku_id: int = Field(ge=1)
+    store_id: int | None = Field(default=None, ge=1)
+
+
+class SetupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    assignments: list[SetupAssignment] = Field(default_factory=list, max_length=10000)
+
+
+class ActivateRequest(SetupRequest):
+    expected_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+def _setup(
+    db: Session, site: CurrentSiteContext, request: Request, payload: SetupRequest
+) -> dict[str, Any]:
+    from app.production.client import production_request
+    from app.store_setup import setup_preview
+
+    production = production_request(
+        request.app.state.settings, site, "GET", "store-setup-preview"
+    )
+    if not isinstance(production, dict) or not isinstance(
+        production.get("blockers"), list
+    ):
+        raise ApiError(503, "store_setup_unavailable", "仓库配置核对未完成，不能启用。")
+    return setup_preview(
+        db, site.site_id, [row.model_dump() for row in payload.assignments], production
+    )
+
+
+@router.post("/api/admin/store-setup/preview")
+def preview_setup(
+    payload: SetupRequest,
+    request: Request,
+    db: _Session,
+    site: _Site,
+    principal: _Writer,
+) -> dict[str, Any]:
+    db.execute(
+        sa.text("INSERT IGNORE INTO store_activation(site_id,enabled) VALUES(:site,0)"),
+        {"site": site.site_id},
+    )
+    # Lock before the cross-service read so Java mutations cannot race the
+    # reviewed warehouse snapshot. The read-only setup endpoint takes no mode lock.
+    db.execute(
+        sa.text("SELECT revision FROM store_activation WHERE site_id=:site FOR UPDATE"),
+        {"site": site.site_id},
+    )
+    return _setup(db, site, request, payload)
+
+
+@router.post("/api/admin/store-setup/activate", response_model=StoreCommandResult)
+def activate_setup(
+    payload: ActivateRequest,
+    request: Request,
+    db: _Session,
+    site: _Site,
+    principal: _Writer,
+    key: _Key,
+) -> StoreCommandResult:
+    kind: _AdminOperationKind = "activate_stores"
+    command = {"site_id": site.site_id, **payload.model_dump()}
+    digest, replay = _start(db, principal, key, kind, command)
+    if replay:
+        return replay
+    preview = _setup(db, site, request, payload)
+    if preview["digest"] != payload.expected_digest:
+        raise ApiError(409, "store_setup_stale", "配置或目录已变化，请重新预览。")
+    if preview["blockers"]:
+        raise ApiError(409, "store_setup_incomplete", "；".join(preview["blockers"]))
+    for item in preview["items"]:
+        if item["attribution"] is not None:
+            continue
+        after = item["after"]
+        db.execute(
+            sa.text(
+                "INSERT INTO "
+                "product_sku_ownership(site_id,sku_id,store_id,attribution,confirmed_by,reason)"
+                " VALUES(:site,:sku,:store,:state,:actor,'首次店铺启用逐SKU预览确认')"
+            ),
+            {
+                "site": site.site_id,
+                "sku": item["sku_id"],
+                "store": after["store_id"],
+                "state": after["attribution"],
+                "actor": principal.user_id,
+            },
+        )
+    db.execute(
+        sa.text(
+            "UPDATE store_activation SET enabled=1,revision=revision+1 "
+            "WHERE site_id=:site"
+        ),
+        {"site": site.site_id},
+    )
+    revision = int(
+        db.scalar(
+            sa.text("SELECT revision FROM store_activation WHERE site_id=:site"),
+            {"site": site.site_id},
+        )
+    )
+    return _finish(
+        db,
+        request,
+        principal,
+        site.site_id,
+        key,
+        kind,
+        digest,
+        StoreCommandResult(store_id=preview["default_store_id"], revision=revision),
+        {"setup_digest": payload.expected_digest, "stock_effect": False},
     )

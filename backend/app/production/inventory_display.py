@@ -9,13 +9,21 @@ from app.api.errors import ApiError
 
 
 def selected_skus(
-    settings: dict[str, Any], catalog: dict[str, dict[str, Any]]
+    settings: dict[str, Any],
+    catalog: dict[str, dict[str, Any]],
+    *,
+    store_id: int | None = None,
 ) -> set[str]:
     selected = set(settings["style_ids"])
     allowed = {
         sku_id
         for sku_id, sku in catalog.items()
         if (sku.get("style_id") or f"sku-{sku_id}") in selected
+        and (
+            store_id is None
+            or settings.get("style_selection_scope") != "current_store"
+            or str(sku.get("store_id")) == str(store_id)
+        )
     }
     allowed.update(
         value.removeprefix("history:")

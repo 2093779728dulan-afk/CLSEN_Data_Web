@@ -1,5 +1,5 @@
 # ruff: noqa: RUF001 -- Chinese user-facing punctuation.
-"""Production identity evidence projected into the existing catalog draft workflow."""
+"Production identity evidence projected into the existing catalog draft workflow."
 
 from __future__ import annotations
 
@@ -606,7 +606,10 @@ def source_preview(
         base, revision = _publication(connection, site_id, lock=False)
         validate_source_scope(connection, site_id, source)
         inventory = load_catalog_identity_inventory(
-            connection, site_id=site_id, catalog_version_id=base
+            connection,
+            site_id=site_id,
+            catalog_version_id=base,
+            store_key=(0 if source.product_attribution == "unassigned" else store_id),
         )
         from app.catalog.ownership import validate_source_ownership
 
@@ -751,7 +754,10 @@ def create_production_import(
             raise CatalogPublicationRevisionConflict()
         validate_source_scope(connection, site_id, source)
         inventory = load_catalog_identity_inventory(
-            connection, site_id=site_id, catalog_version_id=base
+            connection,
+            site_id=site_id,
+            catalog_version_id=base,
+            store_key=(0 if source.product_attribution == "unassigned" else store_id),
         )
         from app.catalog.ownership import validate_source_ownership
 
@@ -827,6 +833,7 @@ def rebase_production_import(
     token: UUID,
     expected_revision: int,
     expected_workflow_revision: int,
+    target_store_id: int | None = None,
 ) -> dict[str, CanonicalValue]:
     with engine.begin() as connection:
         evidence = production_evidence(connection, import_id=import_id, site_id=site_id)
@@ -840,6 +847,49 @@ def rebase_production_import(
 
             raise ApiError(
                 404, "catalog_import_not_found", "未找到本站点的生产资料批次。"
+            )
+        if target_store_id is not None:
+            from app.api.errors import ApiError
+
+            if store_id is not None and store_id != target_store_id:
+                raise ApiError(
+                    409,
+                    "catalog_source_store_fixed",
+                    "已有店铺来源不能通过重建草稿转移。",
+                )
+            if evidence.get("report_source_scope_id") is not None or evidence.get(
+                "bindings"
+            ):
+                raise ApiError(
+                    409,
+                    "catalog_source_selection_required",
+                    "平台来源须按原店铺核对，不能重新指定。",
+                )
+            allowed = connection.scalar(
+                sa.text(
+                    "SELECT s.id FROM business_stores s JOIN store_user_access a "
+                    "ON a.site_id=s.site_id AND a.store_id=s.id JOIN users u ON "
+                    "u.id=a.user_id WHERE s.site_id=:site AND s.id=:store AND "
+                    "s.status='active' AND a.user_id=:actor AND a.enabled=1 AND "
+                    "u.status='active'"
+                ),
+                {"site": site_id, "store": target_store_id, "actor": actor_id},
+            )
+            if allowed is None:
+                raise ApiError(403, "store_forbidden", "当前账号无权关联所选店铺。")
+            store_id = target_store_id
+        if store_id is None and connection.scalar(
+            sa.text(
+                "SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"
+            ),
+            {"site": site_id},
+        ):
+            from app.api.errors import ApiError
+
+            raise ApiError(
+                409,
+                "catalog_source_store_required",
+                "请明确选择本批资料的店铺，再按当前目录建立后继候选；原批次保留。",
             )
         if evidence.get("report_selection") is not None:
             from app.api.errors import ApiError
@@ -880,6 +930,7 @@ def rebase_production_import(
                     "rows",
                     "report_source_scope_id",
                     "channel_evidence",
+                    "product_attribution",
                 )
                 if key in evidence
             }
@@ -899,6 +950,21 @@ def rebase_production_import(
         )
         if existing is not None:
             export_id = int(existing["id"])
+            saved_store = connection.scalar(
+                sa.text(
+                    "SELECT "
+                    "CAST(JSON_UNQUOTE(JSON_EXTRACT(evidence_payload_json,'$.production_source.business_store_id'))"
+                    " AS UNSIGNED) FROM catalog_export_payloads WHERE "
+                    "site_id=:site AND export_id=:id"
+                ),
+                {"site": site_id, "id": export_id},
+            )
+            if saved_store != store_id:
+                from app.api.errors import ApiError
+
+                raise ApiError(
+                    409, "idempotency_conflict", "原操作的目标店铺不同，请核对原结果。"
+                )
             base = existing["base_catalog_version_id"]
         else:
             base, revision = _publication(connection, site_id, lock=True)
@@ -906,7 +972,10 @@ def rebase_production_import(
                 raise CatalogPublicationRevisionConflict()
         validate_source_scope(connection, site_id, source)
         inventory = load_catalog_identity_inventory(
-            connection, site_id=site_id, catalog_version_id=base
+            connection,
+            site_id=site_id,
+            catalog_version_id=base,
+            store_key=(0 if source.product_attribution == "unassigned" else store_id),
         )
         from app.catalog.ownership import validate_source_ownership
 
@@ -995,15 +1064,7 @@ def rebase_production_import(
                 actor_id=actor_id,
                 token=token,
                 source=source.evidence()
-                | (
-                    {
-                        "business_store_id": cast(
-                            CanonicalValue, evidence["business_store_id"]
-                        )
-                    }
-                    if evidence.get("business_store_id") is not None
-                    else {}
-                )
+                | ({"business_store_id": store_id} if store_id is not None else {})
                 | {"format_adjustments": cast(list[CanonicalValue], adjustments)},
                 base=base,
                 revision=expected_revision,

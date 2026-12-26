@@ -9,7 +9,7 @@ from app.api.errors import ApiError
 from app.catalog.inventory import CatalogIdentityInventory
 from app.catalog.ownership import (
     ProductOwnershipService,
-    require_style_ownership,
+    require_sku_ownership,
     scope_catalog_items,
     validate_source_ownership,
 )
@@ -56,7 +56,7 @@ def test_unknown_and_different_owners_are_not_relabelled(
     connection = MagicMock()
     connection.execute.return_value.mappings.return_value.one_or_none.return_value = row
     with pytest.raises(ApiError) as error:
-        require_style_ownership(connection, 1, 11, 1, unassigned=unassigned)
+        require_sku_ownership(connection, 1, 11, 1, unassigned=unassigned)
     assert cast(dict[str, str], error.value.detail)["code"] == code
 
 
@@ -69,19 +69,19 @@ def test_catalog_selection_keeps_explicit_independent_goods_but_not_unknown(
         ownership,
         "ownership_rows",
         lambda *args, **kwargs: {
-            11: {
+            1: {
                 "store_id": 1,
                 "attribution": "BOUND",
                 "revision": 1,
                 "store_name": "广州",
             },
-            12: {
+            2: {
                 "store_id": 2,
                 "attribution": "BOUND",
                 "revision": 1,
                 "store_name": "武汉",
             },
-            13: {
+            3: {
                 "store_id": None,
                 "attribution": "UNASSIGNED",
                 "revision": 1,
@@ -106,15 +106,22 @@ def test_source_normalization_does_not_bypass_existing_style_ownership(
     guard = MagicMock(
         side_effect=ApiError(403, "product_store_forbidden", "wrong store")
     )
-    monkeypatch.setattr(ownership, "require_style_ownership", guard)
-    inventory = CatalogIdentityInventory(({"style_id": 11, "style_code": "9701"},), ())
+    monkeypatch.setattr(ownership, "require_sku_ownership", guard)
+    inventory = CatalogIdentityInventory(
+        ({"style_id": 11, "style_code": "9701"},),
+        ({"sku_id": 22, "style_id": 11, "internal_display_sku": "9701-Blue-M"},),
+    )
     source = ProductionSource(
         source_name="SIM",
-        rows=[ProductionSourceRow(style_code=" 9701 ", color="Blue", size="M")],
+        rows=[
+            ProductionSourceRow(
+                style_code=" 9701 ", color="Blue", size="M", formal_sku="9701-Blue-M"
+            )
+        ],
     )
     with pytest.raises(ApiError):
         validate_source_ownership(MagicMock(), 1, inventory, source, 2)
-    assert guard.call_args.args[2:4] == (11, 2)
+    assert guard.call_args.args[2:4] == (22, 2)
 
 
 def test_unassigned_products_cannot_request_platform_membership() -> None:

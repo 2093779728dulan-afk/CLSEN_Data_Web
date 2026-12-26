@@ -27,16 +27,18 @@ class StoreAccessDatabaseTest {
             "CREATE TABLE IF NOT EXISTS users(id BIGINT PRIMARY KEY,status VARCHAR(32) NOT NULL)",
             "CREATE TABLE IF NOT EXISTS roles(id BIGINT PRIMARY KEY,code VARCHAR(32) NOT NULL)",
             "CREATE TABLE IF NOT EXISTS user_roles(user_id BIGINT,role_id BIGINT,PRIMARY KEY(user_id,role_id))",
+            "CREATE TABLE IF NOT EXISTS store_activation(site_id BIGINT PRIMARY KEY,enabled BOOLEAN,revision BIGINT DEFAULT 1)",
             "CREATE TABLE IF NOT EXISTS business_stores(site_id BIGINT,id BIGINT,status VARCHAR(32),PRIMARY KEY(site_id,id))",
             "CREATE TABLE IF NOT EXISTS store_user_access(site_id BIGINT,store_id BIGINT,user_id BIGINT,enabled BOOLEAN,PRIMARY KEY(site_id,store_id,user_id))",
             "CREATE TABLE IF NOT EXISTS store_report_scopes(site_id BIGINT,store_id BIGINT,report_source_scope_id BIGINT,PRIMARY KEY(site_id,store_id))",
-            "CREATE TABLE IF NOT EXISTS product_style_ownership(site_id BIGINT,style_id BIGINT,store_id BIGINT,attribution VARCHAR(32),PRIMARY KEY(site_id,style_id))",
+            "CREATE TABLE IF NOT EXISTS product_sku_ownership(site_id BIGINT,sku_id BIGINT,store_id BIGINT,attribution VARCHAR(32),revision BIGINT DEFAULT 1,PRIMARY KEY(site_id,sku_id))",
             "CREATE TABLE IF NOT EXISTS product_skus(site_id BIGINT,id BIGINT,style_id BIGINT,PRIMARY KEY(site_id,id))",
             "CREATE TABLE IF NOT EXISTS store_legacy_defaults(site_id BIGINT PRIMARY KEY,store_id BIGINT)"
         ))ddl.execute(statement);
         connection=new DriverManagerDataSource(url,System.getenv("FBA_TEST_RUNTIME_USER"),System.getenv("FBA_TEST_RUNTIME_PASSWORD")).getConnection();
         connection.setAutoCommit(false);db=new JdbcTemplate(new SingleConnectionDataSource(connection,true));
         site=5_000_000L+Math.abs(UUID.randomUUID().getMostSignificantBits()%1_000_000_000L);actor=site;
+        db.update("INSERT INTO store_activation(site_id,enabled) VALUES(?,TRUE)",site);
         db.update("INSERT INTO users VALUES(?,'active')",actor);
         db.update("INSERT INTO roles VALUES(?,'data_manager')",actor);
         db.update("INSERT INTO user_roles VALUES(?,?)",actor,actor);
@@ -107,11 +109,42 @@ class StoreAccessDatabaseTest {
         db.update("UPDATE store_user_access SET enabled=FALSE WHERE site_id=? AND store_id=12",site);
         assertEquals("store_forbidden",assertThrows(ProductionError.class,()->summary.read(guangzhou,"11,12")).code);
     }
+    @Test void firstStoreMetadataDoesNotActivateLegacyBusiness() {
+        db.update("UPDATE store_activation SET enabled=FALSE WHERE site_id=?",site);
+        var legacy=new ProductionContext(site,actor,Set.of("data_manager"),"SIM",null);
+        assertNull(access.current(legacy));
+        assertEquals("store_setup_pending",assertThrows(ProductionError.class,()->access.current(guangzhou)).code);
+        db.update("UPDATE store_activation SET enabled=TRUE WHERE site_id=?",site);
+        assertEquals(11L,access.current(guangzhou).id());
+    }
+    @Test void sameStyleHasIndependentSkuOwners() {
+        for(long[] item:List.of(new long[]{1001,11},new long[]{1002,12})){
+            db.update("INSERT INTO product_sku_ownership(site_id,sku_id,store_id,attribution) VALUES(?,?,?,'BOUND')",site,item[0],item[1]);
+            db.update("INSERT INTO product_skus(site_id,id,style_id) VALUES(?,?,2202)",site,item[0]);
+        }
+        access.requireProduct(guangzhou,1001,11L,false);
+        access.requireProduct(wuhan,1002,12L,false);
+        assertEquals("product_store_forbidden",assertThrows(ProductionError.class,()->access.requireProduct(wuhan,1001,12L,false)).code);
+        assertEquals(Set.of("2202"),access.styleIds(guangzhou,11));
+        assertEquals(Set.of("2202"),access.styleIds(wuhan,12));
+    }
+    @Test void sharedStyleDisplayPreferencesDoNotModifyTheOtherStore() {
+        for(long[] item:List.of(new long[]{1001,11},new long[]{1002,12})){
+            db.update("INSERT INTO product_sku_ownership(site_id,sku_id,store_id,attribution) VALUES(?,?,?,'BOUND')",site,item[0],item[1]);
+            db.update("INSERT INTO product_skus(site_id,id,style_id) VALUES(?,?,2202)",site,item[0]);
+        }
+        db.update("INSERT INTO inventory_display_settings(site_id,style_ids,sku_alert_settings,revision,actor_id,actor_name) VALUES(?,'[\"2202\"]','{}',1,?,'SIM')",site,actor);
+        var inventory=mock(InventoryService.class);when(inventory.storeAccess()).thenReturn(access);
+        var json=new ObjectMapper();var display=new InventoryDisplaySettings(db,json,inventory);
+        display.save(guangzhou,json.readTree("{\"expected_revision\":\"1\",\"style_ids\":[],\"_display_style_ids\":[\"2202\"],\"_catalog\":{\"1001\":{\"sku_id\":\"1001\",\"style_id\":\"2202\",\"status\":\"active\"}}}"),"SIM-display");
+        assertTrue(json.valueToTree(display.read(guangzhou)).path("style_ids").isEmpty());
+        assertEquals("[\"2202\"]",json.valueToTree(display.read(wuhan)).path("style_ids").toString());
+    }
     @Test void mixedOrderKeepsIndependentSkuLinesAndStableStoreDemands() {
         long warehouse=warehouse("OWN",null);
         for(long[] item:List.of(new long[]{1001,11},new long[]{1002,12})) {
-            db.update("INSERT INTO product_style_ownership(site_id,style_id,store_id,attribution) VALUES(?,?,?,'BOUND')",site,item[0],item[1]);
-            db.update("INSERT INTO product_skus(site_id,id,style_id) VALUES(?,?,?)",site,item[0],item[0]);
+            db.update("INSERT INTO product_sku_ownership(site_id,sku_id,store_id,attribution) VALUES(?,?,?,'BOUND')",site,item[0],item[1]);
+            db.update("INSERT INTO product_skus(site_id,id,style_id) VALUES(?,?,2202)",site,item[0]);
         }
         db.update("INSERT INTO production_order(site_id,system_number,status,store_attribution,receipt_warehouse_id) VALUES(?,?,'DRAFT','MIXED',?)",site,"SIM "+UUID.randomUUID(),warehouse);
         long order=db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
@@ -288,7 +321,7 @@ class StoreAccessDatabaseTest {
 
     @Test void displaySelectionsMergeInOneSiteRecordWithActualStoreOwnershipSql() {
         for(long[] item:List.of(new long[]{1001,11},new long[]{1002,11},new long[]{2001,12})) {
-            db.update("INSERT INTO product_style_ownership(site_id,style_id,store_id,attribution) VALUES(?,?,?,'BOUND')",site,item[0],item[1]);
+            db.update("INSERT INTO product_sku_ownership(site_id,sku_id,store_id,attribution) VALUES(?,?,?,'BOUND')",site,item[0],item[1]);
             db.update("INSERT INTO product_skus(site_id,id,style_id) VALUES(?,?,?)",site,item[0],item[0]);
         }
         db.update("INSERT INTO inventory_display_settings(site_id,style_ids,sku_alert_settings,revision,actor_id,actor_name) VALUES(?,'[\"1001\",\"2001\"]','{}',3,?,'SIM')",site,actor);
@@ -297,7 +330,7 @@ class StoreAccessDatabaseTest {
         var json=new ObjectMapper();var display=new InventoryDisplaySettings(db,json,inventory);
         var body=json.readTree("{\"expected_revision\":\"3\",\"style_ids\":[\"1002\"],\"_display_style_ids\":[\"1001\",\"1002\"],\"_catalog\":{\"1001\":{\"sku_id\":\"1001\",\"style_id\":\"1001\",\"status\":\"active\"},\"1002\":{\"sku_id\":\"1002\",\"style_id\":\"1002\",\"status\":\"active\"}}}");
         display.save(guangzhou,body,"sim-token");
-        assertEquals(Set.of("1002","2001"),new HashSet<>(json.readTree(db.queryForObject("SELECT style_ids FROM inventory_display_settings WHERE site_id=?",String.class,site)).valueStream().map(v->v.asText()).toList()));
+        assertEquals(Set.of("1001","2001","store:11:","store:11:1002"),new HashSet<>(json.readTree(db.queryForObject("SELECT style_ids FROM inventory_display_settings WHERE site_id=?",String.class,site)).valueStream().map(v->v.asText()).toList()));
         assertEquals("[\"2001\"]",json.valueToTree(display.read(wuhan)).path("style_ids").toString());
         assertEquals("display_revision_conflict",assertThrows(ProductionError.class,()->display.save(wuhan,body,"sim-token")).code);
         assertEquals(4L,db.queryForObject("SELECT revision FROM inventory_display_settings WHERE site_id=?",Long.class,site));
@@ -307,7 +340,7 @@ class StoreAccessDatabaseTest {
 
     @Test void referencedStoreDemandCannotClearDestinationInMysql() {
         long domestic=warehouse("OWN",null),destination=warehouse("FBA",21L);
-        db.update("INSERT INTO product_style_ownership(site_id,style_id,store_id,attribution) VALUES(?,1001,11,'BOUND')",site);
+        db.update("INSERT INTO product_sku_ownership(site_id,sku_id,store_id,attribution) VALUES(?,1001,11,'BOUND')",site);
         db.update("INSERT INTO product_skus(site_id,id,style_id) VALUES(?,1001,1001)",site);
         db.update("INSERT INTO production_order(site_id,system_number,status,store_attribution,receipt_warehouse_id) VALUES(?,?,'CONFIRMED','MIXED',?)",site,"SIM destination "+UUID.randomUUID(),domestic);
         long order=db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);

@@ -47,6 +47,11 @@ _ACCESS = """
 def accessible_stores(
     db: Any, *, site_id: int, principal: Principal
 ) -> list[dict[str, Any]]:
+    if not db.scalar(
+        sa.text("SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"),
+        {"site": site_id},
+    ):
+        return []
     return [
         dict(row)
         for row in db.execute(
@@ -66,6 +71,13 @@ def resolve_store_context(
 ) -> StoreContext:
     if store_id is not None and (isinstance(store_id, bool) or store_id < 1):
         raise ApiError(422, "store_selection_invalid", "请选择有效店铺。")
+    if not db.scalar(
+        sa.text("SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"),
+        {"site": site_id},
+    ):
+        raise ApiError(
+            409, "store_setup_pending", "店铺配置尚未启用，原业务入口保持可用。"
+        )
     query = _ACCESS
     if store_id is not None:
         query += " AND s.id=:store"
@@ -140,12 +152,12 @@ def business_context(
     """Activate store selection only after the explicit metadata setup.
 
     An upgraded but unconfigured single-source installation retains its old
-    path. Once any store exists, missing membership fails closed. This allows
+    path. After explicit activation, missing membership fails closed. This allows
     schema installation before reviewed attribution, without manufacturing a
     default or granting access to the first newly created store.
     """
     configured = db.scalar(
-        sa.text("SELECT COUNT(*) FROM business_stores WHERE site_id=:site"),
+        sa.text("SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"),
         {"site": site.site_id},
     )
     if not configured and store_id is None:

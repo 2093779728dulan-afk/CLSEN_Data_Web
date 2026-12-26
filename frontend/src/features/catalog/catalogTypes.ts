@@ -32,7 +32,7 @@ export type CatalogImportSummary = {
   parse_attempt_revision: number;
   permissions: CatalogPermissionSet;
   source_kind: "online" | "xlsx" | "production";
-  production_source?: { sku_format_policy?: string; format_adjustments?: { field: string; location: string; before: string; after: string; reason: string }[]; report_selection?: { version: number; request: { source_key: string; scope_id: number; version_ids: number[] }; source_rows: { seller_sku: string }[] }; source_schema?: string; parent_import_id?: number; source_name: string; digest: string; recorded_at: string; rows: { style_code: string; color: string; size: string }[] } | null;
+  production_source?: { business_store_id?: number | null; report_source_scope_id?: number | null; sku_format_policy?: string; format_adjustments?: { field: string; location: string; before: string; after: string; reason: string }[]; report_selection?: { version: number; request: { source_key: string; scope_id: number; version_ids: number[] }; source_rows: { seller_sku: string }[] }; source_schema?: string; parent_import_id?: number; source_name: string; digest: string; recorded_at: string; rows: { style_code: string; color: string; size: string }[] } | null;
   status: string;
   submitted_by_user_id: number | null;
   validation_run_id: number | null;

@@ -61,7 +61,7 @@ def _load_and_validate_privilege_manifest() -> DatabasePrivilegeManifest:
     manifest = cast(dict[str, object], raw_value)
     assert set(manifest) == {"version", "runtime", "backup"}
     assert type(manifest["version"]) is int
-    assert manifest["version"] == 5
+    assert manifest["version"] == 6
 
     runtime_value = manifest["runtime"]
     assert isinstance(runtime_value, dict)
@@ -251,6 +251,14 @@ def test_runtime_can_insert_and_lock_dataset_lock_rows_without_deleting_them() -
     assert "daily_dataset_locks" not in runtime["update"]
     assert runtime["update_columns"] == {
         "business_stores": ["display_name", "status", "revision"],
+        "store_activation": ["enabled", "revision"],
+        "product_sku_ownership": [
+            "store_id",
+            "attribution",
+            "revision",
+            "confirmed_by",
+            "reason",
+        ],
         "product_style_ownership": [
             "store_id",
             "attribution",
@@ -348,7 +356,7 @@ def test_every_migration_table_has_exactly_one_insert_classification() -> None:
     )
     created_tables = _migration_created_table_names()
     assert created_tables == classified_tables
-    assert len(created_tables) == 129
+    assert len(created_tables) == 132
     assert "analytics_mcp_grants" in mutable_insert
     assert "analytics_mcp_grants" not in runtime["update"]
     assert "analytics_mcp_grants" not in runtime["delete"]

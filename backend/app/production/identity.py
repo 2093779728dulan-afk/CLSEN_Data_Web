@@ -1,4 +1,4 @@
-"""Read-only SKU identity; fixed fictional fixtures cannot run on ordinary databases."""
+"Read-only SKU identity; fixed fictional fixtures cannot run on ordinary databases."
 
 from __future__ import annotations
 
@@ -240,6 +240,7 @@ def production_skus(
         str(sku.sku_id): {
             "sku_id": str(sku.sku_id),
             "style_id": str(sku.style_id),
+            "sku_status": sku.status,
             "style_code": style_codes.get(sku.style_id, ""),
             "standard_color": sku.standard_color,
             "standard_size": sku.standard_size,

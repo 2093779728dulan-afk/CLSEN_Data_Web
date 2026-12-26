@@ -14,7 +14,7 @@ class ExclusiveProductTest {
         when(authority.schema()).thenReturn("synthetic_catalog");
         var access=spy(new StoreAccess(db,authority));
         doReturn(new StoreAccess.Store(1,null)).when(access).current(any());
-        when(db.queryForList(contains("product_style_ownership"),eq(1L),eq(10L))).thenReturn(owner.isEmpty()?List.of():List.of(owner));
+        when(db.queryForList(contains("product_sku_ownership"),eq(1L),eq(10L))).thenReturn(owner.isEmpty()?List.of():List.of(owner));
         return access;
     }
     @Test void ownedSkuCannotBeUsedByAnotherStoreEvenWithAnAdminRole() {

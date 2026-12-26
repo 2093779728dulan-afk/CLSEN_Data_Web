@@ -812,6 +812,9 @@ public class ProductionService {
     @Transactional(readOnly=true)
     public Map<String,Object> directoryDetail(ProductionContext c,String kind,long id){return new ProductionDirectory(db,json,inventory.storeAccess()).detail(c,kind,id,true);}
     @Transactional(readOnly=true)
+    public Object storeSetupPreview(ProductionContext c){return storeAccess().setupPreview(c);}
+
+    @Transactional(readOnly=true)
     public Object warehouseAccess(ProductionContext c){return new ProductionDirectory(db,json,inventory.storeAccess()).warehouseAccess(c);}
     @Transactional(readOnly=true)
     public Object fbaWarehouseBindings(ProductionContext c){return new ProductionDirectory(db,json,inventory.storeAccess()).fbaWarehouseBindings(c);}

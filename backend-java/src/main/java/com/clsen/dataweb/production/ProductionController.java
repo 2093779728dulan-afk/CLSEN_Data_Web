@@ -24,6 +24,7 @@ public class ProductionController {
     @PostMapping("/factories") public Object factory(HttpServletRequest r,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode body){return service.createFactory(context(r),key,body);}
     @GetMapping("/factories/{id}") public Object factoryDetail(HttpServletRequest r,@PathVariable long id){return service.directoryDetail(context(r),"factories",id);}
     @PutMapping("/factories/{id}") public Object factoryEdit(HttpServletRequest r,@PathVariable long id,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode body){return service.directorySave(context(r),"factories",id,key,body);}
+    @GetMapping("/store-setup-preview") public Object storeSetupPreview(HttpServletRequest r){return service.storeSetupPreview(context(r));}
     @GetMapping("/warehouse-access") public Object warehouseAccess(HttpServletRequest r){return service.warehouseAccess(context(r));}
     @GetMapping("/fba-warehouse-bindings") public Object fbaWarehouseBindings(HttpServletRequest r){return service.fbaWarehouseBindings(context(r));}
     @PutMapping("/fba-warehouse-bindings/{id}") public Object bindFbaWarehouse(HttpServletRequest r,@PathVariable long id,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode body){return service.bindFbaWarehouse(context(r),id,key,body);}

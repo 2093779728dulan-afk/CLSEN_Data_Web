@@ -19,6 +19,7 @@ def load_catalog_identity_inventory(
     *,
     site_id: int,
     catalog_version_id: int | None,
+    store_key: int | None = None,
 ) -> CatalogIdentityInventory:
     if catalog_version_id is None:
         return CatalogIdentityInventory((), ())
@@ -70,6 +71,14 @@ def load_catalog_identity_inventory(
             {"version_id": catalog_version_id, "site_id": site_id},
         ).mappings()
     )
+    if store_key is not None:
+        from app.catalog.store_styles import apply_store_styles
+
+        styles = tuple(
+            apply_store_styles(
+                connection, site_id, catalog_version_id, store_key, styles
+            )
+        )
     return CatalogIdentityInventory(styles, skus)
 
 

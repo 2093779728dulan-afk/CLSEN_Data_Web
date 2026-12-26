@@ -20,7 +20,7 @@ def legacy_report_scope(db: Any, site_id: int) -> int | None:
     if legacy is not None:
         return int(legacy)
     if db.scalar(
-        sa.text("SELECT COUNT(*) FROM business_stores WHERE site_id=:site"),
+        sa.text("SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"),
         {"site": site_id},
     ):
         return None
@@ -41,7 +41,9 @@ def validated_report_scope(db: Any, site_id: int, scope_id: int | None) -> int |
         legacy = legacy_report_scope(db, site_id)
         if legacy is None and (
             db.scalar(
-                sa.text("SELECT COUNT(*) FROM business_stores WHERE site_id=:site"),
+                sa.text(
+                    "SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"
+                ),
                 {"site": site_id},
             )
             or db.scalar(

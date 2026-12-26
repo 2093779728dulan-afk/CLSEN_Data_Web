@@ -220,7 +220,7 @@ class MySqlCatalogQueries:
                         JOIN report_dataset_scope_assignments a
                           ON a.dataset_id=k.dataset_id AND a.site_id=k.site_id
                          AND a.report_source_scope_id=k.report_source_scope_id
-                        JOIN report_source_scopes_current scopes
+                        JOIN {SCOPES_WITH_DISPLAY_NAMES} scopes
                           ON scopes.id=k.report_source_scope_id
                          AND scopes.site_id=k.site_id
                         JOIN daily_datasets d ON d.id=k.dataset_id
@@ -323,14 +323,28 @@ class MySqlCatalogQueries:
                 from app.catalog.ownership import ownership_rows
 
                 owners = ownership_rows(connection, site_id)
-                styles = [
-                    s
-                    for s in styles
-                    if owners.get(int(s["style_id"]), {}).get("store_id")
-                    == self._context.store_id
-                ]
-                if style_id is not None and not styles:
-                    variants = []
+                selected = {
+                    sku
+                    for sku, owner in owners.items()
+                    if owner["attribution"] == "BOUND"
+                    and owner["store_id"] == self._context.store_id
+                }
+                owned_styles = set(
+                    connection.scalars(
+                        sa.text(
+                            "SELECT DISTINCT style_id FROM product_skus WHERE "
+                            "site_id=:site AND id IN :skus"
+                        ).bindparams(sa.bindparam("skus", expanding=True)),
+                        {"site": site_id, "skus": sorted(selected)},
+                    )
+                )
+                styles = [row for row in styles if int(row["style_id"]) in owned_styles]
+                variants = [row for row in variants if int(row["sku_id"]) in selected]
+                from app.catalog.store_styles import apply_store_styles
+
+                styles = apply_store_styles(
+                    connection, site_id, int(version), self._context.store_id, styles
+                )
             for item in styles:
                 item["style_id"] = str(item["style_id"])
             for item in variants:
@@ -375,7 +389,7 @@ class MySqlCatalogQueries:
             if version is None:
                 return None
             version_id = int(version["id"])
-            style_rows = (
+            style_rows: Any = (
                 connection.execute(
                     sa.text(
                         """
@@ -445,10 +459,21 @@ class MySqlCatalogQueries:
                         and owner["store_id"] == self._context.store_id
                     )
                 }
-                style_rows = [
-                    row for row in style_rows if int(row["style_id"]) in selected
-                ]
-                sku_rows = [row for row in sku_rows if int(row["style_id"]) in selected]
+                sku_rows = [row for row in sku_rows if int(row["sku_id"]) in selected]
+                selected_styles = {int(row["style_id"]) for row in sku_rows}
+                from app.catalog.store_styles import apply_store_styles
+
+                style_rows = apply_store_styles(
+                    connection,
+                    site_id,
+                    version_id,
+                    0 if ownership == "unassigned" else self._context.store_id,
+                    [
+                        row
+                        for row in style_rows
+                        if int(row["style_id"]) in selected_styles
+                    ],
+                )
             sku_stats = {
                 int(row["sku_id"]): row
                 for row in connection.execute(
@@ -554,10 +579,8 @@ class MySqlCatalogQueries:
                     category_parent=json.loads(row["category_parent_snapshot"])
                     if isinstance(row.get("category_parent_snapshot"), str)
                     else row.get("category_parent_snapshot"),
-                    variant_count=int(
-                        style_stats.get(int(row["style_id"]), empty_summary).get(
-                            "variant_count", 0
-                        )
+                    variant_count=sum(
+                        int(sku["style_id"]) == int(row["style_id"]) for sku in sku_rows
                     ),
                     seller_sku_count=int(
                         style_stats.get(int(row["style_id"]), empty_summary).get(
@@ -746,22 +769,15 @@ class MySqlCatalogQueries:
         ownership: str = "store",
     ) -> bool:
         if self._context and self._context.store_id is not None:
-            from app.catalog.ownership import require_style_ownership
+            from app.catalog.ownership import require_sku_ownership
 
-            style = connection.scalar(
-                sa.text(
-                    "SELECT style_id FROM product_skus WHERE site_id=:site AND id=:sku"
-                ),
-                {"site": site_id, "sku": sku_id},
+            require_sku_ownership(
+                connection,
+                site_id,
+                sku_id,
+                self._context.store_id,
+                unassigned=ownership == "unassigned",
             )
-            if style is not None:
-                require_style_ownership(
-                    connection,
-                    site_id,
-                    int(style),
-                    self._context.store_id,
-                    unassigned=ownership == "unassigned",
-                )
         value = connection.scalar(
             sa.text(
                 "SELECT 1 FROM product_catalog_sku_members "

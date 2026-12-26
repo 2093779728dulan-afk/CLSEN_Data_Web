@@ -1,4 +1,4 @@
-"""Explicit B database preparation; runtime services never receive these credentials."""
+"Explicit B database preparation; runtime services never receive these credentials."
 
 from __future__ import annotations
 
@@ -20,6 +20,15 @@ CATALOG_TABLES = (
     "daily_datasets",
     "dataset_publications",
     "report_dataset_scope_assignments",
+    "business_stores",
+    "store_activation",
+    "store_user_access",
+    "store_report_scopes",
+    "store_legacy_defaults",
+    "product_skus",
+    "product_style_ownership",  # retained historical authority decisions
+    "product_sku_ownership",
+    "product_catalog_store_styles",
 )
 
 
@@ -105,6 +114,17 @@ def prepare() -> None:
                 connection.execute(
                     text(
                         f"GRANT SELECT ON `{catalog}`.`{table}` "
+                        "TO 'clsen_production_app'@'%'"
+                    )
+                )
+            for table, columns in (
+                ("users", "id,status"),
+                ("roles", "id,code"),
+                ("user_roles", "user_id,role_id"),
+            ):
+                connection.execute(
+                    text(
+                        f"GRANT SELECT ({columns}) ON `{catalog}`.`{table}` "
                         "TO 'clsen_production_app'@'%'"
                     )
                 )

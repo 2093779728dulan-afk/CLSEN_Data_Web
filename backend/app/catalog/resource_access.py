@@ -115,7 +115,7 @@ def require_actor_export_access(
 ) -> None:
     """Recheck a queued actor before reading original bytes or producing output."""
     configured = connection.scalar(
-        sa.text("SELECT COUNT(*) FROM business_stores WHERE site_id=:site"),
+        sa.text("SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"),
         {"site": site_id},
     )
     if not configured:

@@ -81,8 +81,11 @@ final class CatalogAuthority {
               ON sm.site_id=m.site_id AND sm.catalog_version_id=m.catalog_version_id AND sm.style_id=r.style_id
             JOIN `%s`.product_style_revisions sr
               ON sr.site_id=sm.site_id AND sr.id=sm.style_revision_id AND sr.style_id=sm.style_id
-            WHERE p.site_id=? AND r.status='enabled' AND sr.status='enabled'
-            """.formatted(schema,schema,schema,schema,schema);
+            LEFT JOIN `%s`.product_sku_ownership store_o ON store_o.site_id=m.site_id AND store_o.sku_id=m.sku_id
+            LEFT JOIN `%s`.product_catalog_store_styles store_m ON store_m.site_id=m.site_id AND store_m.catalog_version_id=m.catalog_version_id AND store_m.style_id=m.style_id AND store_m.store_key=COALESCE(store_o.store_id,0)
+            LEFT JOIN `%s`.product_style_revisions store_sr ON store_sr.site_id=store_m.site_id AND store_sr.id=store_m.style_revision_id
+            WHERE p.site_id=? AND r.status='enabled' AND COALESCE(store_sr.status,sr.status)='enabled'
+            """.formatted(schema,schema,schema,schema,schema,schema,schema,schema);
     }
     boolean realCatalog() { return enabled && Set.of(
         "clsen_data",
@@ -132,7 +135,7 @@ final class CatalogAuthority {
         var members=db.queryForList("""
             SELECT r.sku_id,r.style_id,r.internal_display_sku,r.code_status,
                    r.standard_color,r.standard_size,r.status AS sku_status,
-                   sr.style_code,sr.status AS style_status
+                   sr.style_code,COALESCE(store_sr.status,sr.status) AS style_status
             FROM `%s`.product_catalog_sku_members m
             JOIN `%s`.product_sku_revisions r
               ON r.id=m.sku_revision_id AND r.site_id=m.site_id AND r.sku_id=m.sku_id
@@ -142,8 +145,11 @@ final class CatalogAuthority {
             JOIN `%s`.product_style_revisions sr
               ON sr.id=sm.style_revision_id AND sr.site_id=sm.site_id
              AND sr.style_id=sm.style_id
+            LEFT JOIN `%s`.product_sku_ownership store_o ON store_o.site_id=m.site_id AND store_o.sku_id=m.sku_id
+            LEFT JOIN `%s`.product_catalog_store_styles store_m ON store_m.site_id=m.site_id AND store_m.catalog_version_id=m.catalog_version_id AND store_m.style_id=m.style_id AND store_m.store_key=COALESCE(store_o.store_id,0)
+            LEFT JOIN `%s`.product_style_revisions store_sr ON store_sr.site_id=store_m.site_id AND store_sr.id=store_m.style_revision_id
             WHERE m.site_id=? AND m.catalog_version_id=? AND m.sku_id=?
-            """.formatted(schema,schema,schema,schema),site,version,sku);
+            """.formatted(schema,schema,schema,schema,schema,schema,schema),site,version,sku);
         if (members.size()!=1 || !"enabled".equals(members.getFirst().get("sku_status")) || !"enabled".equals(members.getFirst().get("style_status")))
             throw new ProductionError(409,"sku_identity_unavailable","商品不存在、已停用或不属于当前站点，不能确认库存或发货。");
         var row=members.getFirst();

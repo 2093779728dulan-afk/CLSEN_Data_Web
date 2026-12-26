@@ -603,12 +603,24 @@ class MySqlCatalogSnapshotCoordinator:
             owners = ownership_rows(connection, site_id)
             ownership_scope = {
                 "store_id": int(store),
-                "styles": [
+                "skus": [
                     [identity, int(owner["revision"])]
                     for identity, owner in owners.items()
                     if owner["store_id"] == store and owner["attribution"] == "BOUND"
                 ],
             }
+        if ownership_scope is not None and base_catalog_version_id is not None:
+            from app.catalog.store_styles import store_style_rows
+
+            ownership_scope["style_details"] = [
+                {
+                    key: row[key]
+                    for key in ("style_id", "style_code", "standard_name", "status")
+                }
+                for row in store_style_rows(
+                    connection, site_id, base_catalog_version_id, int(store)
+                ).values()
+            ]
         return FrozenCatalogExportPayload(
             site_id=site_id,
             base_catalog_version_id=base_catalog_version_id,

@@ -214,7 +214,9 @@ def grant_business_context(
             )
     if store_id is None:
         configured = session.scalar(
-            sa.text("SELECT COUNT(*) FROM business_stores WHERE site_id=:site"),
+            sa.text(
+                "SELECT enabled FROM store_activation WHERE site_id=:site FOR SHARE"
+            ),
             {"site": grant.site_id},
         )
         if configured:

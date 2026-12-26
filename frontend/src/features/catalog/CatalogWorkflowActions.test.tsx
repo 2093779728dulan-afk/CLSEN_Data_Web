@@ -106,3 +106,17 @@ it('stops an automatic failed check until an explicit retry reuses the original 
  await screen.findByRole('button',{name:'核实原操作结果'});expect(execute).toHaveBeenCalledTimes(1);
  fireEvent.click(screen.getByRole('button',{name:'核实原操作结果'}));await waitFor(()=>expect(execute).toHaveBeenCalledTimes(2));expect(execute.mock.calls[1]).toEqual(execute.mock.calls[0]);
 });
+
+
+it("requires an explicit accessible store when rebuilding a legacy production draft", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ configured: true, items: [{ store_id: 2, display_name: "武汉店" }] }), { status: 200, headers: { "Content-Type": "application/json" } })));
+  const command = vi.fn().mockResolvedValue({});
+  render(<MemoryRouter><CatalogWorkflowActions imported={{ source_kind: "production", status: "ready_for_approval", import_id: 21, workflow_revision: 3, catalog_publication_revision: 53, permissions: { can_rebase: true } } as CatalogImportSummary} command={command} onChanged={vi.fn()} /></MemoryRouter>);
+  fireEvent.click(screen.getByText("目录变更后重新核对"));
+  const button = screen.getByRole("button", { name: "按当前目录重新建立候选" });
+  await screen.findByLabelText("本批商品归属店铺");
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("本批商品归属店铺"), { target: { value: "2" } });
+  fireEvent.click(button);
+  await waitFor(() => expect(command).toHaveBeenCalledWith(21, "production-rebase", 3, { expected_catalog_publication_revision: 53, target_store_id: 2 }, expect.any(String)));
+});

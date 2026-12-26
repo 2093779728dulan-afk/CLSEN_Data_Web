@@ -93,8 +93,8 @@ function Import-StrictDatabasePrivilegeManifest {
 
     if ($manifest -isnot [Collections.IDictionary] -or
         (@($manifest.Keys | Sort-Object) -join '|') -cne 'backup|runtime|version' -or
-        $manifest.version -isnot [long] -or $manifest.version -ne 5) {
-        throw "Database privilege manifest must contain version 5, runtime, and backup."
+        $manifest.version -isnot [long] -or $manifest.version -ne 6) {
+        throw "Database privilege manifest must contain version 6, runtime, and backup."
     }
     $runtime = $manifest.runtime
     $categories = @("delete", "insert_only", "mutable_insert", "update", "update_columns")

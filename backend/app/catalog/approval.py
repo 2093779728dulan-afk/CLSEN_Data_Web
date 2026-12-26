@@ -671,7 +671,11 @@ class MySqlCatalogApprovalRepository:
             reason=reason,
         )
 
-        from app.catalog.ownership import import_product_scope, require_style_ownership
+        from app.catalog.ownership import (
+            import_product_scope,
+            require_sku_ownership,
+            require_style_ownership,
+        )
 
         product_store, product_unassigned = import_product_scope(
             connection, site_id, import_id
@@ -757,6 +761,52 @@ class MySqlCatalogApprovalRepository:
                     raise CatalogApprovalError()
                 style_id = int(inserted.lastrowid)
                 created_styles += 1
+            effective_revision_id = None
+            if (
+                prior is not None
+                and (product_store is not None or product_unassigned)
+                and current_catalog_id is not None
+            ):
+                from app.catalog.store_styles import apply_store_styles
+
+                base_member = (
+                    connection.execute(
+                        sa.text(
+                            "SELECT m.*,r.revision,r.style_code,r.standard_name,"
+                            "r.status "
+                            "FROM "
+                            "product_catalog_style_members m "
+                            "JOIN product_style_revisions r ON "
+                            "r.id=m.style_revision_id WHERE m.site_id=:site AND "
+                            "m.catalog_version_id=:version AND m.style_id=:style"
+                        ),
+                        {
+                            "site": site_id,
+                            "version": current_catalog_id,
+                            "style": style_id,
+                        },
+                    )
+                    .mappings()
+                    .one()
+                )
+                effective = apply_store_styles(
+                    connection,
+                    site_id,
+                    current_catalog_id,
+                    0 if product_unassigned else int(product_store or 0),
+                    [base_member],
+                )[0]
+                prior = dict(prior) | {
+                    key: effective[key]
+                    for key in ("style_code", "standard_name", "status")
+                }
+                effective_revision_id = int(effective["style_revision_id"])
+            if prior is not None and style_code != str(prior["style_code"]):
+                from app.catalog.ownership import require_style_code_change
+
+                require_style_code_change(
+                    connection, site_id, style_id, product_store, product_unassigned
+                )
             changed = prior is None or (
                 str(prior["style_code"]),
                 str(prior["standard_name"]),
@@ -834,6 +884,8 @@ class MySqlCatalogApprovalRepository:
                             "site_id": site_id,
                         },
                     )
+            elif effective_revision_id is not None:
+                revision_id = effective_revision_id
             else:
                 revision_id = int(
                     connection.scalar(
@@ -873,7 +925,7 @@ class MySqlCatalogApprovalRepository:
             )
             if category_action == "keep":
                 if current_catalog_id is not None:
-                    prior_category = (
+                    prior_category: Any = (
                         connection.execute(
                             sa.text(
                                 "SELECT category_id, category_code_snapshot, "
@@ -891,6 +943,18 @@ class MySqlCatalogApprovalRepository:
                         .mappings()
                         .one_or_none()
                     )
+                    if prior_category is not None and (
+                        product_store is not None or product_unassigned
+                    ):
+                        from app.catalog.store_styles import apply_store_styles
+
+                        prior_category = apply_store_styles(
+                            connection,
+                            site_id,
+                            current_catalog_id,
+                            0 if product_unassigned else int(product_store or 0),
+                            [dict(prior_category) | {"style_id": style_id}],
+                        )[0]
                     if prior_category is not None:
                         parent_snapshot = prior_category["category_parent_snapshot"]
                         category_value = (
@@ -1034,21 +1098,10 @@ class MySqlCatalogApprovalRepository:
             )
             if changed:
                 if prior is not None:
-                    require_style_ownership(
+                    require_sku_ownership(
                         connection,
                         site_id,
-                        int(prior["style_id"]),
-                        product_store,
-                        unassigned=product_unassigned,
-                    )
-                target_style_row = next(
-                    item for item in style_rows if item.row_key == style_key
-                )
-                if target_style_row.payload.get("system_style_id") is not None:
-                    require_style_ownership(
-                        connection,
-                        site_id,
-                        style_id,
+                        sku_id,
                         product_store,
                         unassigned=product_unassigned,
                     )
@@ -1374,10 +1427,10 @@ class MySqlCatalogApprovalRepository:
                     ),
                     {"site": site_id, "base": base_id, "style": target_style},
                 ):
-                    require_style_ownership(
+                    require_sku_ownership(
                         connection,
                         site_id,
-                        target_style,
+                        sku_members[target_key][0],
                         product_store,
                         unassigned=product_unassigned,
                     )
@@ -1465,6 +1518,16 @@ class MySqlCatalogApprovalRepository:
             import_id=import_id,
             version_id=version_id,
             base_id=base_id,
+        )
+
+        from app.catalog.store_styles import copy_store_styles
+
+        copy_store_styles(
+            connection,
+            site_id,
+            base_id,
+            version_id,
+            0 if product_unassigned else product_store,
         )
 
         next_catalog_revision = expected_catalog_publication_revision + 1

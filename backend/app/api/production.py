@@ -1111,6 +1111,7 @@ def stock_read(
         display_skus = selected_skus(
             cast(dict[str, Any], display_settings),
             production_skus(request.app.state.settings, context, engine),
+            store_id=context.store_id,
         )
         if sku_id is not None:
             require_selected(str(sku_id), display_skus)

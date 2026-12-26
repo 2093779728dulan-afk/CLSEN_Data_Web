@@ -69,7 +69,18 @@ def test_production_bootstrap_grants_report_publication_reads_only(
             f"GRANT SELECT ON `clsen_data_test_grants`.`{table}` "
             "TO 'clsen_production_app'@'%'"
         ) in grants
-    assert all(grant.startswith("GRANT SELECT ON ") for grant in grants)
+    for table, columns in (
+        ("users", "id,status"),
+        ("roles", "id,code"),
+        ("user_roles", "user_id,role_id"),
+    ):
+        assert (
+            f"GRANT SELECT ({columns}) ON `clsen_data_test_grants`.`{table}` "
+            "TO 'clsen_production_app'@'%'" in grants
+        )
+    assert all(
+        grant.startswith(("GRANT SELECT ON ", "GRANT SELECT (")) for grant in grants
+    )
     assert not any(".* " in grant for grant in grants)
     connection.commit.assert_called_once()
     engine.dispose.assert_called_once()

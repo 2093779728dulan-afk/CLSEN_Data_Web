@@ -1316,3 +1316,17 @@ def test_store_display_edit_range_is_derived_on_server(
         "style_ids" not in calls[-1]["body"]
         and "_display_style_ids" not in calls[-1]["body"]
     )
+
+
+def test_shared_style_display_uses_sku_store_instead_of_style_id_alone() -> None:
+    from app.production.inventory_display import selected_skus
+
+    catalog: dict[str, dict[str, Any]] = {
+        "111": {"style_id": "2202", "store_id": "1"},
+        "112": {"style_id": "2202", "store_id": "2"},
+        "113": {"style_id": "2202", "store_id": None},
+    }
+    settings = {"style_ids": ["2202"], "style_selection_scope": "current_store"}
+    assert selected_skus(settings, catalog, store_id=1) == {"111"}
+    assert selected_skus(settings, catalog, store_id=2) == {"112"}
+    assert selected_skus({"style_ids": ["2202"]}, catalog) == {"111", "112", "113"}

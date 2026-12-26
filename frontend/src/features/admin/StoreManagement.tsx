@@ -6,6 +6,7 @@ import { Button, Checkbox, FormDialog, Disclosure, FormField, Input, PageHeader,
 import css from "./AdminAccountsView.module.css";
 import layout from "./StoreManagement.module.css";
 import { StoreFbaBindings, type StoreBindingGuard } from "./StoreFbaBindings";
+import { StoreSetupPanel } from "./StoreSetupPanel";
 import { useProductionLeave } from "../production/useProductionLeave";
 
 type Store = {
@@ -27,6 +28,7 @@ export function StoreManagement({ standalone = false }: { standalone?: boolean }
   const [bindingGuard, setBindingGuard] = useState<StoreBindingGuard>({ open: false, dirty: false, busy: false, unknown: false });
   const bindingLocked = bindingGuard.open || bindingGuard.busy || bindingGuard.unknown;
   const [pendingStore, setPendingStore] = useState<string>();
+  const [configured, setConfigured] = useState<boolean>();
   const [stores, setStores] = useState<Store[]>([]);
   const [sources, setSources] = useState<ReportSource[]>([]);
   const [editName, setEditName] = useState("");
@@ -51,12 +53,13 @@ export function StoreManagement({ standalone = false }: { standalone?: boolean }
   const load = useCallback(async () => {
     const generation = ++loadGeneration.current;
     const [result, accounts, reports] = await Promise.all([
-      requestApi<{ items: Store[] }>("/api/admin/stores"),
+      requestApi<{ items: Store[]; configured?: boolean }>("/api/admin/stores"),
       requestApi<UserResponse[]>("/api/admin/users"),
       requestApi<{ items: ReportSource[] }>("/api/admin/store-report-sources"),
     ]);
     if (generation !== loadGeneration.current) return;
     setStores(result.items);
+    setConfigured(result.configured);
     setSelected(value => value || (result.items[0] ? String(result.items[0].id) : ""));
     setUsers(accounts);
     setSources(reports.items);
@@ -152,6 +155,7 @@ export function StoreManagement({ standalone = false }: { standalone?: boolean }
     </>}</div></div>
     {!!stores.length && <Disclosure className={layout.disclosure}><summary>国内仓使用范围</summary><WarehouseAccessSettings stores={stores} /></Disclosure>}
     <FormDialog open={pendingStore !== undefined} onOpenChange={open => { if (!open) setPendingStore(undefined); }} title="保留当前店铺填写？" actions={<><Button onClick={() => setPendingStore(undefined)}>继续填写</Button><Button variant="danger" onClick={() => { setSelected(pendingStore ?? ""); setPendingStore(undefined); setScope(""); setLegacyDefault(false); }}>放弃并切换</Button></>}><p>当前店铺尚有未保存内容。</p></FormDialog>
+    {configured === false && <StoreSetupPanel stores={stores} onEnabled={async () => { await load(); window.location.reload(); }} />}
     {leave.prompt}
   </section>;
 }

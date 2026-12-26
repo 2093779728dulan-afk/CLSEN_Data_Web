@@ -5,7 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Store-local changes retain the other selections in the existing site record. */
+/** Store-local selections share the existing record without sharing style keys. */
 final class InventoryDisplaySettings {
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -25,13 +25,21 @@ final class InventoryDisplaySettings {
                 "can_manage", context.roles().contains("admin") || context.roles().contains("data_manager")));
     }
 
+    private Set<String> storeSelection(JsonNode raw,long store) {
+        String prefix="store:"+store+":";
+        var scoped=new TreeSet<String>();boolean explicit=false;
+        for(var value:raw){String id=value.asText();if(id.startsWith(prefix)){explicit=true;String selected=id.substring(prefix.length());if(!selected.isEmpty())scoped.add(selected);}}
+        if(!explicit)for(var value:raw){String id=value.asText();if(!id.startsWith("store:"))scoped.add(id);}
+        return scoped;
+    }
+
     Object read(ProductionContext context) {
         var result=stored(context);
         var store=inventory.storeAccess().current(context);
         if(store!=null){
             var own=inventory.storeAccess().styleIds(context,store.id());
             // No explicit selection for this store retains its default-all view.
-            var ids=((JsonNode)result.get("style_ids")).valueStream().map(value->value.asText()).filter(own::contains).toList();
+            var ids=storeSelection((JsonNode)result.get("style_ids"),store.id()).stream().filter(own::contains).toList();
             result.put("style_ids",json.valueToTree(ids));
         }
         result.put("style_selection_scope",store==null?"site":"current_store");
@@ -57,12 +65,15 @@ final class InventoryDisplaySettings {
         }
         var store=inventory.storeAccess().current(context);
         Set<String> editable=null;
-        var previous=new TreeSet<String>();before.path("style_ids").forEach(value->previous.add(value.asText()));
+        Set<String> own=store==null?Set.of():inventory.storeAccess().styleIds(context,store.id());
+        var rawPrevious=new TreeSet<String>();before.path("style_ids").forEach(value->rawPrevious.add(value.asText()));
+        var previous=new TreeSet<String>();
+        if(store==null)before.path("style_ids").forEach(value->previous.add(value.asText()));
+        else {previous.addAll(storeSelection(before.path("style_ids"),store.id()));previous.retainAll(own);}
         if(store!=null&&input.has("style_ids")){
             if(!input.path("_display_style_ids").isArray())
                 throw new ProductionError(409,"display_scope_required","请重新读取当前店铺的展示范围。");
             editable=new HashSet<>();
-            var own=inventory.storeAccess().styleIds(context,store.id());
             for(var value:input.path("_display_style_ids")){
                 String id=value.asText();
                 if(!own.contains(id)||!identities.containsKey(id))
@@ -77,7 +88,7 @@ final class InventoryDisplaySettings {
             String id = value.asText();
             if(!received.add(id))throw new ProductionError(422,"duplicate_display_style","展示款号重复，请重新核对选择。");
             if(editable!=null&&!editable.contains(id)){
-                if(previous.contains(id))continue; // Compatible echo; it cannot change hidden members.
+                if(rawPrevious.contains(id))continue; // Compatible echo; it cannot change hidden members.
                 throw new ProductionError(403,"display_style_scope_forbidden","只能修改当前店铺已核定展示范围内的款号。");
             }
             Long sku = identities.get(id);
@@ -119,8 +130,19 @@ final class InventoryDisplaySettings {
             }
             alerts = merged;
         }
+        var persisted=new TreeSet<String>(ids);
+        if(store!=null){
+            persisted.clear();String prefix="store:"+store.id()+":";
+            for(var value:before.path("style_ids"))if(!value.asText().startsWith(prefix))persisted.add(value.asText());
+            if(input.has("style_ids")){
+                // An empty explicit selection is retained separately from the
+                // inherited legacy selection; the public DTO remains unchanged.
+                persisted.add(prefix);
+                for(String id:ids)persisted.add(prefix+id);
+            }else for(var value:before.path("style_ids"))persisted.add(value.asText());
+        }
         db.update("INSERT INTO inventory_display_settings(site_id,style_ids,sku_alert_settings,revision,actor_id,actor_name) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE style_ids=VALUES(style_ids),sku_alert_settings=VALUES(sku_alert_settings),revision=VALUES(revision),actor_id=VALUES(actor_id),actor_name=VALUES(actor_name)",
-                context.site(), json.writeValueAsString(ids), json.writeValueAsString(alerts), revision + 1, context.actor(), context.actorName());
+                context.site(), json.writeValueAsString(persisted), json.writeValueAsString(alerts), revision + 1, context.actor(), context.actorName());
         Object result = read(context);
         inventory.audit(context, "stock_display", 0, revision + 1, token, "SET_DISPLAY_STYLES", "设置库存总览展示款号", before, stored(context));
         return result;

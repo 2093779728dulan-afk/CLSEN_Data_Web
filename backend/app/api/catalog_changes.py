@@ -22,7 +22,6 @@ from app.api.catalog_common import (
     require_catalog_session,
     require_matching_token,
 )
-from app.api.style_analytics import StyleContext
 from app.catalog.category_service import MySqlCatalogCategoryService
 from app.catalog.change_service import MySqlCatalogStyleChangeService
 from app.catalog.models import CatalogWireUuid, StrictCatalogModel
@@ -75,7 +74,7 @@ class StyleChangeApproveRequest(StrictCatalogModel):
 
 
 @router.get("/categories")
-def list_categories(context: StyleContext, engine: CatalogEngine) -> Response:
+def list_categories(context: CatalogReadContext, engine: CatalogEngine) -> Response:
     try:
         return catalog_json(
             {
@@ -221,6 +220,7 @@ def approve_style_change(
 
 
 class OwnershipTarget(StrictCatalogModel):
+    sku_ids: list[int] | None = Field(default=None, min_length=1, max_length=1000)
     store_id: int | None = Field(default=None, ge=1)
 
 
@@ -246,30 +246,34 @@ def product_ownership(
         raise ApiError(422, "invalid_page", "分页参数无效。")
     with engine.connect() as connection:
         owners = ownership_rows(connection, context.site_id)
-        styles = connection.execute(
+        rows = connection.execute(
             sa.text(
-                "SELECT r.style_id,r.style_code,r.standard_name "
-                "FROM product_catalog_publications p "
-                "JOIN product_catalog_style_members m ON m.site_id=p.site_id "
-                "AND m.catalog_version_id=p.current_catalog_version_id "
-                "JOIN product_style_revisions r ON r.site_id=m.site_id "
-                "AND r.id=m.style_revision_id "
-                "WHERE p.site_id=:site ORDER BY r.style_id"
+                "SELECT "
+                "r.sku_id,r.style_id,r.internal_display_sku,r.standard_color,r.standard_size,s.style_code,s.standard_name"
+                " FROM product_catalog_publications p JOIN "
+                "product_catalog_sku_members k ON k.site_id=p.site_id AND "
+                "k.catalog_version_id=p.current_catalog_version_id JOIN "
+                "product_sku_revisions r ON r.id=k.sku_revision_id AND "
+                "r.site_id=k.site_id JOIN product_catalog_style_members m ON "
+                "m.site_id=k.site_id AND m.catalog_version_id=k.catalog_version_id "
+                "AND m.style_id=k.style_id JOIN product_style_revisions s ON "
+                "s.id=m.style_revision_id AND s.site_id=m.site_id WHERE "
+                "p.site_id=:site ORDER BY s.style_id,r.sku_id"
             ),
             {"site": context.site_id},
         ).mappings()
         items = [
-            dict(style)
+            dict(row)
             | {
-                "attribution": owners.get(int(style["style_id"]), {}).get(
+                "attribution": owners.get(int(row["sku_id"]), {}).get(
                     "attribution", "PENDING"
                 )
             }
-            for style in styles
+            for row in rows
             if (
-                int(style["style_id"]) not in owners
+                int(row["sku_id"]) not in owners
                 if group == "pending"
-                else owners.get(int(style["style_id"]), {}).get("attribution")
+                else owners.get(int(row["sku_id"]), {}).get("attribution")
                 == "UNASSIGNED"
             )
         ]
@@ -293,7 +297,9 @@ def preview_product_ownership(
     from app.catalog.ownership import ProductOwnershipService
 
     return catalog_json(
-        ProductOwnershipService(engine).preview(context, style_id, body.store_id)
+        ProductOwnershipService(engine).preview(
+            context, style_id, body.store_id, body.sku_ids
+        )
     )
 
 
@@ -318,5 +324,6 @@ def confirm_product_ownership(
             body.catalog_publication_revision,
             body.reason,
             UUID(str(body.operation_token)),
+            body.sku_ids,
         )
     )

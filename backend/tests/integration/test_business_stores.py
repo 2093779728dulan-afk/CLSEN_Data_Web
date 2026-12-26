@@ -49,6 +49,9 @@ def store_api(alembic_config: Config, mysql_engine: Engine) -> Iterator[dict[str
     assert runtime.url.username != mysql_engine.url.username
     with runtime.connect() as connection:
         transaction = connection.begin()
+        connection.execute(
+            sa.text("UPDATE store_activation SET enabled=1 WHERE site_id=1")
+        )
         user = connection.execute(
             sa.text("""
             INSERT INTO users(username_normalized,display_name,password_hash,status)
@@ -114,6 +117,140 @@ def _command(
 ) -> Any:
     return client.request(
         method, path, json=payload, headers={"Idempotency-Key": key or str(uuid4())}
+    )
+
+
+def test_first_store_preparation_is_not_activation_and_activation_is_reviewed(
+    store_api: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.production import client as production_client
+    from app.site_context import resolve_current_site_context
+    from app.stores import business_context
+
+    client, connection, principal = (
+        store_api["client"],
+        store_api["connection"],
+        store_api["principal"],
+    )
+    connection.execute(sa.text("UPDATE store_activation SET enabled=0 WHERE site_id=1"))
+    # A warehouse read failure cannot enable anything or be reported as ready.
+    monkeypatch.setattr(
+        production_client,
+        "production_request",
+        lambda *args, **kwargs: {
+            "blockers": [],
+            "warehouses": [],
+            "fba_scopes": [],
+            "members": [],
+        },
+    )
+    stores = []
+    for code in ("sim-gz", "sim-wh"):
+        result = _command(
+            client, "POST", "/api/admin/stores", {"code": code, "display_name": code}
+        )
+        assert result.status_code == 200, result.text
+        stores.append(result.json()["store_id"])
+    assert client.get("/api/stores").json() == {
+        "site_id": 1,
+        "configured": False,
+        "items": [],
+    }
+    with Session(bind=connection, join_transaction_mode="create_savepoint") as db:
+        site = resolve_current_site_context(db, principal)
+        assert business_context(db, site=site, principal=principal) == site
+        db.commit()
+    assert (
+        client.get(
+            "/api/stores/current", headers={"X-Store-Id": str(stores[0])}
+        ).status_code
+        == 409
+    )
+    incomplete = _command(
+        client, "POST", "/api/admin/store-setup/preview", {"assignments": []}
+    )
+    assert incomplete.status_code == 200, incomplete.text
+    assert incomplete.json()["blockers"]
+    failed = _command(
+        client,
+        "POST",
+        "/api/admin/store-setup/activate",
+        {"assignments": [], "expected_digest": incomplete.json()["digest"]},
+    )
+    assert failed.status_code == 409
+    assert (
+        connection.scalar(
+            sa.text("SELECT enabled FROM store_activation WHERE site_id=1")
+        )
+        == 0
+    )
+    for store in stores:
+        for user in connection.scalars(
+            sa.text("SELECT id FROM users WHERE status='active'")
+        ):
+            response = _command(
+                client,
+                "PUT",
+                f"/api/admin/stores/{store}/users/{user}",
+                {"enabled": True, "expected_revision": 0},
+            )
+            assert response.status_code == 200, response.text
+    scope = int(
+        connection.execute(
+            sa.text(
+                "INSERT INTO "
+                "report_source_scopes(site_id,seller_account_scope_key,seller_account_display_name,marketplace_scope_code,confirmed_by_user_id,confirmed_at)"
+                " "
+                "VALUES(1,:key,'Synthetic','amazon_us',:actor,UTC_TIMESTAMP(6))"
+            ),
+            {"key": bytes.fromhex(uuid4().hex * 2), "actor": principal.user_id},
+        ).lastrowid
+    )
+    bound = _command(
+        client,
+        "POST",
+        f"/api/admin/stores/{stores[0]}/report-scope",
+        {"report_source_scope_id": scope, "legacy_default": True},
+    )
+    assert bound.status_code == 200, bound.text
+    ready = _command(
+        client, "POST", "/api/admin/store-setup/preview", {"assignments": []}
+    )
+    assert ready.status_code == 200, ready.text
+    assert ready.json()["blockers"] == [], ready.json()
+    # Fresh source/config changes invalidate the reviewed effect before writing.
+    connection.execute(
+        sa.text("UPDATE business_stores SET revision=revision+1 WHERE id=:id"),
+        {"id": stores[1]},
+    )
+    assert (
+        _command(
+            client,
+            "POST",
+            "/api/admin/store-setup/activate",
+            {"assignments": [], "expected_digest": ready.json()["digest"]},
+        ).status_code
+        == 409
+    )
+    ready = _command(
+        client, "POST", "/api/admin/store-setup/preview", {"assignments": []}
+    )
+    body = {"assignments": [], "expected_digest": ready.json()["digest"]}
+    key = str(uuid4())
+    activated = _command(client, "POST", "/api/admin/store-setup/activate", body, key)
+    assert activated.status_code == 200, activated.text
+    assert (
+        _command(client, "POST", "/api/admin/store-setup/activate", body, key).json()
+        == activated.json()
+    )
+    assert client.get("/api/stores").json()["configured"] is True
+    assert client.get("/api/stores/current").json()["store_id"] == stores[0]
+    assert (
+        client.get(
+            "/api/stores/current", headers={"X-Store-Id": str(stores[1])}
+        ).json()["store_id"]
+        == stores[1]
     )
 
 
@@ -217,6 +354,13 @@ def test_two_stores_require_selection_and_never_initialize_from_other(
     selected = client.get("/api/stores/current", headers={"X-Store-Id": str(stores[1])})
     assert selected.status_code == 200
     assert selected.json()["code"] == "wuhan"
+    # Catalog maintenance remains available before this store has sales reports.
+    client.cookies.set("clsen_session", "synthetic-catalog-session")
+    categories = client.get(
+        "/api/catalog/categories", headers={"X-Store-Id": str(stores[1])}
+    )
+    assert categories.status_code == 200, categories.text
+    assert "categories" in categories.json()
     context = resolve_store_context(
         connection, site_id=1, principal=store_api["principal"], store_id=stores[1]
     )
@@ -256,6 +400,7 @@ def test_old_grant_is_pinned_to_legacy_store_and_cannot_fall_back(
 ) -> None:
     client, connection = store_api["client"], store_api["connection"]
     principal = store_api["principal"]
+    connection.execute(sa.text("UPDATE store_activation SET enabled=0 WHERE site_id=1"))
 
     def create_source() -> int:
         identity = connection.execute(
@@ -305,6 +450,7 @@ def test_old_grant_is_pinned_to_legacy_store_and_cannot_fall_back(
         {"report_source_scope_id": scope, "legacy_default": True},
     )
     assert bound.status_code == 200, bound.text
+    connection.execute(sa.text("UPDATE store_activation SET enabled=1 WHERE site_id=1"))
     with Session(bind=connection, join_transaction_mode="create_savepoint") as db:
         grant = verify_token(db, token)
         assert grant is not None and grant.store_id is None
@@ -1032,3 +1178,70 @@ def test_source_confirmation_initializes_one_dedup_pointer_per_store(
         )
     ).all()
     assert pointers == [(scope, 0, None) for scope in sorted(scopes)]
+
+
+def test_activation_exclusive_lock_waits_for_a_legacy_business_reader(
+    mysql_engine: Engine,
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    from threading import Event
+
+    runtime_url = os.environ.get("APP_TEST_RUNTIME_DATABASE_URL")
+    assert runtime_url
+    runtime = create_database_engine(DatabaseSettings.from_url(runtime_url))
+    assert runtime.url.database == mysql_engine.url.database
+    started = Event()
+    try:
+        with runtime.connect() as reader:
+            transaction = reader.begin()
+            before = (
+                reader.execute(
+                    sa.text(
+                        "SELECT enabled,revision FROM store_activation "
+                        "WHERE site_id=1 FOR SHARE"
+                    )
+                )
+                .mappings()
+                .one()
+            )
+
+            def activate() -> None:
+                with runtime.begin() as writer:
+                    started.set()
+                    writer.execute(
+                        sa.text(
+                            "SELECT revision FROM store_activation "
+                            "WHERE site_id=1 FOR UPDATE"
+                        )
+                    )
+                    writer.execute(
+                        sa.text(
+                            "UPDATE store_activation SET enabled=1,revision=revision+1 "
+                            "WHERE site_id=1"
+                        )
+                    )
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(activate)
+                assert started.wait(timeout=2)
+                try:
+                    with pytest.raises(TimeoutError):
+                        future.result(timeout=0.2)
+                finally:
+                    transaction.commit()
+                future.result(timeout=3)
+        with runtime.begin() as connection:
+            from app.catalog.ownership import require_sku_ownership
+
+            with pytest.raises(ApiError) as stale:
+                require_sku_ownership(connection, 1, 1, None)
+            assert cast(Any, stale.value.detail)["code"] == "store_selection_required"
+            connection.execute(
+                sa.text(
+                    "UPDATE store_activation SET enabled=:enabled,revision=:revision "
+                    "WHERE site_id=1"
+                ),
+                dict(before),
+            )
+    finally:
+        runtime.dispose()

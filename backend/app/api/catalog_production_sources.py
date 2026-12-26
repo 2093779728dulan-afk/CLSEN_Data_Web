@@ -1,4 +1,4 @@
-"""Production source entry; ordinary catalog review owns all subsequent decisions."""
+"Production source entry; ordinary catalog review owns all subsequent decisions."
 
 from __future__ import annotations
 
@@ -75,6 +75,7 @@ class ParseProductionSource(StrictCatalogModel):
 
 
 class RebaseProductionSource(StrictCatalogModel):
+    target_store_id: int | None = Field(default=None, ge=1)
     operation_token: CatalogWireUuid
     expected_workflow_revision: int = Field(ge=0)
     expected_catalog_publication_revision: int = Field(ge=0)
@@ -255,6 +256,7 @@ def rebase(
                 token=body.operation_token,
                 expected_revision=body.expected_catalog_publication_revision,
                 expected_workflow_revision=body.expected_workflow_revision,
+                target_store_id=body.target_store_id,
             )
         )
     except Exception as error:

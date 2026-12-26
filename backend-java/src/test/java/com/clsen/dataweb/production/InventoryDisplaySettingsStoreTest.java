@@ -20,7 +20,7 @@ class InventoryDisplaySettingsStoreTest {
         when(access.current(actor)).thenReturn(new StoreAccess.Store(11L,21L));
         when(access.styleIds(actor,11L)).thenReturn(Set.of("1001","1002"));
         when(db.queryForList(contains("SELECT style_ids,sku_alert_settings"),eq(1L))).thenAnswer(call -> List.of(Map.of("style_ids",initial,"sku_alert_settings","{}","revision","3")));
-        when(db.queryForList(contains("product_style_ownership"),eq(String.class),eq(1L),eq(11L))).thenReturn(List.of("1001","1002"));
+        when(db.queryForList(contains("product_sku_ownership"),eq(String.class),eq(1L),eq(11L))).thenReturn(List.of("1001","1002"));
         when(db.update(startsWith("INSERT INTO inventory_display_settings"),any(Object[].class))).thenAnswer(call->{saved.add(call.getArgument(2).toString());return 1;});
         return new InventoryDisplaySettings(db,json,inventory);
     }
@@ -29,7 +29,7 @@ class InventoryDisplaySettingsStoreTest {
     }
     @Test void aStoreSelectionPreservesOtherStoreDisplayChoices() {
         settings("[\"1001\",\"2001\"]").save(actor,json.readTree(body("[\"1002\"]")),"sim-token");
-        assertEquals(Set.of("1002","2001"),new HashSet<>(json.readTree(saved.getFirst()).valueStream().map(v->v.asText()).toList()));
+        assertEquals(Set.of("1001","2001","store:11:","store:11:1002"),new HashSet<>(json.readTree(saved.getFirst()).valueStream().map(v->v.asText()).toList()));
     }
     @Test void otherStoreSelectionDoesNotTurnAnUnconfiguredStoreDefaultIntoAnEmptyView() {
         var result=json.valueToTree(settings("[\"2001\"]").read(actor));
@@ -40,7 +40,7 @@ class InventoryDisplaySettingsStoreTest {
     @Test void hiddenMembersCanBeEchoedButNewOtherStoreMembersAreRejected() {
         var settings=settings("[\"1001\",\"2001\"]");
         settings.save(actor,json.readTree(body("[\"1002\",\"2001\"]")),"sim-token");
-        assertEquals(Set.of("1002","2001"),new HashSet<>(json.readTree(saved.getFirst()).valueStream().map(v->v.asText()).toList()));
+        assertEquals(Set.of("1001","2001","store:11:","store:11:1002"),new HashSet<>(json.readTree(saved.getFirst()).valueStream().map(v->v.asText()).toList()));
         var denied=assertThrows(ProductionError.class,()->settings.save(actor,json.readTree(body("[\"2002\"]")),"sim-token"));
         assertEquals("display_style_scope_forbidden",denied.code);
         assertEquals(1,saved.size());

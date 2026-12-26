@@ -49,8 +49,10 @@ final class StoreAccess {
             if(c.storeId()!=null)throw new ProductionError(403,"store_authority_unavailable","店铺权限来源尚未接入。");
             return null;
         }
-        long configured=db.queryForObject("SELECT COUNT(*) FROM "+authority("business_stores")+" WHERE site_id=?",Long.class,c.site());
-        if(configured==0&&c.storeId()==null)return null;
+        var activation=db.queryForList("SELECT enabled FROM "+authority("store_activation")+" WHERE site_id=? FOR SHARE",c.site());
+        boolean configured=!activation.isEmpty()&&Boolean.parseBoolean(activation.getFirst().get("enabled").toString());
+        if(!activation.isEmpty()&&activation.getFirst().get("enabled") instanceof Number n)configured=n.intValue()==1;
+        if(!configured){if(c.storeId()==null)return null;throw new ProductionError(409,"store_setup_pending","店铺配置尚未启用。");}
         String liveRoles=c.roles().contains("admin")?"'admin'":c.roles().contains("data_manager")?"'data_manager'":"'admin','data_manager','viewer'";
         if(db.queryForObject("SELECT COUNT(*) FROM "+authority("users")+" store_actor WHERE store_actor.id=? AND store_actor.status='active' AND EXISTS(SELECT 1 FROM "+authority("user_roles")+" store_ur JOIN "+authority("roles")+" store_role ON store_role.id=store_ur.role_id WHERE store_ur.user_id=store_actor.id AND store_role.code IN ("+liveRoles+"))",Long.class,c.actor())!=1)
             throw new ProductionError(403,"store_actor_forbidden","当前账号已停用或没有业务读取角色。");
@@ -177,17 +179,17 @@ final class StoreAccess {
     Map<Long,Map<String,Object>> productOwners(ProductionContext c) {
         var result=new HashMap<Long,Map<String,Object>>();
         if(current(c)==null)return result;
-        for(var row:db.queryForList("SELECT k.id AS sku_id,o.attribution,o.store_id,o.revision,s.display_name AS store_name FROM "+authority("product_skus")+" k LEFT JOIN "+authority("product_style_ownership")+" o ON o.site_id=k.site_id AND o.style_id=k.style_id LEFT JOIN "+authority("business_stores")+" s ON s.site_id=o.site_id AND s.id=o.store_id WHERE k.site_id=?",c.site()))result.put(Long.parseLong(row.get("sku_id").toString()),row);
+        for(var row:db.queryForList("SELECT k.id AS sku_id,o.attribution,o.store_id,o.revision,s.display_name AS store_name FROM "+authority("product_skus")+" k LEFT JOIN "+authority("product_sku_ownership")+" o ON o.site_id=k.site_id AND o.sku_id=k.id LEFT JOIN "+authority("business_stores")+" s ON s.site_id=o.site_id AND s.id=o.store_id WHERE k.site_id=?",c.site()))result.put(Long.parseLong(row.get("sku_id").toString()),row);
         return result;
     }
 
     Set<String> styleIds(ProductionContext c,long store) {
-        return new HashSet<>(db.queryForList("SELECT style_id FROM "+authority("product_style_ownership")+" WHERE site_id=? AND store_id=? AND attribution='BOUND'",String.class,c.site(),store));
+        return new HashSet<>(db.queryForList("SELECT DISTINCT k.style_id FROM "+authority("product_sku_ownership")+" o JOIN "+authority("product_skus")+" k ON k.site_id=o.site_id AND k.id=o.sku_id WHERE o.site_id=? AND o.store_id=? AND o.attribution='BOUND'",String.class,c.site(),store));
     }
 
     void requireProduct(ProductionContext c,long sku,Long store,boolean unassigned) {
         if(current(c)==null)return;
-        var owners=db.queryForList("SELECT o.attribution,o.store_id FROM "+authority("product_skus")+" k JOIN "+authority("product_style_ownership")+" o ON o.site_id=k.site_id AND o.style_id=k.style_id WHERE k.site_id=? AND k.id=? FOR SHARE",c.site(),sku);
+        var owners=db.queryForList("SELECT o.attribution,o.store_id FROM "+authority("product_skus")+" k JOIN "+authority("product_sku_ownership")+" o ON o.site_id=k.site_id AND o.sku_id=k.id WHERE k.site_id=? AND k.id=? FOR SHARE",c.site(),sku);
         if(owners.isEmpty())throw new ProductionError(409,"product_ownership_pending","商品归属尚待核对，本次未保存。");
         var owner=owners.getFirst();
         if(unassigned){if(!"UNASSIGNED".equals(owner.get("attribution")))throw new ProductionError(403,"product_store_forbidden","无店铺单据只能使用明确无店铺的SKU。");return;}
@@ -307,4 +309,29 @@ final class StoreAccess {
         db.update("DELETE FROM warehouse_store_members WHERE site_id=? AND warehouse_id=?",c.site(),warehouse);
         for(long store:stores)db.update("INSERT INTO warehouse_store_members(site_id,warehouse_id,store_id) VALUES(?,?,?)",c.site(),warehouse,store);
     }
+    Object setupPreview(ProductionContext c){
+        if(!c.roles().contains("admin"))throw new ProductionError(403,"role_forbidden","仅管理员可核对首次店铺配置。");
+        if(!catalog.enabled())throw new ProductionError(409,"store_authority_unavailable","商品权限来源尚未接入。");
+        String schema="`"+catalog.schema()+"`.";
+        var blockers=new ArrayList<String>();
+        var scopes=db.queryForList("SELECT f.id,f.warehouse_id,f.report_source_scope_id,w.fba_report_source_scope_id,w.type,w.store_use_mode FROM fba_scope f JOIN production_warehouse w ON w.site_id=f.site_id AND w.id=f.warehouse_id WHERE f.site_id=? ORDER BY f.id",c.site());
+        for(var scope:scopes){
+            long source=Long.parseLong(scope.get("report_source_scope_id").toString());
+            var bound=db.queryForList("SELECT b.store_id FROM "+schema+"store_report_scopes b JOIN "+schema+"business_stores s ON s.site_id=b.site_id AND s.id=b.store_id WHERE b.site_id=? AND b.report_source_scope_id=? AND s.status='active'",c.site(),source);
+            if(bound.size()!=1)blockers.add("FBA范围 "+scope.get("id")+" 尚未绑定有效店铺来源。");
+            if(!Objects.equals(scope.get("fba_report_source_scope_id"),scope.get("report_source_scope_id")))blockers.add("FBA仓绑定与现有接收范围不一致。");
+            if(!"FBA".equals(scope.get("type")))blockers.add("FBA范围仓库类型不正确。");
+        }
+        var warehouses=db.queryForList("SELECT id,type,store_use_mode,revision FROM production_warehouse WHERE site_id=? ORDER BY id",c.site());
+        var members=db.queryForList("SELECT warehouse_id,store_id FROM warehouse_store_members WHERE site_id=? ORDER BY warehouse_id,store_id",c.site());
+        var legacy=db.queryForList("SELECT store_id FROM "+schema+"store_legacy_defaults WHERE site_id=?",c.site());
+        // Preserve explicit selected-warehouse access for every store with
+        // existing business; ALL remains the normal shared-domestic setting.
+        for(var warehouse:warehouses)if(!"FBA".equals(warehouse.get("type"))&&"SELECTED".equals(warehouse.get("store_use_mode"))){
+            if(!legacy.isEmpty()&&members.stream().noneMatch(m->m.get("warehouse_id").toString().equals(warehouse.get("id").toString())&&m.get("store_id").toString().equals(legacy.getFirst().get("store_id").toString())))blockers.add("国内仓 "+warehouse.get("id")+" 尚未保留原业务默认店铺的访问。");
+            if(members.stream().noneMatch(m->m.get("warehouse_id").toString().equals(warehouse.get("id").toString())))blockers.add("国内仓 "+warehouse.get("id")+" 未选择可用店铺。");
+        }
+        return Map.of("blockers",blockers,"fba_scopes",scopes,"warehouses",warehouses,"members",members);
+    }
+
 }

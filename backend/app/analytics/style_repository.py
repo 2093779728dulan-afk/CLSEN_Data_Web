@@ -336,6 +336,16 @@ def _member_versions(
 def _platform_execute(
     connection: Connection, statement: Any, parameters: Any = None
 ) -> Any:
+    if (
+        parameters is not None
+        and parameters.get("report_source_scope_id") is not None
+        and hasattr(statement, "text")
+    ):
+        from app.catalog.store_styles import scoped_catalog_sql
+
+        sql = scoped_catalog_sql(statement.text)
+        if sql != statement.text:
+            statement = sa.text(sql).bindparams(*statement._bindparams.values())
     blocked = connection.info.get("platform_conflicts_json", "[]")
     if (
         blocked != "[]"

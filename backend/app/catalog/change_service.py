@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -20,6 +21,7 @@ from app.catalog.import_repository import (
     MySqlCatalogImportRepository,
 )
 from app.catalog.ownership import require_style_ownership
+from app.catalog.store_styles import apply_store_styles, copy_store_styles
 
 
 class CatalogStyleChangeError(RuntimeError):
@@ -86,7 +88,8 @@ class MySqlCatalogStyleChangeService:
             pointer = (
                 connection.execute(
                     sa.text(
-                        "SELECT current_catalog_version_id, catalog_publication_revision FROM product_catalog_publications WHERE site_id=:site_id FOR UPDATE"
+                        "SELECT current_catalog_version_id, catalog_publication_revision FROM"
+                        " product_catalog_publications WHERE site_id=:site_id FOR UPDATE"
                     ),
                     {"site_id": site_id},
                 )
@@ -104,7 +107,7 @@ class MySqlCatalogStyleChangeService:
             require_style_ownership(
                 connection, site_id, style_id, store_id, unassigned=unassigned
             )
-            current = (
+            current: Any = (
                 connection.execute(
                     sa.text("""
                 SELECT revisions.revision, revisions.standard_name,
@@ -126,13 +129,22 @@ class MySqlCatalogStyleChangeService:
             )
             if current is None:
                 raise CatalogStyleChangeError("catalog_style_not_found")
+            if store_id is not None or unassigned:
+                current = apply_store_styles(
+                    connection,
+                    site_id,
+                    version_id,
+                    0 if unassigned else int(store_id or 0),
+                    [dict(current) | {"style_id": style_id}],
+                )[0]
             if int(current["revision"]) != expected_style_revision:
                 raise CatalogStyleChangeError("catalog_style_revision_conflict")
             if category_action == "set":
                 category = (
                     connection.execute(
                         sa.text(
-                            "SELECT id, code, display_name FROM product_categories WHERE id=:id AND site_id=:site_id AND status='enabled'"
+                            "SELECT id, code, display_name FROM product_categories WHERE id=:id "
+                            "AND site_id=:site_id AND status='enabled'"
                         ),
                         {"id": category_id, "site_id": site_id},
                     )
@@ -146,9 +158,9 @@ class MySqlCatalogStyleChangeService:
                 INSERT INTO catalog_style_change_drafts (
                     site_id, style_id, base_catalog_version_id, base_style_revision,
                     base_catalog_publication_revision, proposed_standard_name,
-                    category_action, proposed_category_id, created_by_user_id
+                    category_action, proposed_category_id, created_by_user_id, business_store_id, unassigned
                 ) VALUES (:site_id,:style_id,:version_id,:style_revision,
-                    :publication_revision,:name,:action,:category_id,:actor)
+                    :publication_revision,:name,:action,:category_id,:actor,:store,:unassigned)
             """),
                 {
                     "site_id": site_id,
@@ -160,6 +172,8 @@ class MySqlCatalogStyleChangeService:
                     "action": category_action,
                     "category_id": category_id,
                     "actor": actor_user_id,
+                    "store": store_id,
+                    "unassigned": unassigned,
                 },
             )
             draft_id = int(inserted.lastrowid or 0)
@@ -192,15 +206,32 @@ class MySqlCatalogStyleChangeService:
         with self._engine.connect() as connection:
             style = connection.scalar(
                 sa.text(
-                    "SELECT style_id FROM catalog_style_change_drafts WHERE site_id=:site AND id=:id"
+                    "SELECT style_id FROM catalog_style_change_drafts WHERE "
+                    "site_id=:site AND id=:id"
                 ),
                 {"site": site_id, "id": draft_id},
             )
+            saved_scope = (
+                connection.execute(
+                    sa.text(
+                        "SELECT business_store_id,unassigned FROM catalog_style_change_drafts"
+                        " WHERE site_id=:site AND id=:id"
+                    ),
+                    {"site": site_id, "id": draft_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if saved_scope and (
+                saved_scope["business_store_id"] != store_id
+                or bool(saved_scope["unassigned"]) != unassigned
+            ):
+                raise CatalogStyleChangeError("catalog_style_change_store_conflict")
             if style is not None:
                 require_style_ownership(
                     connection, site_id, int(style), store_id, unassigned=unassigned
                 )
-            row = (
+            row: Any = (
                 connection.execute(
                     sa.text("""
                 SELECT drafts.id, drafts.style_id, drafts.base_catalog_version_id,
@@ -230,6 +261,24 @@ class MySqlCatalogStyleChangeService:
                 .mappings()
                 .one_or_none()
             )
+            if row is not None and (store_id is not None or unassigned):
+                profile = apply_store_styles(
+                    connection,
+                    site_id,
+                    int(row["base_catalog_version_id"]),
+                    0 if unassigned else int(store_id or 0),
+                    [{"style_id": row["style_id"]}],
+                )[0]
+                row = dict(row)
+                for dest, source in {
+                    "old_standard_name": "standard_name",
+                    "old_category_id": "category_id",
+                    "old_category_code": "category_code_snapshot",
+                    "old_category_name": "category_name_snapshot",
+                    "old_parent_snapshot": "category_parent_snapshot",
+                }.items():
+                    if source in profile:
+                        row[dest] = profile[source]
         if row is None:
             raise CatalogStyleChangeError("catalog_style_change_not_found")
         old_parent = row["old_parent_snapshot"]
@@ -313,7 +362,8 @@ class MySqlCatalogStyleChangeService:
             pointer = (
                 connection.execute(
                     sa.text(
-                        "SELECT current_catalog_version_id,catalog_publication_revision FROM product_catalog_publications WHERE site_id=:site_id FOR UPDATE"
+                        "SELECT current_catalog_version_id,catalog_publication_revision FROM "
+                        "product_catalog_publications WHERE site_id=:site_id FOR UPDATE"
                     ),
                     {"site_id": site_id},
                 )
@@ -323,7 +373,8 @@ class MySqlCatalogStyleChangeService:
             draft = (
                 connection.execute(
                     sa.text(
-                        "SELECT * FROM catalog_style_change_drafts WHERE id=:draft_id AND site_id=:site_id FOR UPDATE"
+                        "SELECT * FROM catalog_style_change_drafts WHERE id=:draft_id AND "
+                        "site_id=:site_id FOR UPDATE"
                     ),
                     {"draft_id": draft_id, "site_id": site_id},
                 )
@@ -332,6 +383,11 @@ class MySqlCatalogStyleChangeService:
             )
             if draft is None:
                 raise CatalogStyleChangeError("catalog_style_change_not_found")
+            if (
+                draft["business_store_id"] != store_id
+                or bool(draft["unassigned"]) != unassigned
+            ):
+                raise CatalogStyleChangeError("catalog_style_change_store_conflict")
             require_style_ownership(
                 connection,
                 site_id,
@@ -359,7 +415,7 @@ class MySqlCatalogStyleChangeService:
                 int(draft["base_catalog_version_id"]),
                 int(draft["style_id"]),
             )
-            member = (
+            member: Any = (
                 connection.execute(
                     sa.text("""
                 SELECT members.style_revision_id, members.category_id,
@@ -375,6 +431,14 @@ class MySqlCatalogStyleChangeService:
                 .mappings()
                 .one()
             )
+            if store_id is not None or unassigned:
+                member = apply_store_styles(
+                    connection,
+                    site_id,
+                    base_id,
+                    0 if unassigned else int(store_id or 0),
+                    [dict(member) | {"style_id": style_id}],
+                )[0]
             if int(member["revision"]) != int(draft["base_style_revision"]):
                 raise CatalogStyleChangeError("catalog_style_change_revision_conflict")
             action = str(draft["category_action"])
@@ -391,7 +455,8 @@ class MySqlCatalogStyleChangeService:
                 category = (
                     connection.execute(
                         sa.text(
-                            "SELECT id,code,display_name FROM product_categories WHERE id=:id AND site_id=:site_id AND status='enabled' FOR UPDATE"
+                            "SELECT id,code,display_name FROM product_categories WHERE id=:id AND"
+                            " site_id=:site_id AND status='enabled' FOR UPDATE"
                         ),
                         {"id": draft["proposed_category_id"], "site_id": site_id},
                     )
@@ -413,7 +478,16 @@ class MySqlCatalogStyleChangeService:
             style_revision_id = int(member["style_revision_id"])
             style_revision = int(member["revision"])
             if new_name != str(member["standard_name"]):
-                style_revision += 1
+                canonical_revision = int(
+                    connection.scalar(
+                        sa.text(
+                            "SELECT current_revision FROM product_styles WHERE site_id=:site AND "
+                            "id=:style FOR UPDATE"
+                        ),
+                        {"site": site_id, "style": style_id},
+                    )
+                )
+                style_revision = canonical_revision + 1
                 inserted_revision = connection.execute(
                     sa.text("""
                     INSERT INTO product_style_revisions (
@@ -439,14 +513,16 @@ class MySqlCatalogStyleChangeService:
                 style_revision_id = int(inserted_revision.lastrowid or 0)
                 updated = connection.execute(
                     sa.text(
-                        "UPDATE product_styles SET standard_name=:name,current_revision=:next WHERE id=:style_id AND site_id=:site_id AND current_revision=:expected"
+                        "UPDATE product_styles SET standard_name=:name,current_revision=:next"
+                        " WHERE id=:style_id AND site_id=:site_id AND "
+                        "current_revision=:expected"
                     ),
                     {
                         "name": new_name,
                         "next": style_revision,
                         "style_id": style_id,
                         "site_id": site_id,
-                        "expected": int(member["revision"]),
+                        "expected": canonical_revision,
                     },
                 )
                 if updated.rowcount != 1:
@@ -466,7 +542,8 @@ class MySqlCatalogStyleChangeService:
             version_number = int(
                 connection.scalar(
                     sa.text(
-                        "SELECT COALESCE(MAX(version_number),0)+1 FROM product_catalog_versions WHERE site_id=:site_id"
+                        "SELECT COALESCE(MAX(version_number),0)+1 FROM "
+                        "product_catalog_versions WHERE site_id=:site_id"
                     ),
                     {"site_id": site_id},
                 )
@@ -521,7 +598,10 @@ class MySqlCatalogStyleChangeService:
             )
             connection.execute(
                 sa.text(
-                    "INSERT INTO product_catalog_style_members (catalog_version_id,site_id,style_id,style_revision_id,category_id,category_code_snapshot,category_name_snapshot,category_parent_snapshot,category_snapshot_recorded) VALUES (:version_id,:site_id,:style_id,:revision_id,:category_id,:category_code,:category_name,:parent_snapshot,TRUE)"
+                    "INSERT INTO product_catalog_style_members "
+                    "(catalog_version_id,site_id,style_id,style_revision_id,category_id,category_code_snapshot,category_name_snapshot,category_parent_snapshot,category_snapshot_recorded)"
+                    " VALUES "
+                    "(:version_id,:site_id,:style_id,:revision_id,:category_id,:category_code,:category_name,:parent_snapshot,TRUE)"
                 ),
                 {
                     "version_id": version_id,
@@ -536,19 +616,30 @@ class MySqlCatalogStyleChangeService:
             )
             connection.execute(
                 sa.text(
-                    "INSERT INTO product_catalog_sku_members (catalog_version_id,site_id,sku_id,sku_revision_id,style_id) SELECT :new_id,site_id,sku_id,sku_revision_id,style_id FROM product_catalog_sku_members WHERE catalog_version_id=:base_id"
+                    "INSERT INTO product_catalog_sku_members "
+                    "(catalog_version_id,site_id,sku_id,sku_revision_id,style_id) SELECT "
+                    ":new_id,site_id,sku_id,sku_revision_id,style_id FROM "
+                    "product_catalog_sku_members WHERE catalog_version_id=:base_id"
                 ),
                 {"new_id": version_id, "base_id": base_id},
             )
             connection.execute(
                 sa.text(
-                    "INSERT INTO product_catalog_mappings (catalog_version_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,sku_id,decision_source,actor_user_id,evidence_digest) SELECT :new_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,sku_id,decision_source,actor_user_id,evidence_digest FROM product_catalog_mappings WHERE catalog_version_id=:base_id"
+                    "INSERT INTO product_catalog_mappings "
+                    "(catalog_version_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,sku_id,decision_source,actor_user_id,evidence_digest)"
+                    " SELECT "
+                    ":new_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,sku_id,decision_source,actor_user_id,evidence_digest"
+                    " FROM product_catalog_mappings WHERE catalog_version_id=:base_id"
                 ),
                 {"new_id": version_id, "base_id": base_id},
             )
             connection.execute(
                 sa.text(
-                    "INSERT INTO product_catalog_exclusions (catalog_version_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,reason,actor_user_id,evidence_digest) SELECT :new_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,reason,actor_user_id,evidence_digest FROM product_catalog_exclusions WHERE catalog_version_id=:base_id"
+                    "INSERT INTO product_catalog_exclusions "
+                    "(catalog_version_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,reason,actor_user_id,evidence_digest)"
+                    " SELECT "
+                    ":new_id,site_id,report_source_scope_id,marketplace_scope_code,seller_sku_match_sha256,seller_sku_match_bytes,reason,actor_user_id,evidence_digest"
+                    " FROM product_catalog_exclusions WHERE catalog_version_id=:base_id"
                 ),
                 {"new_id": version_id, "base_id": base_id},
             )
@@ -560,10 +651,15 @@ class MySqlCatalogStyleChangeService:
                 source_version=base_id,
                 version_id=version_id,
             )
+            copy_store_styles(
+                connection, site_id, base_id, version_id, 0 if unassigned else store_id
+            )
             next_publication = expected_catalog_publication_revision + 1
             updated_pointer = connection.execute(
                 sa.text(
-                    "UPDATE product_catalog_publications SET current_catalog_version_id=:version_id,catalog_publication_revision=:next WHERE site_id=:site_id AND catalog_publication_revision=:expected"
+                    "UPDATE product_catalog_publications SET "
+                    "current_catalog_version_id=:version_id,catalog_publication_revision=:next"
+                    " WHERE site_id=:site_id AND catalog_publication_revision=:expected"
                 ),
                 {
                     "version_id": version_id,
@@ -576,7 +672,10 @@ class MySqlCatalogStyleChangeService:
                 raise CatalogPublicationConflict()
             connection.execute(
                 sa.text(
-                    "INSERT INTO product_catalog_publication_events (site_id,catalog_publication_revision,previous_catalog_version_id,catalog_version_id,event_kind,operation_token,actor_user_id,reason) VALUES (:site_id,:revision,:base_id,:version_id,'style_change',:token,:actor,:reason)"
+                    "INSERT INTO product_catalog_publication_events "
+                    "(site_id,catalog_publication_revision,previous_catalog_version_id,catalog_version_id,event_kind,operation_token,actor_user_id,reason)"
+                    " VALUES "
+                    "(:site_id,:revision,:base_id,:version_id,'style_change',:token,:actor,:reason)"
                 ),
                 {
                     "site_id": site_id,
@@ -590,7 +689,10 @@ class MySqlCatalogStyleChangeService:
             )
             connection.execute(
                 sa.text(
-                    "UPDATE catalog_style_change_drafts SET status='approved',approved_catalog_version_id=:version_id,draft_revision=draft_revision+1 WHERE id=:draft_id AND site_id=:site_id AND draft_revision=:expected AND status='draft'"
+                    "UPDATE catalog_style_change_drafts SET "
+                    "status='approved',approved_catalog_version_id=:version_id,draft_revision=draft_revision+1"
+                    " WHERE id=:draft_id AND site_id=:site_id AND "
+                    "draft_revision=:expected AND status='draft'"
                 ),
                 {
                     "version_id": version_id,
@@ -612,7 +714,11 @@ class MySqlCatalogStyleChangeService:
             )
             connection.execute(
                 sa.text(
-                    "INSERT INTO catalog_audit_events (site_id,actor_user_id,event_kind,resource_kind,resource_id,operation_token,safe_payload_json,event_digest) VALUES (:site_id,:actor,'catalog_style_changed','style',:style_id,:token,CAST(:payload AS JSON),:digest)"
+                    "INSERT INTO catalog_audit_events "
+                    "(site_id,actor_user_id,event_kind,resource_kind,resource_id,operation_token,safe_payload_json,event_digest)"
+                    " VALUES "
+                    "(:site_id,:actor,'catalog_style_changed','style',:style_id,:token,CAST(:payload"
+                    " AS JSON),:digest)"
                 ),
                 {
                     "site_id": site_id,
@@ -639,7 +745,8 @@ class MySqlCatalogStyleChangeService:
             # A replay still checks the product's current scope.
             replay_style = connection.scalar(
                 sa.text(
-                    "SELECT style_id FROM catalog_style_change_drafts WHERE site_id=:site AND id=:id"
+                    "SELECT style_id FROM catalog_style_change_drafts WHERE "
+                    "site_id=:site AND id=:id"
                 ),
                 {"site": site_id, "id": draft_id},
             )
