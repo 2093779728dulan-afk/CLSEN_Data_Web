@@ -48,6 +48,8 @@ class _DatabaseSession:
         assert parameters == {"site": 1}
         if "FROM store_legacy_defaults" in str(statement):
             return None
+        if "SELECT enabled FROM store_activation" in str(statement):
+            return 0
         assert "COUNT(*)" in str(statement)
         return 0
 

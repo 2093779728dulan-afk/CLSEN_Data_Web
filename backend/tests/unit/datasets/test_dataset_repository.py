@@ -709,7 +709,7 @@ def test_new_dataset_creates_its_lock_row_in_the_same_savepoint() -> None:
                 return 12
             if "FROM store_legacy_defaults" in sql:
                 return None
-            if "COUNT(*) FROM business_stores" in sql:
+            if "SELECT enabled FROM store_activation" in sql:
                 return 0
             if "COUNT(*) FROM report_source_scopes" in sql:
                 return 0
