@@ -12,14 +12,24 @@ from app.production.fba_snapshot import parse_snapshot
 
 def parse_current_inventory(raw: bytes, products: dict[str, Any]) -> dict[str, Any]:
     snapshot = parse_snapshot(raw, products)
+    if snapshot.get("source_format") == "MANUAL_STOCKTAKE_V1":
+        raise ApiError(
+            422,
+            "fba_inventory_report_source",
+            "人工盘点整理资料用于期初核对，不能作为亚马逊原始库存报告。",
+        )
     reader = csv.DictReader(StringIO(raw.decode("utf-8-sig")))
     source = {}
     for original in reader:
         source[str(reader.line_num)] = original
     fields = {
         "on_hand": ("afn-warehouse-quantity",),
-        "reserved": ("reserved", "afn-reserved-quantity"),
-        "unsellable": ("unsellable", "afn-unsellable-quantity"),
+        "reserved": ("reserved", "afn-reserved-quantity", "Total Reserved Quantity"),
+        "unsellable": (
+            "unsellable",
+            "afn-unsellable-quantity",
+            "unfulfillable-quantity",
+        ),
     }
     for row in snapshot["rows"]:
         original = source[row["source_row"]]

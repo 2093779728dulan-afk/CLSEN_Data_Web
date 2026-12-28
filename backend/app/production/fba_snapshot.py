@@ -25,23 +25,43 @@ def parse_snapshot(raw: bytes, products: dict[str, Any]) -> dict[str, Any]:
     dates: set[str] = set()
     try:
         reader = csv.DictReader(StringIO(raw.decode("utf-8-sig")), strict=True)
+        manual = "clsen-source-kind" in (reader.fieldnames or [])
+        quantity_column = "qualified-units" if manual else "available"
         required = {
             "snapshot-date",
             "sku",
             "fnsku",
             "asin",
-            "available",
-            "inbound-shipped",
+            quantity_column,
         }
+        required.update(
+            {"clsen-source-kind", "source-reference"} if manual else {"inbound-shipped"}
+        )
+        if manual and {"available", "inbound-shipped"}.intersection(
+            reader.fieldnames or []
+        ):
+            raise ValueError("mixed_source_formats")
         if not required.issubset(reader.fieldnames or []) or any(
             (reader.fieldnames or []).count(k) != 1 for k in required
         ):
             raise ValueError("headers")
         for row in reader:
             location = f"CSV第{reader.line_num}行"
+            if manual and (
+                row.get("clsen-source-kind") != "MANUAL_STOCKTAKE_V1"
+                or not (row.get("source-reference") or "").strip()
+                or len(row.get("source-reference") or "") > 1000
+                or any(ord(c) < 32 for c in (row.get("source-reference") or ""))
+            ):
+                raise ApiError(
+                    422,
+                    "fba_snapshot_manual_source",
+                    location + "：人工盘点须明确资料类型及原表位置、核对依据。",
+                )
             product = by_code.get(seller_sku_match_v1(row.get("sku", "")).utf8)
             if (
-                not product
+                not manual
+                and not product
                 and row.get("available") == "0"
                 and row.get("inbound-shipped") == "0"
             ):
@@ -69,12 +89,14 @@ def parse_snapshot(raw: bytes, products: dict[str, Any]) -> dict[str, Any]:
             day = date.fromisoformat(row["snapshot-date"]).isoformat()
             if any(
                 not re.fullmatch(r"0|[1-9][0-9]{0,8}", row[k])
-                for k in ("available", "inbound-shipped")
+                for k in (
+                    (quantity_column,) if manual else ("available", "inbound-shipped")
+                )
             ):
                 raise ApiError(
                     422,
                     "fba_snapshot_quantity",
-                    location + "：可售和已发在途须为非负整数。",
+                    location + "：合格库存、可售或已发在途须为非负整数。",
                 )
             dates.add(day)
             seen.add(product["sku_id"])
@@ -83,11 +105,12 @@ def parse_snapshot(raw: bytes, products: dict[str, Any]) -> dict[str, Any]:
                 {
                     "sku_id": product["sku_id"],
                     "seller_sku": product["seller_sku"],
-                    "units": row["available"],
-                    "transit_units": row["inbound-shipped"],
+                    "units": row[quantity_column],
+                    "transit_units": None if manual else row["inbound-shipped"],
                     "asin": row["asin"],
                     "fnsku": row["fnsku"],
                     "source_row": str(reader.line_num),
+                    **({"source_reference": row["source-reference"]} if manual else {}),
                 }
             )
             if len(rows) > 5000:
@@ -96,7 +119,9 @@ def parse_snapshot(raw: bytes, products: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("dates")
     except (UnicodeError, csv.Error, ValueError, KeyError, TypeError) as error:
         raise ApiError(
-            422, "fba_snapshot_invalid", "请上传同一日期的亚马逊物流库存原始UTF-8 CSV。"
+            422,
+            "fba_snapshot_invalid",
+            "请上传同一日期的官方库存CSV，或明确标记来源的人工盘点整理CSV。",
         ) from error
     return {
         "snapshot_on": next(iter(dates)),
@@ -104,7 +129,12 @@ def parse_snapshot(raw: bytes, products: dict[str, Any]) -> dict[str, Any]:
         "identities": identities,
         "catalog_version": products["catalog_version"],
         "available_units": str(sum(int(r["units"]) for r in rows)),
-        "transit_units": str(sum(int(r["transit_units"]) for r in rows)),
+        "transit_units": (
+            None if manual else str(sum(int(r["transit_units"]) for r in rows))
+        ),
+        "source_format": (
+            "MANUAL_STOCKTAKE_V1" if manual else "AMAZON_INVENTORY_REPORT_V1"
+        ),
         "missing_skus": len(identities) - len(seen),
         "excluded_rows": excluded,
     }
