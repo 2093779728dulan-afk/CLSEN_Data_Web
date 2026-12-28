@@ -235,6 +235,7 @@ def test_private_workflow_only_checks_public_evidence_and_keeps_stable_gates() -
         "public-evidence",
         "pr-required",
         "master-required",
+        "maintenance-required",
     }
     assert workflow["permissions"] == {"actions": "read", "contents": "read"}
     execution = workflow["jobs"]["public-evidence"]
@@ -246,7 +247,7 @@ def test_private_workflow_only_checks_public_evidence_and_keeps_stable_gates() -
     assert "pip install" not in source and "run-ci-profile.ps1" not in source
     assert "secrets.GITHUB_TOKEN" in source
     assert "--wait-seconds 8400" in source
-    for name in ("pr-required", "master-required"):
+    for name in ("pr-required", "master-required", "maintenance-required"):
         assert workflow["jobs"][name]["needs"] == ["public-evidence"]
         assert workflow["jobs"][name]["runs-on"] == "ubuntu-24.04"
 

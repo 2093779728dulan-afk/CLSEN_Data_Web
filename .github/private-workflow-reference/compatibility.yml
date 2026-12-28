@@ -2,7 +2,7 @@ name: Application compatibility
 
 on:
   push:
-    branches: [master]
+    branches: [master, release/1.8]
   pull_request:
 
 permissions:
@@ -68,11 +68,28 @@ jobs:
 
   master-required:
     name: master-required
-    if: always() && github.event_name == 'push'
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: [public-evidence]
     runs-on: ubuntu-24.04
     steps:
       - name: Require verified public evidence for master
+        shell: pwsh
+        env:
+          NEEDS_JSON: ${{ toJson(needs) }}
+        run: |
+          $needs = $env:NEEDS_JSON | ConvertFrom-Json -AsHashtable
+          if ($needs.Count -ne 1 -or $needs['public-evidence'].result -cne 'success') {
+            Write-Error 'Required public CI evidence is not successful.' -ErrorAction Continue
+            exit 1
+          }
+
+  maintenance-required:
+    name: maintenance-required
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/release/1.8'
+    needs: [public-evidence]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require verified public evidence for the 1.8 maintenance line
         shell: pwsh
         env:
           NEEDS_JSON: ${{ toJson(needs) }}

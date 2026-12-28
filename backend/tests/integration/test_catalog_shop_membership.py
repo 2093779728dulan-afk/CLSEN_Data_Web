@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 import sqlalchemy as sa
 from app.catalog.approval import CatalogPublicationConflict
+from app.catalog.commands import CatalogDecisionMutation
 from app.catalog.import_repository import MySqlCatalogImportRepository
 from app.catalog.production_sources import (
     ProductionSource,
@@ -14,6 +15,7 @@ from app.catalog.production_sources import (
     create_production_import,
 )
 from app.catalog.queries import MySqlCatalogQueries
+from app.catalog.repository import load_import_rows
 from app.catalog.service import CatalogService
 
 from tests.integration.dataset_test_support import (
@@ -29,6 +31,257 @@ from tests.integration.test_catalog_repository import (
 )
 
 pytestmark = pytest.mark.mysql
+
+
+@pytest.mark.parametrize("existing_owner", ["same_store", "other_store", "pending"])
+def test_existing_style_new_sku_gets_owner_with_approved_platform_mapping(
+    catalog_approval_case: PublicationIntegrationCase, existing_owner: str
+) -> None:
+    from app.api.errors import ApiError
+
+    case = catalog_approval_case
+    runtime, import_id, preview = _prepare_ready_import(case)
+    service = CatalogService(runtime)
+    actor = case.admin_user_id
+    try:
+        service.approve_import(
+            import_id=import_id,
+            site_id=1,
+            actor_user_id=case.owner_user_id,
+            actor_roles=frozenset({"data_manager"}),
+            operation_token=uuid4(),
+            expected_workflow_revision=2,
+            expected_catalog_publication_revision=0,
+            projection_id=preview.projection_id,
+            projection_digest=preview.projection_digest,
+            reason="Approve fictional base catalog",
+            now=datetime(2026, 8, 21, 15, 5, tzinfo=UTC),
+        )
+        before = MySqlCatalogQueries(runtime).current_catalog(site_id=1)
+        assert before is not None
+        reused = next(sku for sku in before.skus if sku.seller_sku_count == 0)
+        style = next(item for item in before.styles if item.style_id == reused.style_id)
+        with runtime.begin() as connection:
+            stores = [
+                int(
+                    connection.execute(
+                        sa.text(
+                            "INSERT INTO business_stores"
+                            "(site_id,code,display_name,status) "
+                            "VALUES(1,:code,:code,'active')"
+                        ),
+                        {"code": code},
+                    ).lastrowid
+                )
+                for code in ("sim-sku-owner", "sim-other-owner")
+            ]
+            connection.execute(
+                sa.text(
+                    "INSERT INTO store_user_access(site_id,store_id,user_id,enabled) "
+                    "VALUES(1,:store,:actor,1)"
+                ),
+                {"store": stores[0], "actor": actor},
+            )
+            connection.execute(
+                sa.text("UPDATE store_activation SET enabled=1 WHERE site_id=1")
+            )
+            connection.execute(
+                sa.text(
+                    "INSERT INTO product_sku_ownership"
+                    "(site_id,sku_id,store_id,attribution,confirmed_by,reason) "
+                    "VALUES(1,:sku,:store,'BOUND',:actor,'Fictional base ownership')"
+                ),
+                [
+                    {"sku": sku.sku_id, "store": stores[0], "actor": actor}
+                    for sku in before.skus
+                ],
+            )
+            scope = connection.execute(
+                sa.text("SELECT id FROM report_source_scopes WHERE site_id=1 LIMIT 1")
+            ).scalar_one()
+            connection.execute(
+                sa.text(
+                    "INSERT INTO store_report_scopes"
+                    "(site_id,store_id,report_source_scope_id,created_by) "
+                    "VALUES(1,:store,:scope,:actor)"
+                ),
+                {"store": stores[0], "scope": scope, "actor": actor},
+            )
+        created = create_production_import(
+            runtime,
+            site_id=1,
+            actor_id=actor,
+            token=uuid4(),
+            source=ProductionSource(
+                source_name="Fictional existing style with a new specification",
+                report_source_scope_id=scope,
+                channel_evidence="Explicit fictional platform registration",
+                rows=[
+                    ProductionSourceRow(
+                        style_code=style.style_code,
+                        color="SIM-New-Color",
+                        size="SIM-New-Size",
+                        formal_sku="SIM-NEW-SKU",
+                    ),
+                    ProductionSourceRow(
+                        style_code=style.style_code,
+                        color=reused.standard_color,
+                        size=reused.standard_size,
+                        formal_sku=reused.internal_display_sku,
+                        selected_sku_id=reused.sku_id,
+                    ),
+                ],
+            ),
+            expected_revision=1,
+            store_id=stores[0],
+        )
+        new_import = int(str(created["import_id"]))
+        repo = MySqlCatalogImportRepository(runtime)
+        args: dict[str, Any] = dict(
+            import_id=new_import, site_id=1, actor_user_id=actor
+        )
+        with runtime.connect() as connection:
+            rows = load_import_rows(
+                connection, import_id=new_import, workflow_revision=0
+            )
+        repo.apply_decisions(
+            **args,
+            operation_token=uuid4(),
+            expected_workflow_revision=0,
+            mutations=tuple(
+                CatalogDecisionMutation(
+                    uuid4(),
+                    "update_sku",
+                    row.row_key,
+                    None,
+                    {
+                        "internal_display_sku": row.payload["source_formal_sku"],
+                        "code_status": "confirmed",
+                        "code_evidence": "Explicit fictional SKU confirmation",
+                    },
+                )
+                for row in rows
+                if row.section == "skus" and row.payload.get("source_formal_sku")
+            ),
+        )
+        validated = repo.validate_import(
+            **args, operation_token=uuid4(), expected_workflow_revision=1
+        )
+        with runtime.connect() as connection:
+            issues = connection.execute(
+                sa.text(
+                    "SELECT reason_code,safe_detail_json FROM catalog_import_issues "
+                    "WHERE import_id=:id AND workflow_revision=2"
+                ),
+                {"id": new_import},
+            ).all()
+        assert validated.safe_result["blocking_issue_count"] == 0, issues
+        repo.transition_import(
+            **args,
+            operation_token=uuid4(),
+            expected_workflow_revision=2,
+            command="submit",
+        )
+        proposed = service.preview_import(
+            **args,
+            actor_roles=frozenset({"admin"}),
+            operation_token=uuid4(),
+            expected_workflow_revision=3,
+            now=datetime.now(UTC),
+        )
+        if existing_owner != "same_store":
+            with case.dataset_case.migration_engine.begin() as connection:
+                if existing_owner == "pending":
+                    connection.execute(
+                        sa.text(
+                            "DELETE FROM product_sku_ownership "
+                            "WHERE site_id=1 AND sku_id=:sku"
+                        ),
+                        {"sku": reused.sku_id},
+                    )
+                else:
+                    connection.execute(
+                        sa.text(
+                            "UPDATE product_sku_ownership SET store_id=:store "
+                            "WHERE site_id=1 AND sku_id=:sku"
+                        ),
+                        {"sku": reused.sku_id, "store": stores[1]},
+                    )
+        command = args | dict(
+            actor_roles=frozenset({"admin"}),
+            operation_token=uuid4(),
+            expected_workflow_revision=3,
+            expected_catalog_publication_revision=1,
+            projection_id=proposed.projection_id,
+            projection_digest=proposed.projection_digest,
+            reason="Approve fictional new specification and explicit mapping",
+            now=datetime.now(UTC),
+        )
+        if existing_owner != "same_store":
+            with pytest.raises(ApiError) as error:
+                service.approve_import(**command)
+            assert cast(dict[str, str], error.value.detail)["code"] == (
+                "product_ownership_pending"
+                if existing_owner == "pending"
+                else "product_store_forbidden"
+            )
+            assert MySqlCatalogQueries(runtime).current_catalog(site_id=1) == before
+            with runtime.connect() as connection:
+                assert (
+                    connection.scalar(
+                        sa.text(
+                            "SELECT COUNT(*) FROM product_skus "
+                            "WHERE site_id=1 AND internal_display_sku='SIM-NEW-SKU'"
+                        )
+                    )
+                    == 0
+                )
+            return
+        approved = service.approve_import(**command)
+        assert service.approve_import(**command) == approved
+        after = MySqlCatalogQueries(runtime).current_catalog(site_id=1)
+        assert after is not None
+        new_sku = next(
+            sku for sku in after.skus if sku.internal_display_sku == "SIM-NEW-SKU"
+        )
+        assert new_sku.style_id == style.style_id
+        assert new_sku.seller_sku_count == 1
+        assert len(after.skus) == len(before.skus) + 1
+        assert {sku.sku_id for sku in before.skus} < {sku.sku_id for sku in after.skus}
+        with runtime.connect() as connection:
+            owner = connection.execute(
+                sa.text(
+                    "SELECT store_id,attribution,source_import_id "
+                    "FROM product_sku_ownership WHERE site_id=1 AND sku_id=:sku"
+                ),
+                {"sku": new_sku.sku_id},
+            ).one()
+            assert tuple(owner) == (stores[0], "BOUND", new_import)
+    finally:
+        with case.dataset_case.migration_engine.begin() as connection:
+            connection.execute(
+                sa.text("DELETE FROM product_sku_ownership WHERE site_id=1")
+            )
+            # Immutable bindings stay protected throughout the behavior checks.
+            # Only the migration account removes this fixture's synthetic link.
+            trigger = connection.execute(
+                sa.text("SHOW CREATE TRIGGER trg_store_report_scopes_no_delete")
+            ).one()[2]
+            connection.execute(
+                sa.text("DROP TRIGGER trg_store_report_scopes_no_delete")
+            )
+            try:
+                connection.execute(
+                    sa.text("DELETE FROM store_report_scopes WHERE site_id=1")
+                )
+            finally:
+                connection.execute(sa.text(trigger))
+            connection.execute(sa.text("DELETE FROM store_user_access WHERE site_id=1"))
+            connection.execute(sa.text("DELETE FROM business_stores WHERE site_id=1"))
+            connection.execute(
+                sa.text("UPDATE store_activation SET enabled=0 WHERE site_id=1")
+            )
+        runtime.dispose()
 
 
 def test_unlisted_reused_sku_joins_shop_only_on_approval_and_restore_is_forward(

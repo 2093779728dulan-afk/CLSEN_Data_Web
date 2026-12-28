@@ -703,6 +703,7 @@ class MySqlCatalogApprovalRepository:
             str, tuple[int | None, str | None, str | None, str | None]
         ] = {}
         sku_members: dict[str, tuple[int, int, int]] = {}
+        new_sku_ids: set[int] = set()
         created_styles = 0
         created_skus = 0
         created_reservations = 0
@@ -1083,6 +1084,7 @@ class MySqlCatalogApprovalRepository:
                 if inserted.lastrowid is None:
                     raise CatalogApprovalError()
                 sku_id = int(inserted.lastrowid)
+                new_sku_ids.add(sku_id)
                 created_skus += 1
             changed = prior is None or (
                 int(prior["style_id"]),
@@ -1418,19 +1420,14 @@ class MySqlCatalogApprovalRepository:
                 target_key = _text(row.payload.get("target_sku_row_key")) or ""
                 if target_key not in sku_members:
                     raise CatalogApprovalValidationFailed()
-                target_style = sku_members[target_key][2]
-                if connection.scalar(
-                    sa.text(
-                        "SELECT COUNT(*) FROM product_catalog_style_members "
-                        "WHERE site_id=:site AND catalog_version_id=:base "
-                        "AND style_id=:style"
-                    ),
-                    {"site": site_id, "base": base_id, "style": target_style},
-                ):
+                target_sku_id = sku_members[target_key][0]
+                # New SKUs receive ownership later in this same transaction.
+                # Every reused SKU still needs its existing owner checked.
+                if target_sku_id not in new_sku_ids:
                     require_sku_ownership(
                         connection,
                         site_id,
-                        sku_members[target_key][0],
+                        target_sku_id,
                         product_store,
                         unassigned=product_unassigned,
                     )
