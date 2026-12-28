@@ -4,15 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Full release source SHA whose branch-required check succeeded
+        description: Full master SHA whose master-required check succeeded
         required: true
         type: string
-      source_branch:
-        description: Trusted release line for this source SHA
-        required: false
-        default: master
-        type: choice
-        options: [master, release/1.8]
 
 concurrency:
   group: product-catalog-release-${{ inputs.source_sha }}
@@ -20,7 +14,7 @@ concurrency:
 
 jobs:
   provenance:
-    name: Verify trusted release source
+    name: Verify trusted master source
     runs-on: [self-hosted, Linux, X64, clsen-rag-ov]
     timeout-minutes: 10
     permissions:
@@ -29,29 +23,24 @@ jobs:
     outputs:
       source_sha: ${{ steps.verify.outputs.source_sha }}
     steps:
-      - name: Resolve current remote release branch
-        id: source
+      - name: Resolve current remote master
+        id: master
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_BRANCH: ${{ inputs.source_branch || 'master' }}
         run: |
-          case "$SOURCE_BRANCH" in
-            master|release/1.8) ;;
-            *) echo "Untrusted release branch." >&2; exit 1 ;;
-          esac
-          sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/$SOURCE_BRANCH" --jq '.object.sha')"
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq '.object.sha')"
           case "$sha" in
             [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
-            *) echo "Release branch did not resolve to a full SHA." >&2; exit 1 ;;
+            *) echo "Remote master did not resolve to a full SHA." >&2; exit 1 ;;
           esac
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: Check out the resolved trusted release source
+      - name: Check out the resolved trusted master
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.source.outputs.sha }}
+          ref: ${{ steps.master.outputs.sha }}
           fetch-depth: 1
-      - name: Verify source and successful branch-required gate
+      - name: Verify source and successful master-required gate
         id: verify
         shell: pwsh
         env:
@@ -61,8 +50,7 @@ jobs:
             -DispatchRef '${{ github.ref }}' `
             -WorkflowSha '${{ github.workflow_sha }}' `
             -SourceSha '${{ inputs.source_sha }}' `
-            -BranchSha '${{ steps.source.outputs.sha }}' `
-            -SourceBranch '${{ inputs.source_branch || 'master' }}' `
+            -MasterSha '${{ steps.master.outputs.sha }}' `
             -Repository '${{ github.repository }}'
           if ($verified.Count -ne 1) { throw "Provenance output is ambiguous." }
           "source_sha=$verified" | Out-File -FilePath $env:GITHUB_OUTPUT -Append

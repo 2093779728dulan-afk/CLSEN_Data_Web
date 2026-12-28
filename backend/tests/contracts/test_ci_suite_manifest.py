@@ -34,7 +34,7 @@ def _job_source(job: dict[str, Any]) -> str:
 def test_compatibility_events_and_concurrency_are_usage_bounded() -> None:
     workflow = _load_workflow(COMPATIBILITY)
     events = workflow["on"]
-    assert events["push"]["branches"] == ["master", "release/1.8"]
+    assert events["push"]["branches"] == ["master"]
     assert "pull_request" in events
 
     concurrency = workflow["concurrency"]
@@ -50,27 +50,16 @@ def test_compatibility_events_and_concurrency_are_usage_bounded() -> None:
 def test_compatibility_has_stable_fail_closed_required_jobs() -> None:
     jobs = _load_workflow(COMPATIBILITY)["jobs"]
     expected_execution = {"public-evidence"}
-    assert set(jobs) == expected_execution | {
-        "pr-required",
-        "master-required",
-        "maintenance-required",
-    }
+    assert set(jobs) == expected_execution | {"pr-required", "master-required"}
     assert "mysql-80" not in jobs
     assert "if" not in jobs["public-evidence"]
     assert set(jobs["pr-required"]["needs"]) == expected_execution
     assert set(jobs["master-required"]["needs"]) == expected_execution
-    assert set(jobs["maintenance-required"]["needs"]) == expected_execution
     assert jobs["pr-required"]["if"] == (
         "always() && github.event_name == 'pull_request'"
     )
-    assert jobs["master-required"]["if"] == (
-        "always() && github.event_name == 'push' && github.ref == 'refs/heads/master'"
-    )
-    assert jobs["maintenance-required"]["if"] == (
-        "always() && github.event_name == 'push' "
-        "&& github.ref == 'refs/heads/release/1.8'"
-    )
-    for name in ("pr-required", "master-required", "maintenance-required"):
+    assert jobs["master-required"]["if"] == "always() && github.event_name == 'push'"
+    for name in ("pr-required", "master-required"):
         job = jobs[name]
         assert job["name"] == name
         assert "toJson(needs)" in _job_source(job)
@@ -399,10 +388,7 @@ def test_release_workflow_splits_trusted_provenance_from_private_gate() -> None:
 
     provenance_source = _job_source(provenance)
     assert "verify-release-source.ps1" in provenance_source
-    assert "git/ref/heads/$SOURCE_BRANCH" in provenance_source
-    assert "-SourceBranch" in provenance_source
-    assert dispatch["inputs"]["source_branch"]["default"] == "master"
-    assert dispatch["inputs"]["source_branch"]["options"] == ["master", "release/1.8"]
+    assert "git/ref/heads/master" in provenance_source
     assert "-DispatchRef" in provenance_source
     assert "github.workflow_sha" in provenance_source
     assert "github.ref" in provenance_source
