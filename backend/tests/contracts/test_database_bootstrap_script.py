@@ -12,6 +12,8 @@ BOOTSTRAP_SCRIPT = REPOSITORY_ROOT / "scripts" / "init-database.ps1"
 SESSION_SECRET_SCRIPT = REPOSITORY_ROOT / "scripts" / "ensure-local-session-secret.ps1"
 AUTHENTICATION_GUIDE = REPOSITORY_ROOT / "docs" / "operations" / "authentication.md"
 MYSQL_MATRIX_SCRIPT = REPOSITORY_ROOT / "scripts" / "test-mysql-matrix.ps1"
+CATALOG_LIVE_SCRIPT = REPOSITORY_ROOT / "scripts" / "run-product-catalog-live-e2e.ps1"
+TEST_GRANT_SYNC_SCRIPT = REPOSITORY_ROOT / "scripts" / "sync-test-runtime-grants.ps1"
 PRIVILEGE_MANIFEST = REPOSITORY_ROOT / "scripts" / "database-privileges.json"
 # This exact profile workflow is hash-pinned by the private bridge; the active
 # private compatibility.yml verifies it instead of executing the suites again.
@@ -371,10 +373,22 @@ def test_all_database_privilege_consumers_load_and_validate_the_manifest() -> No
     workflow_source = COMPATIBILITY_WORKFLOW.read_text(encoding="utf-8")
     contract_source = DATABASE_CONTRACT.read_text(encoding="utf-8")
 
-    for source in (bootstrap_source, matrix_source):
+    for source in (
+        bootstrap_source,
+        matrix_source,
+        CATALOG_LIVE_SCRIPT.read_text(encoding="utf-8"),
+        TEST_GRANT_SYNC_SCRIPT.read_text(encoding="utf-8"),
+    ):
         assert "database-privileges.json" in source
         assert "DatabaseContract.psm1" in source
         assert "Import-StrictDatabasePrivilegeManifest" in source
+        assert not re.search(
+            r"(?:\.version\b|\[['\"]version['\"]\])\s+-ne\s+\d+", source
+        ), "Manifest version validation belongs to DatabaseContract.psm1."
+
+    live_source = CATALOG_LIVE_SCRIPT.read_text(encoding="utf-8")
+    manifest_load_position = live_source.index("Import-StrictDatabasePrivilegeManifest")
+    assert manifest_load_position < live_source.index("if ($ValidateOnly)")
 
     for category in (
         "insert_only",

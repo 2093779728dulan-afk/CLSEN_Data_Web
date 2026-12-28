@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "7c92478f0bd2386141e8718a9245349f72c92f82",
-  "source_tree": "9261b9346140a2470310f07f2855defe266c6ed5",
+  "source_sha": "c39d4173ebc356f5b15cd482ee1c85b9e1f6c73b",
+  "source_tree": "011f5359ff46fce503f5f44d6bbe9097ebf7df6a",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -2369,8 +2369,8 @@
     },
     {
       "path": "backend/tests/contracts/test_database_bootstrap_script.py",
-      "git_blob": "59a04852390ac228bcefbd8a8758594358f0010d",
-      "sha256": "6fd0731e37c0ae773c1f94b1a30df0f6d6210a6a7b7e2d4b2bbc8db065582fd6"
+      "git_blob": "07f2e03d3ac61aeabf4d3c4abef64ce19bdc6ad4",
+      "sha256": "a5f184afcba2d2b8e2ab97ac001329f214edbde4da90aead0c1b2c85c5becdfd"
     },
     {
       "path": "backend/tests/contracts/test_maintenance_scripts.py",
@@ -18579,8 +18579,8 @@
     },
     {
       "path": "scripts/run-product-catalog-live-e2e.ps1",
-      "git_blob": "22342856bee27a4387cd87bc3ec3d528e2a7f53a",
-      "sha256": "5c7f74556d4c653992bc828c141e820733ee984b656464b2d8b7440b2930c724"
+      "git_blob": "ce988bd940b8fe1e44440386f9927ef869a15cdc",
+      "sha256": "5eafee2aa9d884bdb646bd3c6207d979e4cb8722ff545dd8dc63143c3a375e9d"
     },
     {
       "path": "scripts/run-product-catalog-mysql-tests.ps1",
@@ -18639,8 +18639,8 @@
     },
     {
       "path": "scripts/sync-test-runtime-grants.ps1",
-      "git_blob": "3616c56ccfc1f8a5a8809e17fca45f50b33de1c8",
-      "sha256": "7e8e7cf05197cc7c46c7cdfa8f627dd940022ccccc9127a70e5510ddcfc72dd5"
+      "git_blob": "73891b58b9815f37f6116320bdbc6312bc2c097e",
+      "sha256": "52f3107d609a421e23bf0f44b1ead50cf585f9ca6d9a48f5dc6654cd2603283c"
     },
     {
       "path": "scripts/test-inventory-review-local.py",

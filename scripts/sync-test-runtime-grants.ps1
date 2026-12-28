@@ -173,9 +173,6 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "Database privilege manifest was not found at '$manifestPath'."
 }
 $manifest = Import-StrictDatabasePrivilegeManifest -LiteralPath $manifestPath
-if ($manifest["version"] -ne 5) {
-    throw "Database privilege manifest version 5 is required."
-}
 $runtime = $manifest["runtime"]
 $expectedCategories = @(
     "insert_only",

@@ -37,6 +37,7 @@ $frontendDirectory = Join-Path $repositoryRoot "frontend"
 $pythonExecutable = Join-Path $repositoryRoot ".venv\Scripts\python.exe"
 $viteEntry = Join-Path $frontendDirectory "node_modules\vite\bin\vite.js"
 $privilegeManifestPath = Join-Path $PSScriptRoot "database-privileges.json"
+Import-Module (Join-Path $PSScriptRoot "DatabaseContract.psm1") -Force
 $runIdentifier = [guid]::NewGuid().ToString("N")
 $databaseName = "clsen_data_test_$($runIdentifier.Substring(0, 16))"
 $containerName = "clsen-catalog-live-$($runIdentifier.Substring(0, 12))"
@@ -674,6 +675,7 @@ if (-not (Test-Path -LiteralPath $viteEntry -PathType Leaf)) {
 if (-not (Test-Path -LiteralPath $privilegeManifestPath -PathType Leaf)) {
     throw "The database privilege manifest was not found."
 }
+$privileges = Import-StrictDatabasePrivilegeManifest -LiteralPath $privilegeManifestPath
 $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
 $pnpmCommand = Get-Command pnpm -ErrorAction SilentlyContinue
 $script:dockerCommand = Get-Command docker -ErrorAction SilentlyContinue
@@ -1038,11 +1040,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON $databaseIdentifier.* TO '$grantAdminUse
         Pop-Location
     }
 
-    $privileges = Get-Content -Raw -LiteralPath $privilegeManifestPath |
-        ConvertFrom-Json -AsHashtable
-    if ($privileges.version -ne 5) {
-        throw "The database privilege manifest version is not supported."
-    }
     $grants = [Collections.Generic.List[string]]::new()
     foreach ($table in @($privileges.runtime.insert_only) + @($privileges.runtime.mutable_insert)) {
         $grants.Add("GRANT INSERT ON $databaseIdentifier.$(ConvertTo-MySqlIdentifier $table) TO '$runtimeUser'@'%';")
