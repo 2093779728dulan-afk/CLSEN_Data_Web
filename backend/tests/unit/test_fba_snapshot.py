@@ -3,12 +3,16 @@ from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from app.api.errors import ApiError
 from app.production.fba_opening_identity import retain_identity_source
 from app.production.fba_snapshot import parse_snapshot
 from app.production.fba_transit_opening import load_transit_opening, opening_records
+from app.site_context import CurrentSiteContext
+from fastapi import FastAPI, Request
+from sqlalchemy.engine import Engine
 
 RAW = (
     b"snapshot-date,sku,asin,fnsku,available,inbound-shipped\n"
@@ -237,29 +241,34 @@ def test_manual_preview_retains_scoped_source_without_posting_stock(
     from app.api import production_fba
     from app.production.fba_opening_identity import read_identity_source
 
-    async def stream() -> Any:
-        yield MANUAL
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": MANUAL, "more_body": False}
 
-    request = SimpleNamespace(
-        stream=stream,
-        app=SimpleNamespace(
-            state=SimpleNamespace(
-                settings=SimpleNamespace(production_inventory_source_root=str(tmp_path))
-            )
-        ),
+    app = FastAPI()
+    app.state.settings = SimpleNamespace(production_inventory_source_root=str(tmp_path))
+    request = Request({"type": "http", "app": app}, receive=receive)
+    context = CurrentSiteContext(
+        principal_user_id=2,
+        principal_roles=frozenset({role}),
+        site_id=1,
+        site_code="SIM",
+        site_display_name="Synthetic site",
+        site_config_version_id=1,
+        site_config_revision=1,
+        source_timezone="UTC",
+        reporting_timezone="UTC",
+        currency_code="USD",
     )
-    context = SimpleNamespace(
-        site_id=1, principal_user_id=2, principal_roles=frozenset({role})
-    )
+    engine = Mock(spec=Engine)
     monkeypatch.setattr(production_fba, "approved_products", lambda *args: PRODUCTS)
     monkeypatch.setattr(production_fba, "production_skus", lambda *args: {})
     monkeypatch.setattr(production_fba, "catalog_for_report_scope", lambda *args: {})
     if role == "viewer":
         with pytest.raises(ApiError) as denied:
-            asyncio.run(production_fba.snapshot_preview(request, context, object(), 3))
+            asyncio.run(production_fba.snapshot_preview(request, context, engine, 3))
         assert denied.value.status_code == 403
         return
-    result = asyncio.run(production_fba.snapshot_preview(request, context, object(), 3))
+    result = asyncio.run(production_fba.snapshot_preview(request, context, engine, 3))
     assert result["stock_effect"] is False
     assert result["report_source_scope_id"] == "3"
     assert result["source_format"] == "MANUAL_STOCKTAKE_V1"
