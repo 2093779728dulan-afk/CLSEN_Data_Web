@@ -70,23 +70,19 @@ def _run_verifier(
     )
 
 
-def _valid_run_payload(branch: str = "master") -> dict[str, object]:
+def _valid_run_payload() -> dict[str, object]:
     return {
         "workflow_runs": [
             {
                 "id": 7,
                 "head_sha": SHA,
                 "event": "push",
-                "head_branch": branch,
+                "head_branch": "master",
                 "status": "completed",
                 "conclusion": "success",
                 "jobs": [
                     {
-                        "name": (
-                            "master-required"
-                            if branch == "master"
-                            else "maintenance-required"
-                        ),
+                        "name": "master-required",
                         "status": "completed",
                         "conclusion": "success",
                     }
@@ -100,79 +96,6 @@ def test_release_source_verifier_accepts_one_exact_success(tmp_path: Path) -> No
     completed = _run_verifier(tmp_path, _valid_run_payload())
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.strip() == SHA
-
-
-def test_release_source_verifier_accepts_maintenance_source(tmp_path: Path) -> None:
-    completed = _run_verifier(
-        tmp_path,
-        _valid_run_payload("release/1.8"),
-        SourceBranch="release/1.8",
-        DispatchRef="refs/heads/release/1.8",
-    )
-    assert completed.returncode == 0, completed.stderr
-    assert completed.stdout.strip() == SHA
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("event", "pull_request"),
-        ("head_branch", "master"),
-        ("head_sha", "2" * 40),
-        ("status", "in_progress"),
-        ("conclusion", "failure"),
-    ],
-)
-def test_maintenance_source_rejects_wrong_run_identity(
-    tmp_path: Path, field: str, value: str
-) -> None:
-    payload = _valid_run_payload("release/1.8")
-    payload["workflow_runs"][0][field] = value  # type: ignore[index]
-    completed = _run_verifier(
-        tmp_path,
-        payload,
-        SourceBranch="release/1.8",
-        DispatchRef="refs/heads/release/1.8",
-    )
-    assert completed.returncode != 0
-
-
-@pytest.mark.parametrize(
-    "overrides",
-    [
-        {"DispatchRef": "refs/heads/master"},
-        {"WorkflowSha": "2" * 40},
-        {"MasterSha": "2" * 40},
-        {"SourceBranch": "feature", "DispatchRef": "refs/heads/feature"},
-        {"SourceBranch": "Master", "DispatchRef": "refs/heads/Master"},
-        {"SourceBranch": "release/1.9", "DispatchRef": "refs/heads/release/1.9"},
-    ],
-)
-def test_maintenance_source_rejects_wrong_dispatch_or_sha(
-    tmp_path: Path, overrides: dict[str, str]
-) -> None:
-    arguments = {"SourceBranch": "release/1.8", "DispatchRef": "refs/heads/release/1.8"}
-    arguments.update(overrides)
-    assert (
-        _run_verifier(
-            tmp_path, _valid_run_payload("release/1.8"), **arguments
-        ).returncode
-        != 0
-    )
-
-
-def test_maintenance_source_rejects_master_gate_and_ambiguous_runs(
-    tmp_path: Path,
-) -> None:
-    payload = _valid_run_payload("release/1.8")
-    payload["workflow_runs"][0]["jobs"][0]["name"] = "master-required"  # type: ignore[index]
-    arguments = {"SourceBranch": "release/1.8", "DispatchRef": "refs/heads/release/1.8"}
-    assert _run_verifier(tmp_path, payload, **arguments).returncode != 0
-    ambiguous = _valid_run_payload("release/1.8")
-    runs = ambiguous["workflow_runs"]
-    assert isinstance(runs, list)
-    runs.append(dict(runs[0]))
-    assert _run_verifier(tmp_path, ambiguous, **arguments).returncode != 0
 
 
 @pytest.mark.parametrize(

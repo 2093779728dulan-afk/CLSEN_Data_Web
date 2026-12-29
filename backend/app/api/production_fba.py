@@ -1406,12 +1406,13 @@ def approved_products(
     report_source_scope_id: int,
 ) -> Any:
     catalog = production_skus(request.app.state.settings, context, engine)
+    catalog = catalog_for_report_scope(engine, context, catalog, report_source_scope_id)
     with engine.connect() as connection:
         return catalog_products(
             connection,
             context.site_id,
             report_source_scope_id,
-            catalog_for_report_scope(engine, context, catalog, report_source_scope_id),
+            catalog,
         )
 
 
@@ -1779,6 +1780,8 @@ def command(
                     "report_source_scope_id": str(scope_id),
                     "snapshot_on": snapshot["snapshot_on"],
                     "rows": snapshot["rows"],
+                    "source_format": snapshot["source_format"],
+                    "transit_units_known": snapshot["transit_units"] is not None,
                     "missing_skus_zero_confirmed": True,
                 }
             if isinstance(source, dict):

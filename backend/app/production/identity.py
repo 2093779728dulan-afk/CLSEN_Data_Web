@@ -159,6 +159,20 @@ def catalog_for_report_scope(
         if len(versions) != 1:
             raise ApiError(409, "catalog_refresh_required", "商品目录已变化，请刷新。")  # noqa: RUF001
         version = int(str(next(iter(versions))).split(":")[0])
+        if context.store_id is not None:
+            # FBA identity evidence may precede a shop's sales-platform mappings.
+            members = {
+                str(sku)
+                for sku in connection.scalars(
+                    sa.text(
+                        "SELECT sku_id FROM product_sku_ownership "
+                        "WHERE site_id=:site AND store_id=:store "
+                        "AND attribution='BOUND'"
+                    ),
+                    {"site": context.site_id, "store": context.store_id},
+                )
+            }
+            return {sku: item for sku, item in catalog.items() if sku in members}
         members = {
             str(sku)
             for sku in connection.scalars(

@@ -1481,7 +1481,7 @@ finally {
                 throw "container ownership changed"
             }
             $removeContainer = @(
-                & $script:dockerCommand.Source rm --force $containerId 2>&1
+                & $script:dockerCommand.Source rm --force --volumes $containerId 2>&1
             )
             if ($LASTEXITCODE -ne 0) {
                 throw "container removal failed"

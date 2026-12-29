@@ -293,5 +293,24 @@ class FbaInventoryDatabaseTest {
 
 
     }
+    @Test void initializesManualSnapshotWithoutInventingTransit(){
+        long site=SITE+1_100_000_000L;
+        var manualActor=new ProductionContext(site,1,Set.of("data_manager"),"SIM manual opening");
+        db.update("INSERT INTO production_warehouse(site_id,id,name,type,country,profile) VALUES(?,3,'SIM manual FBA','FBA','US',?)",site,"{\"seller_account\":\"SIM-MANUAL\",\"marketplace\":\"amazon_us\"}");
+        var snapshotRow=json.createObjectNode().put("sku_id","1001").put("seller_sku","TEST-SKU").put("asin","TEST-AS").put("fnsku","TEST-FN").put("units","12").put("source_row","2").put("source_reference","SyntheticWorkbook!RN5; explicitly qualified");
+        snapshotRow.putNull("transit_units");
+        var snapshot=Map.ofEntries(Map.entry("source_kind","REAL_SOURCE"),Map.entry("source_format","MANUAL_STOCKTAKE_V1"),Map.entry("source_id","b".repeat(64)),Map.entry("site_id",Long.toString(site)),Map.entry("report_source_scope_id","1"),Map.entry("snapshot_on","2026-09-30"),Map.entry("missing_skus_zero_confirmed",true),Map.entry("transit_units_known",false),Map.entry("rows",List.of(snapshotRow)));
+        var input=body(Map.ofEntries(Map.entry("warehouse_id","3"),Map.entry("owner_id","1"),Map.entry("owner_name","SIM subject"),Map.entry("seller_account","SIM-MANUAL"),Map.entry("marketplace","amazon_us"),Map.entry("report_source_scope_id","1"),Map.entry("store_evidence","SIM manual source"),Map.entry("cutoff_on","2026-09-30"),Map.entry("reason","SIM explicit manual qualified opening"),Map.entry("opening_mode","snapshot"),Map.entry("simulated",false),Map.entry("_real_snapshot",snapshot),Map.entry("_fba_scope",Map.of("id","1","seller_account","SIM-MANUAL","marketplace","amazon_us")),Map.entry("_fba_identities",Map.of("1001",Map.of("seller_sku","TEST-SKU","match",Base64.getEncoder().encodeToString("TEST-SKU".getBytes())))),Map.entry("identities",List.of(Map.of("sku_id","1001","seller_sku","TEST-SKU","fnsku","TEST-FN","asin","TEST-AS","reason","SIM explicit mapping")))));
+        var result=json.valueToTree(tx.execute(s->inventory.command(manualActor,"fba-scopes",input,input.path("operation_token").asText())));
+        assertEquals(12,db.queryForObject("SELECT qualified_units FROM inventory_balance WHERE site_id=? AND warehouse_id=3 AND owner_id=1 AND sku_id=1001",Long.class,site));
+        assertEquals(0,db.queryForObject("SELECT pending_units+defective_units+unassessed_units FROM inventory_balance WHERE site_id=? AND warehouse_id=3 AND owner_id=1 AND sku_id=1001",Long.class,site));
+        var committed=result.path("scopes").get(0).path("opening_metadata").path("snapshot");
+        assertEquals("MANUAL_STOCKTAKE_V1",committed.path("source_format").asText());
+        assertFalse(committed.path("transit_units_known").asBoolean());
+        assertTrue(committed.path("rows").get(0).path("transit_units").isNull());
+        assertEquals("SyntheticWorkbook!RN5; explicitly qualified",committed.path("rows").get(0).path("source_reference").asText());
+        var refreshed=json.valueToTree(tx.execute(s->inventory.read(manualActor,"fba-state",Map.of("warehouse_id","3"))));
+        assertEquals("12",refreshed.path("identities").get(0).path("sellable").asText());
+    }
 }
 

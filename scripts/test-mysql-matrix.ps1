@@ -628,6 +628,7 @@ try {
             "mysql_run_id=$runIdentifier" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
         }
         $containerStarted = $false
+        $matrixFailure = $null
         $migrationPassword = [guid]::NewGuid().ToString("N")
         $runtimePassword = [guid]::NewGuid().ToString("N")
         $backupPassword = [guid]::NewGuid().ToString("N")
@@ -983,6 +984,10 @@ GRANT SELECT ON $databaseIdentifier.* TO '$schemaUnreadableUser'@'$accountHost';
                 Write-Host "MySQL $version compatibility tests passed."
             }
         }
+        catch {
+            $matrixFailure = $_
+            throw
+        }
         finally {
             if ($startupClock.IsRunning) {
                 $startupClock.Stop()
@@ -1001,29 +1006,26 @@ GRANT SELECT ON $databaseIdentifier.* TO '$schemaUnreadableUser'@'$accountHost';
             $backupPassword = $null
             $schemaUnreadablePassword = $null
 
-            if ($containerStarted) {
-                $labelOutput = @(
-                    & $dockerCommand.Source inspect `
-                        --format '{{ index .Config.Labels "clsen.mysql-matrix.run" }}' `
-                        $containerName 2>&1
-                )
-                $labelExitCode = $LASTEXITCODE
-                $containerLabel = ($labelOutput -join "").Trim()
-                if ($labelExitCode -eq 0 -and $containerLabel -ceq $runIdentifier) {
-                    $removeOutput = @(
-                        & $dockerCommand.Source rm --force $containerName 2>&1
-                    )
-                    if ($LASTEXITCODE -ne 0) {
-                        Write-Warning "Could not remove isolated matrix container '$containerName'; remove it manually after verifying its label."
-                    }
+            try {
+                if ($containerStarted) {
+                    & (Join-Path $PSScriptRoot "cleanup-ci-mysql.ps1") `
+                        -ContainerName $containerName -RunIdentifier $runIdentifier
                 }
-                else {
-                    Write-Warning "Refused to remove container '$containerName' because its ownership label did not match this matrix run."
-                }
+                $cleanupStatus = "passed"
             }
-            $cleanupStatus = "passed"
-            $cleanupClock.Stop()
-            Write-MatrixTiming -Version $version -Phase "cleanup" -Status $cleanupStatus -ElapsedSeconds $cleanupClock.Elapsed.TotalSeconds
+            catch {
+                if ($null -ne $matrixFailure) {
+                    throw [AggregateException]::new(
+                        "MySQL $version tests and container cleanup both failed.",
+                        [Exception[]]@($matrixFailure.Exception, $_.Exception)
+                    )
+                }
+                throw
+            }
+            finally {
+                $cleanupClock.Stop()
+                Write-MatrixTiming -Version $version -Phase "cleanup" -Status $cleanupStatus -ElapsedSeconds $cleanupClock.Elapsed.TotalSeconds
+            }
         }
     }
 }

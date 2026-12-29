@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
 
@@ -31,6 +34,154 @@ from tests.integration.test_catalog_repository import (
 )
 
 pytestmark = pytest.mark.mysql
+
+
+def test_fba_snapshot_preview_uses_owned_sku_without_creating_sales_mapping(
+    catalog_approval_case: PublicationIntegrationCase, tmp_path: Path
+) -> None:
+    from app.api.errors import ApiError
+    from app.api.production_fba import snapshot_preview
+    from app.production.identity import catalog_for_report_scope, production_skus
+
+    case = catalog_approval_case
+    runtime, import_id, preview = _prepare_ready_import(case)
+    stores: list[int] = []
+    try:
+        CatalogService(runtime).approve_import(
+            import_id=import_id,
+            site_id=1,
+            actor_user_id=case.owner_user_id,
+            actor_roles=frozenset({"data_manager"}),
+            operation_token=uuid4(),
+            expected_workflow_revision=2,
+            expected_catalog_publication_revision=0,
+            projection_id=preview.projection_id,
+            projection_digest=preview.projection_digest,
+            reason="Approve fictional FBA preview catalog",
+            now=datetime(2026, 8, 21, 15, 5, tzinfo=UTC),
+        )
+        published = MySqlCatalogQueries(runtime).current_catalog(site_id=1)
+        assert published is not None
+        selected = next(sku for sku in published.skus if sku.seller_sku_count == 0)
+        with runtime.begin() as connection:
+            scope = int(
+                connection.scalar(
+                    sa.text(
+                        "SELECT id FROM report_source_scopes WHERE site_id=1 "
+                        "AND marketplace_scope_code='amazon_us' ORDER BY id LIMIT 1"
+                    )
+                )
+            )
+            for code in ("sim-fba-unmapped", "sim-fba-other"):
+                store = int(
+                    connection.execute(
+                        sa.text(
+                            "INSERT INTO business_stores"
+                            "(site_id,code,display_name,status) "
+                            "VALUES(1,:code,:code,'active')"
+                        ),
+                        {"code": code},
+                    ).lastrowid
+                )
+                stores.append(store)
+                connection.execute(
+                    sa.text(
+                        "INSERT INTO store_user_access"
+                        "(site_id,store_id,user_id,enabled) "
+                        "VALUES(1,:store,:actor,1)"
+                    ),
+                    {"store": store, "actor": case.admin_user_id},
+                )
+            connection.execute(
+                sa.text(
+                    "INSERT INTO product_sku_ownership"
+                    "(site_id,sku_id,store_id,attribution,confirmed_by,reason) "
+                    "VALUES(1,:sku,:store,'BOUND',:actor,'Fictional FBA ownership')"
+                ),
+                {
+                    "sku": selected.sku_id,
+                    "store": stores[0],
+                    "actor": case.admin_user_id,
+                },
+            )
+        settings: Any = SimpleNamespace(
+            production_demo_mode=False,
+            production_qa_catalog_mode=False,
+            production_inventory_source_root=str(tmp_path / "sources"),
+        )
+        context: Any = SimpleNamespace(
+            site_id=1,
+            site_code="amazon_us",
+            store_id=stores[0],
+            report_source_scope_id=scope,
+            principal_user_id=case.admin_user_id,
+            principal_roles=frozenset({"admin"}),
+        )
+        catalog = production_skus(settings, context, runtime)
+        assert set(catalog_for_report_scope(runtime, context, catalog, scope)) == {
+            str(selected.sku_id)
+        }
+        legacy: Any = SimpleNamespace(site_id=1, store_id=None)
+        assert str(selected.sku_id) not in catalog_for_report_scope(
+            runtime, legacy, catalog, scope
+        )
+        raw = (
+            "clsen-source-kind,snapshot-date,sku,asin,fnsku,qualified-units,source-reference\n"
+            f"MANUAL_STOCKTAKE_V1,2026-12-19,{selected.internal_display_sku},"
+            "B000000001,X000000001,8,Fictional confirmed workbook row\n"
+        ).encode()
+
+        async def chunks() -> Any:
+            yield raw
+
+        request: Any = SimpleNamespace(
+            app=SimpleNamespace(state=SimpleNamespace(settings=settings)), stream=chunks
+        )
+        result = asyncio.run(snapshot_preview(request, context, runtime, scope))
+        assert result["available_units"] == "8"
+        assert result["transit_units"] is None
+        assert result["missing_skus"] == 0
+        assert [row["sku_id"] for row in result["rows"]] == [str(selected.sku_id)]
+        assert result["stock_effect"] is False
+        context.store_id = stores[1]
+        with pytest.raises(ApiError) as error:
+            asyncio.run(snapshot_preview(request, context, runtime, scope))
+        assert (
+            cast(dict[str, str], error.value.detail)["code"] == "fba_snapshot_identity"
+        )
+        context.store_id = stores[0]
+        context.principal_roles = frozenset({"viewer"})
+        with pytest.raises(ApiError) as error:
+            asyncio.run(snapshot_preview(request, context, runtime, scope))
+        assert cast(dict[str, str], error.value.detail)["code"] == "role_forbidden"
+        with runtime.connect() as connection:
+            assert (
+                connection.scalar(
+                    sa.text(
+                        "SELECT COUNT(*) FROM product_catalog_mappings "
+                        "WHERE site_id=1 AND sku_id=:sku"
+                    ),
+                    {"sku": selected.sku_id},
+                )
+                == 0
+            )
+    finally:
+        with case.dataset_case.migration_engine.begin() as connection:
+            for store in stores:
+                for table in ("product_sku_ownership", "store_user_access"):
+                    connection.execute(
+                        sa.text(
+                            f"DELETE FROM {table} WHERE site_id=1 AND store_id=:store"
+                        ),
+                        {"store": store},
+                    )
+                connection.execute(
+                    sa.text(
+                        "DELETE FROM business_stores WHERE site_id=1 AND id=:store"
+                    ),
+                    {"store": store},
+                )
+        runtime.dispose()
 
 
 @pytest.mark.parametrize("existing_owner", ["same_store", "other_store", "pending"])

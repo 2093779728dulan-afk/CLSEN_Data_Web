@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
 from app.api.errors import ApiError
 from app.production.identity import (
+    catalog_for_report_scope,
     configured_warehouse_product_scope,
     warehouse_product_scope,
 )
@@ -82,3 +83,40 @@ def test_unready_publication_cannot_be_treated_as_an_approved_empty_shop() -> No
     assert scope["sku_ids"] == []
     assert scope["catalog_version"] == "8:12"
     assert scope["state"] == "ready"
+
+
+@pytest.mark.parametrize("store_id", [2, None])
+def test_report_catalog_uses_ownership_for_selected_store_and_legacy_mapping_otherwise(
+    store_id: int | None,
+) -> None:
+    engine: Any = MagicMock()
+    connection = engine.connect.return_value.__enter__.return_value
+    connection.scalar.return_value = 7
+    connection.scalars.return_value = [29]
+    context: Any = MagicMock(site_id=1, store_id=store_id, report_source_scope_id=7)
+    catalog: Any = {
+        "29": {"catalog_version": "8:12"},
+        "30": {"catalog_version": "8:12"},
+    }
+    assert catalog_for_report_scope(engine, context, catalog, 7) == {
+        "29": catalog["29"]
+    }
+    query, parameters = connection.scalars.call_args.args
+    if store_id is not None:
+        assert "product_sku_ownership" in str(query)
+        assert "attribution='BOUND'" in str(query)
+        assert parameters == {"site": 1, "store": 2}
+    else:
+        assert "product_catalog_mappings" in str(query)
+        assert parameters == {"site": 1, "version": 8, "scope": 7}
+
+
+def test_report_catalog_still_rejects_another_stores_report_scope() -> None:
+    engine: Any = MagicMock()
+    context: Any = MagicMock(site_id=1, store_id=2, report_source_scope_id=7)
+    with pytest.raises(ApiError) as error:
+        catalog_for_report_scope(engine, context, {}, 8)
+    assert (
+        cast(dict[str, str], error.value.detail)["code"] == "production_store_forbidden"
+    )
+    engine.connect.assert_not_called()

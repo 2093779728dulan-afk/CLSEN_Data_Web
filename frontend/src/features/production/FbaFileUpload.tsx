@@ -7,7 +7,7 @@ import type { FbaBatch, FbaMapping } from "./fbaTypes";
 import type { OverviewGuard } from "./stockOverview";
 import styles from "./FbaWorkspace.module.css";
 
-type Result = FbaBatch | { identities: FbaMapping[]; sha256: string; source_id: string; report_source_scope_id: string; stock_effect: false; snapshot_on?: string; available_units?: string; transit_units?: string; missing_skus?: number; excluded_rows?: {source_row:string;seller_sku:string;reason:string}[] };
+type Result = FbaBatch | { identities: FbaMapping[]; sha256: string; source_id: string; report_source_scope_id: string; stock_effect: false; snapshot_on?: string; available_units?: string; transit_units?: string | null; source_format?: string; missing_skus?: number; excluded_rows?: {source_row:string;seller_sku:string;reason:string}[] };
 export function FbaFileUpload({ path, identity = false, label, compact = false, disabled, saved, onGuardChange, actionLabel, actionContainer, canWrite=true }: { path: string; identity?: boolean; label: string; compact?: boolean; disabled?: boolean; saved: (result: Result) => void; onGuardChange?: (guard: OverviewGuard) => void; actionLabel?:string; actionContainer?:HTMLElement|null;canWrite?:boolean }) {
   const [file, setFile] = useState<File>(); const [busy, setBusy] = useState(false); const [unknown, setUnknown] = useState(false); const [error, setError] = useState("");
   const pending = useRef<{ file: File; key: string } | undefined>(undefined); const active = useRef(true); const { generation, registerSensitivePurge, purgeSensitiveState } = useAuthzGeneration(); const auth = useRef(generation); auth.current = generation;
