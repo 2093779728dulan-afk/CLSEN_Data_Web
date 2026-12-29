@@ -3,16 +3,12 @@ from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import Mock
 
 import pytest
 from app.api.errors import ApiError
 from app.production.fba_opening_identity import retain_identity_source
 from app.production.fba_snapshot import parse_snapshot
 from app.production.fba_transit_opening import load_transit_opening, opening_records
-from app.site_context import CurrentSiteContext
-from fastapi import FastAPI, Request
-from sqlalchemy.engine import Engine
 
 RAW = (
     b"snapshot-date,sku,asin,fnsku,available,inbound-shipped\n"
@@ -167,110 +163,3 @@ def test_snapshot_retains_zero_unregistered_rows_as_excluded_evidence() -> None:
 def test_snapshot_rejects_short_rows_and_duplicate_quantity_headers(raw: bytes) -> None:
     with pytest.raises(ApiError):
         parse_snapshot(raw, PRODUCTS)
-
-
-MANUAL = (
-    b"clsen-source-kind,snapshot-date,sku,asin,fnsku,qualified-units,source-reference\n"
-    b"MANUAL_STOCKTAKE_V1,2026-12-19,SKU-A,B000000001,X000000001,10,"
-    b"SimSheet!RN5; manual count\n"
-    b"MANUAL_STOCKTAKE_V1,2026-12-19,SKU-B,B000000002,X000000002,0,"
-    b"SimSheet!RN6; explicit zero\n"
-)
-
-
-def test_manual_stocktake_keeps_provenance_zero_and_unknown_transit() -> None:
-    result = parse_snapshot(MANUAL, PRODUCTS)
-    assert result["available_units"] == "10"
-    assert result["transit_units"] is None
-    assert result["source_format"] == "MANUAL_STOCKTAKE_V1"
-    assert result["missing_skus"] == 0
-    assert result["rows"][1]["units"] == "0"
-    assert all(r["transit_units"] is None for r in result["rows"])
-    assert result["rows"][1]["source_reference"] == "SimSheet!RN6; explicit zero"
-
-
-@pytest.mark.parametrize(
-    "raw",
-    [
-        MANUAL.replace(b"MANUAL_STOCKTAKE_V1", b"OFFICIAL"),
-        MANUAL.replace(b",10,SimSheet", b",,SimSheet"),
-        MANUAL.replace(b",10,SimSheet", b",-1,SimSheet"),
-        MANUAL.replace(b",10,SimSheet", b",1.5,SimSheet"),
-        MANUAL.replace(b"SKU-A", b"OTHER"),
-        MANUAL.replace(b"B000000001", b"B000000099"),
-        MANUAL.replace(b"SimSheet!RN5; manual count", b""),
-        MANUAL + MANUAL.splitlines()[1] + b"\n",
-        MANUAL.replace(b"2026-12-19,SKU-B", b"2026-12-20,SKU-B"),
-        MANUAL.replace(b"source-reference\n", b"source-reference,available\n"),
-        MANUAL.split(b"SimSheet!RN5")[0] + b"\n",
-    ],
-)
-def test_manual_stocktake_rejects_incomplete_or_conflicting_evidence(
-    raw: bytes,
-) -> None:
-    with pytest.raises(ApiError):
-        parse_snapshot(raw, PRODUCTS)
-
-
-def test_manual_stocktake_is_not_an_official_inventory_report() -> None:
-    from app.production.fba_current_inventory import parse_current_inventory
-
-    with pytest.raises(ApiError, match="不能作为亚马逊原始库存报告"):
-        parse_current_inventory(MANUAL, PRODUCTS)
-
-
-def test_manual_stocktake_does_not_create_zero_transit_opening(tmp_path: Path) -> None:
-    settings, context, engine, catalog, scope = basis(tmp_path)
-    digest = retain_identity_source(str(tmp_path), 1, 2, 3, MANUAL)
-    scope["cutoff_on"] = "2026-12-19"
-    snapshot = scope["opening_metadata"]["snapshot"]
-    snapshot.update(
-        source_id=digest,
-        snapshot_on="2026-12-19",
-        rows=parse_snapshot(MANUAL, PRODUCTS)["rows"],
-    )
-    assert load_transit_opening(settings, context, engine, catalog, scope) is None
-
-
-@pytest.mark.parametrize("role", ["admin", "viewer"])
-def test_manual_preview_retains_scoped_source_without_posting_stock(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
-) -> None:
-    import asyncio
-
-    from app.api import production_fba
-    from app.production.fba_opening_identity import read_identity_source
-
-    async def receive() -> dict[str, Any]:
-        return {"type": "http.request", "body": MANUAL, "more_body": False}
-
-    app = FastAPI()
-    app.state.settings = SimpleNamespace(production_inventory_source_root=str(tmp_path))
-    request = Request({"type": "http", "app": app}, receive=receive)
-    context = CurrentSiteContext(
-        principal_user_id=2,
-        principal_roles=frozenset({role}),
-        site_id=1,
-        site_code="SIM",
-        site_display_name="Synthetic site",
-        site_config_version_id=1,
-        site_config_revision=1,
-        source_timezone="UTC",
-        reporting_timezone="UTC",
-        currency_code="USD",
-    )
-    engine = Mock(spec=Engine)
-    monkeypatch.setattr(production_fba, "approved_products", lambda *args: PRODUCTS)
-    monkeypatch.setattr(production_fba, "production_skus", lambda *args: {})
-    monkeypatch.setattr(production_fba, "catalog_for_report_scope", lambda *args: {})
-    if role == "viewer":
-        with pytest.raises(ApiError) as denied:
-            asyncio.run(production_fba.snapshot_preview(request, context, engine, 3))
-        assert denied.value.status_code == 403
-        return
-    result = asyncio.run(production_fba.snapshot_preview(request, context, engine, 3))
-    assert result["stock_effect"] is False
-    assert result["report_source_scope_id"] == "3"
-    assert result["source_format"] == "MANUAL_STOCKTAKE_V1"
-    assert result["transit_units"] is None
-    assert read_identity_source(str(tmp_path), 1, 2, 3, result["source_id"]) == MANUAL

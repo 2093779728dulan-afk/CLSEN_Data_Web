@@ -140,7 +140,7 @@ def _real_transit(
     catalog: dict[str, Any],
     scope: dict[str, Any],
     source: dict[str, Any],
-) -> dict[str, Any] | None:
+) -> dict[str, Any]:
     from app.production.fba_opening_identity import read_identity_source
     from app.production.fba_snapshot import parse_snapshot
 
@@ -176,8 +176,6 @@ def _real_transit(
         raise ApiError(
             409, "transit_opening_source_changed", "在途期初原表与已确认版本不一致。"
         )
-    if verified["transit_units"] is None:
-        return None
     rows = []
     for r in verified["rows"]:
         if not int(r["transit_units"]):

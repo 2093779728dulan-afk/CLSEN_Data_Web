@@ -34,7 +34,7 @@ def _job_source(job: dict[str, Any]) -> str:
 def test_compatibility_events_and_concurrency_are_usage_bounded() -> None:
     workflow = _load_workflow(COMPATIBILITY)
     events = workflow["on"]
-    assert events["push"]["branches"] == ["master"]
+    assert events["push"]["branches"] == ["master", "release/1.8"]
     assert "pull_request" in events
 
     concurrency = workflow["concurrency"]
@@ -50,16 +50,27 @@ def test_compatibility_events_and_concurrency_are_usage_bounded() -> None:
 def test_compatibility_has_stable_fail_closed_required_jobs() -> None:
     jobs = _load_workflow(COMPATIBILITY)["jobs"]
     expected_execution = {"public-evidence"}
-    assert set(jobs) == expected_execution | {"pr-required", "master-required"}
+    assert set(jobs) == expected_execution | {
+        "pr-required",
+        "master-required",
+        "maintenance-required",
+    }
     assert "mysql-80" not in jobs
     assert "if" not in jobs["public-evidence"]
     assert set(jobs["pr-required"]["needs"]) == expected_execution
     assert set(jobs["master-required"]["needs"]) == expected_execution
+    assert set(jobs["maintenance-required"]["needs"]) == expected_execution
     assert jobs["pr-required"]["if"] == (
         "always() && github.event_name == 'pull_request'"
     )
-    assert jobs["master-required"]["if"] == "always() && github.event_name == 'push'"
-    for name in ("pr-required", "master-required"):
+    assert jobs["master-required"]["if"] == (
+        "always() && github.event_name == 'push' && github.ref == 'refs/heads/master'"
+    )
+    assert jobs["maintenance-required"]["if"] == (
+        "always() && github.event_name == 'push' "
+        "&& github.ref == 'refs/heads/release/1.8'"
+    )
+    for name in ("pr-required", "master-required", "maintenance-required"):
         job = jobs[name]
         assert job["name"] == name
         assert "toJson(needs)" in _job_source(job)
@@ -388,7 +399,17 @@ def test_release_workflow_splits_trusted_provenance_from_private_gate() -> None:
 
     provenance_source = _job_source(provenance)
     assert "verify-release-source.ps1" in provenance_source
-    assert "git/ref/heads/master" in provenance_source
+    assert "git/ref/heads/$SOURCE_BRANCH" in provenance_source
+    verify = next(s for s in provenance["steps"] if s.get("id") == "verify")
+    assert verify["env"]["SOURCE_BRANCH"] == "${{ inputs.source_branch || 'master' }}"
+    assert "-SourceBranch $env:SOURCE_BRANCH" in verify["run"]
+    assert '"source_branch=$env:SOURCE_BRANCH"' in verify["run"]
+    assert (
+        provenance["outputs"]["source_branch"]
+        == "${{ steps.verify.outputs.source_branch }}"
+    )
+    assert dispatch["inputs"]["source_branch"]["default"] == "master"
+    assert dispatch["inputs"]["source_branch"]["options"] == ["master", "release/1.8"]
     assert "-DispatchRef" in provenance_source
     assert "github.workflow_sha" in provenance_source
     assert "github.ref" in provenance_source
@@ -397,6 +418,137 @@ def test_release_workflow_splits_trusted_provenance_from_private_gate() -> None:
     assert "needs.provenance.outputs.source_sha" in gate_source
     assert "run-ci-profile.ps1" in gate_source
     assert "APP_PLAN_BASELINE_ROOT" not in gate_source
+
+
+@pytest.mark.parametrize("phase", ["before checkout", "after all gates"])
+@pytest.mark.parametrize(
+    ("branch", "master", "maintenance", "accepted"),
+    [
+        ("release/1.8", "b", "a", True),
+        ("release/1.8", "a", "b", False),
+        ("release/1.8", "b", "A", False),
+        ("master", "a", "b", True),
+        ("master", "b", "a", False),
+    ],
+)
+def test_release_rechecks_verified_branch(
+    phase: str, branch: str, master: str, maintenance: str, accepted: bool
+) -> None:
+    steps = _load_workflow(RELEASE)["jobs"]["release-gates"]["steps"]
+    step = next(s for s in steps if s["name"].endswith(phase))
+    assert (
+        step["env"]["SOURCE_BRANCH"] == "${{ needs.provenance.outputs.source_branch }}"
+    )
+    if phase == "after all gates":
+        assert step["if"] == "always()"
+    sha = "a" * 40
+    script = """
+        $ErrorActionPreference = 'Stop'
+        function Invoke-RestMethod($Uri, $Headers) {
+            $base = "https://api.github.com/repos/example/repo/git/ref/heads"
+            if ($Uri -ceq "$base/master") { $head = $env:MASTER_SHA }
+            elseif ($Uri -ceq "$base/release/1.8") { $head = $env:LINE_SHA }
+            else { throw "Unexpected ref: $Uri" }
+            @{ object = @{ sha = $head } }
+        }
+        function git {
+            if ("$args" -ceq "rev-parse HEAD") { return "a" * 40 }
+            if ("$args" -cne "status --porcelain") { throw "Unexpected git command" }
+        }
+    """ + step["run"].replace("${{ needs.provenance.outputs.source_sha }}", sha)
+    result = subprocess.run(
+        ["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
+        env={
+            **os.environ,
+            "GITHUB_REPOSITORY": "example/repo",
+            "GITHUB_TOKEN": "fixture",
+            "SOURCE_BRANCH": branch,
+            "MASTER_SHA": master * 40,
+            "LINE_SHA": maintenance * 40,
+        },
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    assert (result.returncode == 0) == accepted, result.stderr
+    if not accepted:
+        assert "moved" in result.stderr
+
+
+@pytest.mark.parametrize("branch", ["master", "release/1.8"])
+def test_release_provenance_emits_verified_branch_and_sha(
+    branch: str, tmp_path: Path
+) -> None:
+    provenance = _load_workflow(RELEASE)["jobs"]["provenance"]
+    verify = next(step for step in provenance["steps"] if step.get("id") == "verify")
+    sha = "a" * 40
+    script = """
+        $ErrorActionPreference = 'Stop'
+        function Invoke-RestMethod($Uri, $Headers, $Method) {
+            $base = 'https://api.github.com/repos/example/repo/actions'
+            $branch = [Uri]::EscapeDataString($env:SOURCE_BRANCH)
+            $runs = "$base/workflows/compatibility.yml/runs"
+            $query = "?branch=$branch&event=push&status=completed&per_page=100&page=1"
+            if ($Uri -ceq "$runs$query") {
+                return @{
+                    total_count = 1
+                    workflow_runs = @(@{
+                        id = 7
+                        head_sha = $env:FIXTURE_SHA
+                        event = 'push'
+                        head_branch = $env:SOURCE_BRANCH
+                        status = 'completed'
+                        conclusion = 'success'
+                    })
+                }
+            }
+            if ($Uri -ceq "$base/runs/7/jobs?per_page=100") {
+                $job = if ($env:SOURCE_BRANCH -ceq 'master') {
+                    'master-required'
+                } else {
+                    'maintenance-required'
+                }
+                return @{
+                    total_count = 1
+                    jobs = @(@{name=$job; status='completed'; conclusion='success'})
+                }
+            }
+            throw "Unexpected request: $Uri"
+        }
+    """ + verify["run"]
+    replacements = {
+        "${{ github.ref }}": f"refs/heads/{branch}",
+        "${{ github.workflow_sha }}": sha,
+        "${{ inputs.source_sha }}": sha,
+        "${{ steps.source.outputs.sha }}": sha,
+        "${{ github.repository }}": "example/repo",
+    }
+    for expression, value in replacements.items():
+        script = script.replace(expression, value)
+    output = tmp_path / "github-output.txt"
+    result = subprocess.run(
+        ["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
+        cwd=REPOSITORY_ROOT,
+        env={
+            **os.environ,
+            "GITHUB_TOKEN": "fixture",
+            "SOURCE_BRANCH": branch,
+            "FIXTURE_SHA": sha,
+            "GITHUB_OUTPUT": str(output),
+        },
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert output.read_text(encoding="utf-8-sig").splitlines() == [
+        f"source_branch={branch}",
+        f"source_sha={sha}",
+    ]
 
 
 def test_compatibility_uses_hosted_runners_without_relocating_release_secrets() -> None:

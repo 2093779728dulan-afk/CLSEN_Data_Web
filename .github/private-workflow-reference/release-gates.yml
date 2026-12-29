@@ -4,9 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Full master SHA whose master-required check succeeded
+        description: Full release source SHA whose branch-required check succeeded
         required: true
         type: string
+      source_branch:
+        description: Trusted release line for this source SHA
+        required: false
+        default: master
+        type: choice
+        options: [master, release/1.8]
 
 concurrency:
   group: product-catalog-release-${{ inputs.source_sha }}
@@ -14,7 +20,7 @@ concurrency:
 
 jobs:
   provenance:
-    name: Verify trusted master source
+    name: Verify trusted release source
     runs-on: [self-hosted, Linux, X64, clsen-rag-ov]
     timeout-minutes: 10
     permissions:
@@ -22,37 +28,46 @@ jobs:
       contents: read
     outputs:
       source_sha: ${{ steps.verify.outputs.source_sha }}
+      source_branch: ${{ steps.verify.outputs.source_branch }}
     steps:
-      - name: Resolve current remote master
-        id: master
+      - name: Resolve current remote release branch
+        id: source
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'master' }}
         run: |
-          sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq '.object.sha')"
+          case "$SOURCE_BRANCH" in
+            master|release/1.8) ;;
+            *) echo "Untrusted release branch." >&2; exit 1 ;;
+          esac
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/$SOURCE_BRANCH" --jq '.object.sha')"
           case "$sha" in
             [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
-            *) echo "Remote master did not resolve to a full SHA." >&2; exit 1 ;;
+            *) echo "Release branch did not resolve to a full SHA." >&2; exit 1 ;;
           esac
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: Check out the resolved trusted master
+      - name: Check out the resolved trusted release source
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.master.outputs.sha }}
+          ref: ${{ steps.source.outputs.sha }}
           fetch-depth: 1
-      - name: Verify source and successful master-required gate
+      - name: Verify source and successful branch-required gate
         id: verify
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'master' }}
         run: |
           $verified = ./scripts/verify-release-source.ps1 `
             -DispatchRef '${{ github.ref }}' `
             -WorkflowSha '${{ github.workflow_sha }}' `
             -SourceSha '${{ inputs.source_sha }}' `
-            -MasterSha '${{ steps.master.outputs.sha }}' `
+            -BranchSha '${{ steps.source.outputs.sha }}' `
+            -SourceBranch $env:SOURCE_BRANCH `
             -Repository '${{ github.repository }}'
           if ($verified.Count -ne 1) { throw "Provenance output is ambiguous." }
+          "source_branch=$env:SOURCE_BRANCH" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "source_sha=$verified" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
   release-gates:
@@ -83,17 +98,18 @@ jobs:
               }
             }
           }
-      - name: Recheck current master before checkout
+      - name: Recheck verified branch before checkout
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ needs.provenance.outputs.source_branch }}
         run: |
           $response = Invoke-RestMethod `
-            -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/ref/heads/master" `
+            -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/ref/heads/$env:SOURCE_BRANCH" `
             -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
-          $master = [string]$response.object.sha
-          if ($master -cne '${{ needs.provenance.outputs.source_sha }}') {
-            throw "Remote master moved after provenance approval."
+          $branchSha = [string]$response.object.sha
+          if ($branchSha -cne '${{ needs.provenance.outputs.source_sha }}') {
+            throw "Remote $env:SOURCE_BRANCH moved after provenance approval."
           }
       - name: Check out verified source
         uses: actions/checkout@v4
@@ -197,18 +213,19 @@ jobs:
         shell: pwsh
         run: ./scripts/run-ci-profile.ps1 -Profile release-only -ReleaseSuite generated-contract -SourceSha '${{ needs.provenance.outputs.source_sha }}' -PythonExecutable ./.venv/Scripts/python.exe
 
-      - name: Recheck master and workspace after all gates
+      - name: Recheck verified branch and workspace after all gates
         if: always()
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ needs.provenance.outputs.source_branch }}
         run: |
           $response = Invoke-RestMethod `
-            -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/ref/heads/master" `
+            -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/ref/heads/$env:SOURCE_BRANCH" `
             -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
-          $master = [string]$response.object.sha
-          if ($master -cne '${{ needs.provenance.outputs.source_sha }}') {
-            throw "Remote master moved while release gates ran."
+          $branchSha = [string]$response.object.sha
+          if ($branchSha -cne '${{ needs.provenance.outputs.source_sha }}') {
+            throw "Remote $env:SOURCE_BRANCH moved while release gates ran."
           }
           if ((git rev-parse HEAD) -cne '${{ needs.provenance.outputs.source_sha }}') {
             throw "Release checkout drifted."

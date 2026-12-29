@@ -12,7 +12,12 @@ param(
     [string]$SourceSha,
 
     [Parameter(Mandatory)]
-    [string]$MasterSha,
+    [Alias("MasterSha")]
+    [string]$BranchSha,
+
+    [Parameter()]
+    [ValidateSet("master", "release/1.8", IgnoreCase = $false)]
+    [string]$SourceBranch = "master",
 
     [Parameter(Mandatory)]
     [ValidatePattern("\A[^/]+/[^/]+\z")]
@@ -61,12 +66,12 @@ function Invoke-GitHubApi {
 
 Assert-FullSha "WorkflowSha" $WorkflowSha
 Assert-FullSha "SourceSha" $SourceSha
-Assert-FullSha "MasterSha" $MasterSha
-if ($DispatchRef -cne "refs/heads/master") {
-    throw "Release workflow must be dispatched from refs/heads/master."
+Assert-FullSha "BranchSha" $BranchSha
+if ($DispatchRef -cne "refs/heads/$SourceBranch") {
+    throw "Release workflow must be dispatched from refs/heads/$SourceBranch."
 }
-if ($WorkflowSha -cne $SourceSha -or $MasterSha -cne $SourceSha) {
-    throw "Workflow, input, and current master SHA must be identical."
+if ($WorkflowSha -cne $SourceSha -or $BranchSha -cne $SourceSha) {
+    throw "Workflow, input, and current release branch SHA must be identical."
 }
 if ($WorkflowId -cne "compatibility.yml") {
     throw "Unexpected compatibility workflow ID."
@@ -84,12 +89,13 @@ if ($RunsJsonPath) {
     $runs = @($payload.workflow_runs)
 }
 else {
+    $encodedBranch = [Uri]::EscapeDataString($SourceBranch)
     $runs = [Collections.Generic.List[object]]::new()
     $page = 1
     do {
         $path = (
             "repos/$Repository/actions/workflows/$WorkflowId/runs" +
-            "?branch=master&event=push&status=completed&per_page=100&page=$page"
+            "?branch=$encodedBranch&event=push&status=completed&per_page=100&page=$page"
         )
         $payload = Invoke-GitHubApi -Path $path
         if ($null -eq $payload.workflow_runs -or $null -eq $payload.total_count) {
@@ -108,13 +114,13 @@ $matching = @(
     $runs | Where-Object {
         [string]$_.head_sha -ceq $SourceSha -and
         [string]$_.event -ceq "push" -and
-        [string]$_.head_branch -ceq "master" -and
+        [string]$_.head_branch -ceq $SourceBranch -and
         [string]$_.status -ceq "completed" -and
         [string]$_.conclusion -ceq "success"
     }
 )
 if ($matching.Count -ne 1) {
-    throw "Expected exactly one successful master compatibility run for SourceSha."
+    throw "Expected exactly one successful $SourceBranch compatibility run for SourceSha."
 }
 $run = $matching[0]
 if ($RunsJsonPath) {
@@ -129,15 +135,16 @@ else {
     }
     $jobs = @($jobsPayload.jobs)
 }
+$requiredJob = if ($SourceBranch -ceq "master") { "master-required" } else { "maintenance-required" }
 $required = @(
     $jobs | Where-Object {
-        [string]$_.name -ceq "master-required" -and
+        [string]$_.name -ceq $requiredJob -and
         [string]$_.status -ceq "completed" -and
         [string]$_.conclusion -ceq "success"
     }
 )
 if ($required.Count -ne 1) {
-    throw "The unique master compatibility run lacks a successful master-required job."
+    throw "The unique $SourceBranch compatibility run lacks a successful $requiredJob job."
 }
 
 Write-Output $SourceSha

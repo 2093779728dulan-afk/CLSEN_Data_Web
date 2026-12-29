@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "3c195d9f79d7e4bc4d2c22f6916f6341f89f70dd",
-  "source_tree": "97059b06ae84fb51507a7651b31ca7ad59feb6a2",
+  "source_sha": "2429179250de4367b59b092d626446cba79cc23f",
+  "source_tree": "715d91ad2fa2147e6f48d96ee5238e1d20ee5fdc",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -24,13 +24,13 @@
     },
     {
       "path": ".github/workflows/compatibility.yml",
-      "git_blob": "8023197d899760b7162ec8b808c18e7827c625be",
-      "sha256": "c9a683b4ec307107471a5959014dc41f71e6760fbaabf846ce44054dc265b603"
+      "git_blob": "af90b05dfff54bcd00c47c80c73bd168a3b0b92c",
+      "sha256": "df6370fcc1a8dd6159339e4a6e1550c363e816746bada6e1244656c217902f1b"
     },
     {
       "path": ".github/workflows/release-gates.yml",
-      "git_blob": "e3496cb641ce0348f869d8a489c470ff5da83fd1",
-      "sha256": "8bbdef3799bd4a8f6d122f4c5de24231d33d6b4bd8f484f25d6598cd5caef9bd"
+      "git_blob": "5e0edf496cfd885d521036313cd93872488752bc",
+      "sha256": "b01f48f169747badd9f28939a629c7ad4c69a15e8e127c08d2b1ebb673ee2e20"
     },
     {
       "path": ".github/workflows/self-hosted-smoke.yml",
@@ -449,8 +449,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaInventoryDatabaseTest.java",
-      "git_blob": "e73e38af8bad8a1abfc9a9aac5081c3e7fbff869",
-      "sha256": "2c6ffff6f6186c9e38687f4f9ff8d513dde6c8acd40b97fdade31185ff50ec7d"
+      "git_blob": "d365bae962c09ffff35697cfadf0287383f611ff",
+      "sha256": "9e6b7f1ab67a5143258a80038f24e0fab363b45e114d6eb8e904329c093342dd"
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/FbaNegativeBookDatabaseTest.java",
@@ -1204,8 +1204,8 @@
     },
     {
       "path": "backend/app/api/production_fba.py",
-      "git_blob": "2edfd9927db08426f8a15a4737f1d772b44bf42e",
-      "sha256": "7f8881d4279e84dba337bf41e03a005b984b778ade944b5f93791051c2ff023c"
+      "git_blob": "535b7335c389a39429b3afff9dcc4f0a5188eef6",
+      "sha256": "31d5b60f2ab9c95d9a9f1bb7b1e428b4c6a94e299d6d7b25758de020402205a2"
     },
     {
       "path": "backend/app/api/publications.py",
@@ -1934,8 +1934,8 @@
     },
     {
       "path": "backend/app/production/fba_current_inventory.py",
-      "git_blob": "3ffa695324c588c9adcdd91147acf3f89b3633ed",
-      "sha256": "80b3965104280aba472a1a2924214b41f36d5495b421f0d3b696f263421f1f9f"
+      "git_blob": "7e31c258cfb55e182e2e84f08a449f6b5c9eb6bb",
+      "sha256": "2e6cdec270212458b3d7a48d121cc38b46ab5550993c5eed733b8adcdd713444"
     },
     {
       "path": "backend/app/production/fba_daily.py",
@@ -1974,8 +1974,8 @@
     },
     {
       "path": "backend/app/production/fba_snapshot.py",
-      "git_blob": "8553dabb76327aa6e4b16136aa82a9aaa62c4266",
-      "sha256": "cfa807494cf8b162bbeeb722ef32fe0c52526f1f44dbe2e7ef86386f9e3659fb"
+      "git_blob": "37929e8ec2861b3622f3122a71c5114d3d84ffe2",
+      "sha256": "8fbd86994e339b23d63ee0f2f0907c9b7ff11a7ec28694f72d1d7b75eeb0677f"
     },
     {
       "path": "backend/app/production/fba_state_projection.py",
@@ -1984,8 +1984,8 @@
     },
     {
       "path": "backend/app/production/fba_transit_opening.py",
-      "git_blob": "d772da0181eff0a6ae45a19528cadda267cbd1fa",
-      "sha256": "f928b61a577e6c5ea81b920f05d540b7a5f42c2f5031ba9981182fda3530ad68"
+      "git_blob": "e3fd3f8811b2d6f315d24fbf766e77cb68ed6e5e",
+      "sha256": "739523a40e25ee2133e72a99b34474e2d2f4027c9f1a5d293db45b54023b479f"
     },
     {
       "path": "backend/app/production/identity.py",
@@ -2364,8 +2364,8 @@
     },
     {
       "path": "backend/tests/contracts/test_ci_suite_manifest.py",
-      "git_blob": "dcc3686cbe8c64e3e068886157dee7077d0cc2c9",
-      "sha256": "1da68c47760d8e56ae33000e013df2f03cacb3a49e677cdcc1e11c4f1f91cde3"
+      "git_blob": "7c78dae2f735beb55066fb478a58b91cd3b5ee88",
+      "sha256": "0fad5294c33c7d34ce97b6fb0f705bc8e1bb5d03440590fec3af76bd55db2b22"
     },
     {
       "path": "backend/tests/contracts/test_database_bootstrap_script.py",
@@ -2399,13 +2399,13 @@
     },
     {
       "path": "backend/tests/contracts/test_public_ci_bridge.py",
-      "git_blob": "068a504c322c0dbdf013f2a641d1c9647820a6a8",
-      "sha256": "888c99434ee3a72e1bee376de10d7d43d5951505b05e4479db91306001bd8596"
+      "git_blob": "b7ced54ffe92caea1e372d31c20cef5ebf495eee",
+      "sha256": "4ba4f17fc07f3b1998e02b9cf5d6b01a1d8671188091c46cd1033ebd98359b5d"
     },
     {
       "path": "backend/tests/contracts/test_release_evidence_contract.py",
-      "git_blob": "ba4f6da9fd59416224bcbc7470d6af4a5d376f1e",
-      "sha256": "cc22648d6e9dae7e3cf6afaaf1ccb89d943bc2d5a561498cf29c20dd276c2151"
+      "git_blob": "a0512d0819d8b4ae6e302cf893294337add5e45b",
+      "sha256": "43bd993512976f7e2a7f817e0dd583a3b7b20149a2570048f45ac35c65793361"
     },
     {
       "path": "backend/tests/contracts/test_sales_mcp_compose_contract.py",
@@ -3559,8 +3559,8 @@
     },
     {
       "path": "backend/tests/unit/test_fba_current_inventory.py",
-      "git_blob": "8fd7f6b39b1ff386b42e27f8dc45919ab2b6b15f",
-      "sha256": "5692330f31bd9ef014bfaf7f2da7ebc049f345e9c9ad183f901e7f415a47461d"
+      "git_blob": "d6c4618c95379265619a0ff2b04f3d022ce5fd16",
+      "sha256": "fe74f54fa7b3605c3ca6704fdbd8994f73d5306941bdb546ab994907bf3257c1"
     },
     {
       "path": "backend/tests/unit/test_fba_daily.py",
@@ -3599,8 +3599,8 @@
     },
     {
       "path": "backend/tests/unit/test_fba_snapshot.py",
-      "git_blob": "c92cc0222c044bfbba84a8c9d960fa021338635b",
-      "sha256": "ee9a72a0859072477fc930843d56e05670f15174293cf89133f929a6150ae65a"
+      "git_blob": "d1909e415e50b9fb39abefe372b8216b1b537275",
+      "sha256": "4fdd12c7d1cb5731b4ef7907c22a25392eb21f5c0a54a362811c95b5e5330a70"
     },
     {
       "path": "backend/tests/unit/test_fba_state_projection.py",
@@ -6579,8 +6579,8 @@
     },
     {
       "path": "frontend/src/features/production/FbaFileUpload.tsx",
-      "git_blob": "b3efb10d4cad57188656de715eadb04987c20d67",
-      "sha256": "97f8980c39ebfa716152cb0d432349b1713c248157d3ff491f85ed559d73a9e2"
+      "git_blob": "ce104595f223872f1cf4c9292422a86a789f42e5",
+      "sha256": "ffbf2ac6cd9e0c76dfa3fdf8bd2d1942876a8bfde796ee3700793ccc1a6c62cf"
     },
     {
       "path": "frontend/src/features/production/FbaHistoricalReview.test.tsx",
@@ -6619,13 +6619,13 @@
     },
     {
       "path": "frontend/src/features/production/FbaOpening.test.tsx",
-      "git_blob": "e551b4b75cd78def5d6dc730aed0372044eb5c29",
-      "sha256": "e41141574f167ec8d0520027527bc381b33f6bdf4250d6c7c637711415857f8b"
+      "git_blob": "d90a80fad8af4842bfd481317c5fcc2d0ebfe780",
+      "sha256": "52e6a33dd11fd25f2bdfcbc65834d3365f2be68ef73d401b3642003b1b344ffd"
     },
     {
       "path": "frontend/src/features/production/FbaOpening.tsx",
-      "git_blob": "69da46849a244d86f694225bb6a41698fa863c12",
-      "sha256": "3ca1209e7c2dad0d911b69d5ae95cc2c91c5451e92aaf0fbb5898231a6ac3e4a"
+      "git_blob": "76bd152abd7453beaa2cd5764bd5b83609504264",
+      "sha256": "28431e580e01b3c45c0bee9413558640146c0cae2cc5eb3c1561e2f0ac086fd8"
     },
     {
       "path": "frontend/src/features/production/FbaReceiptDetail.module.css",
@@ -6754,13 +6754,13 @@
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.test.tsx",
-      "git_blob": "c15a4aab834b7b14705732eed6d3fd47a06b60b2",
-      "sha256": "1ad25451af86ce382c80c989642ebdf0b3ca3b66bc90fe4c430c57ab899f7951"
+      "git_blob": "e8069c4f9d1d93835478c1590bdb5a552d0bc46c",
+      "sha256": "8371b2695f0a16020ff8c854baa8033df3b782deabd21cb0c85956171615d381"
     },
     {
       "path": "frontend/src/features/production/FbaWorkspace.tsx",
-      "git_blob": "3abdf4474efc3609a7b5b0950282b4af92c1f19a",
-      "sha256": "f70dc8964533b934e9da7235b8c5fa686d04cf25e7af7e9ef706feaf99aea52a"
+      "git_blob": "2319be8e59ad1d3bb33aa471f99dbe7dc11d85ea",
+      "sha256": "a3b858c42dd5b4bc2711af4621f1a04f5e70da6eddc4eea1ee2790b4f1231bc4"
     },
     {
       "path": "frontend/src/features/production/GuidedOperationLayout.tsx",
@@ -7384,8 +7384,8 @@
     },
     {
       "path": "frontend/src/features/production/fbaTypes.ts",
-      "git_blob": "c427eabe22f01f90a8d2291aaf7db00503373eb7",
-      "sha256": "f8ff6a270aa22e090e8f5911318939f36440ccd9080fe1a4c24cf9207222b884"
+      "git_blob": "dda311ac434252b1a3f591bb49f47fadee66f749",
+      "sha256": "fa13dad8b18d5ad157736d3b3005005509d6af83c4520afdebda1553f7a62631"
     },
     {
       "path": "frontend/src/features/production/inventory-sheet/DetailPanel.test.tsx",
@@ -18664,8 +18664,8 @@
     },
     {
       "path": "scripts/verify-release-source.ps1",
-      "git_blob": "e65428d0ec6d09338bad3d66f39d145a337498af",
-      "sha256": "b9e781ef2cc76d15355ddd6bc81efdef66c328a05ab8d2d5b4de9d367ace570a"
+      "git_blob": "e6e7d03bc9ed6fd20cf6a006af0a922375b04c00",
+      "sha256": "164aa013bd41df8febe62297351c081ee7ff3dde0c6106e60904d0eaeed3bf9a"
     },
     {
       "path": "scripts/verify_public_ci.py",
