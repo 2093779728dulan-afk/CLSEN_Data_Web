@@ -36,6 +36,47 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+describe("unassigned factory processing",()=>{
+  it("creates an unassigned draft using only unassigned SKU identities",async()=>{
+    const original=api.read.getMockImplementation()!;
+    api.read.mockImplementation(path=>path.includes("/skus?")?Promise.resolve({items:[{sku_id:"1001",label:"QA assigned",status:"active",store_attribution:"BOUND",store_id:"1"},{sku_id:"1002",label:"QA new unassigned",status:"active",store_attribution:"UNASSIGNED",store_id:null}]}):original(path));
+    api.write.mockResolvedValue({...order,id:"20",store_attribution:"UNASSIGNED",store_id:null,status:"DRAFT"});
+    mount("/production/orders?new=1");
+    const attribution=await screen.findByRole("combobox",{name:"加工归属"});await waitFor(()=>expect(attribution).toBeEnabled());
+    await userEvent.selectOptions(attribution,"unassigned");
+    expect(screen.queryByRole("checkbox",{name:"同单多店需求"})).not.toBeInTheDocument();
+    expect(screen.getByRole("link",{name:"下载下单模板"})).toHaveAttribute("href",expect.stringContaining("version=v3"));
+    expect(screen.queryByRole("link",{name:"多店需求模板（含店铺ID）"})).not.toBeInTheDocument();
+    await selectChoice(screen.getByLabelText(/生产工厂（一单一家）/),"3");
+    await selectChoice(screen.getByLabelText(/生产完成后入库仓库/),"900:1");
+    await selectChoice(screen.getByRole("combobox",{name:"产品1"}),"1002");
+    fireEvent.change(screen.getByLabelText("产品1下单数量"),{target:{value:"12"}});
+    await userEvent.click(screen.getByRole("button",{name:"保存草稿"}));
+    await waitFor(()=>expect(api.write).toHaveBeenCalled());
+    expect(api.write.mock.calls.find(([path])=>path==="/api/production/orders")![1].body).toMatchObject({store_attribution:"UNASSIGNED",store_id:null,destination:"",destination_id:null,lines:[{sku_id:"1002",expected_units:"12",planned_production_units:null}]});
+  });
+
+  it("previews first assignment and sends the exact revision and preview hash",async()=>{
+    const original=api.read.getMockImplementation()!;let current:Document={...order,store_attribution:"UNASSIGNED",store_id:null,destination:"",can_manage_order:true};
+    api.read.mockImplementation(path=>path==="/api/production/orders/10"?Promise.resolve(current):path==="/api/production/orders/10/store-assignment"?Promise.resolve({expected_revision:"2",target_store_id:"1",expected_units:"100",received_units:"60",inventory_delta:"0",preview_hash:"a".repeat(64)}):original(path));
+    api.write.mockImplementation(()=>{current={...current,store_attribution:"BOUND",store_id:"1",revision:"3"};return Promise.resolve(current);});
+    mount();await userEvent.click(await screen.findByRole("button",{name:"首次归属到当前店铺"}));
+    const dialog=await screen.findByRole("dialog",{name:"首次归属到当前店铺"});
+    await userEvent.type(within(dialog).getByRole("textbox",{name:"首次归店依据"}),"商品归属已核实");
+    await waitFor(()=>expect(within(dialog).getByRole("button",{name:"确认首次归店"})).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button",{name:"确认首次归店"}));
+    await waitFor(()=>expect(api.write).toHaveBeenCalled());expect(api.write.mock.calls[0]![0]).toBe("/api/production/orders/10/assign-store");
+    expect(api.write.mock.calls[0]![1].body).toMatchObject({expected_revision:"2",preview_hash:"a".repeat(64),reason:"商品归属已核实"});
+  });
+
+  it("keeps unassigned processing read-only for a viewer",async()=>{
+    const original=api.read.getMockImplementation()!;
+    api.read.mockImplementation(path=>path==="/api/production/orders/10"?Promise.resolve({...order,store_attribution:"UNASSIGNED",store_id:null}):original(path));
+    mount("/production/orders/10",false);await screen.findByRole("heading",{name:/虚构工作台订单/});
+    expect(screen.queryByRole("button",{name:"首次归属到当前店铺"})).not.toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+  });
+});
+
 describe("multi-store order mode", () => {
   beforeEach(() => {
     setBusinessStore(1);

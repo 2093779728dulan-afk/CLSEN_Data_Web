@@ -1,10 +1,11 @@
+import { FbaReturnReview } from "./FbaReturnReview";
 import { useBusinessToday } from "./workbenchDate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuthzGeneration } from "../../app/AuthzGenerationContext";
-import { Button, Dialog, FormField, Input, LinkButton, Pagination, StatusMessage, Table } from "../../design-system";
+import { Button, Dialog, Disclosure, FormField, Input, LinkButton, Pagination, StatusMessage, Table, Toast, ToastProvider } from "../../design-system";
 import { useCommand } from "./useProductionApi";
 import { useProductionLeave } from "./useProductionLeave";
-import { fbaReasons, type FbaReason, type FbaDailyIssue, type FbaScope, type FbaState } from "./fbaTypes";
+import { fbaReasons, returnStatusLabel, type FbaReason, type FbaDailyIssue, type FbaScope, type FbaState } from "./fbaTypes";
 import { FbaSalesAccounting, FbaBookDeficits } from "./FbaSalesAccounting";
 import { FbaStocktake } from "./FbaStocktake";
 import { FbaClassification } from "./FbaClassification";
@@ -17,6 +18,8 @@ const api = "/api/production/fba";
 export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions, showStatus = false }: {
   data: FbaState; scope: FbaScope; catalog: Sku[]; saved: () => void; canWrite: boolean; actions: ReactNode; showStatus?: boolean;
 }) {
+  const [returnReview, setReturnReview] = useState<FbaDailyIssue>();
+  const [returnNotice, setReturnNotice] = useState<{ sku: string; decision: "NOT_RECEIVED" | "REOPEN" }>();
   const [accounting, setAccounting] = useState(false);
   const [accountingGuard, setAccountingGuard] = useState({ dirty: false, busy: false, unknown: false });
   const [quality, setQuality] = useState(false);
@@ -30,7 +33,7 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
   const [exchangeGuard, setExchangeGuard] = useState({ dirty: false, busy: false, unknown: false });
   const { registerSensitivePurge } = useAuthzGeneration();
   useEffect(() => registerSensitivePurge(() => {
-    setSyncIssues([]); setSyncComplete(false); setQuality(false); setStocktake(false); setAccounting(false); setAccountingGuard({ dirty: false, busy: false, unknown: false });
+    setReturnNotice(undefined); setReturnReview(undefined); setSyncIssues([]); setSyncComplete(false); setQuality(false); setStocktake(false); setAccounting(false); setAccountingGuard({ dirty: false, busy: false, unknown: false });
   }), [registerSensitivePurge]);
   const daily = data.daily?.[scope.id];
   const sync = useCommand<FbaState | { updated: FbaState; issues: FbaDailyIssue[] }>(result => {
@@ -41,7 +44,7 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
     saved();
   });
   const leave = useProductionLeave(qualityGuard.dirty || classificationGuard.dirty || countGuard.dirty || exchangeGuard.dirty, accountingGuard.busy || sync.busy || qualityGuard.busy || classificationGuard.busy || countGuard.busy || exchangeGuard.busy, accountingGuard.unknown || sync.unknown || qualityGuard.unknown || classificationGuard.unknown || countGuard.unknown || exchangeGuard.unknown);
-  return <>
+  return <ToastProvider>
     {leave.prompt}
     {!showStatus && <><div className={styles.balanceToolbar}>
       <h2>系统账面库存</h2>
@@ -53,33 +56,37 @@ export function FbaDailyUpdate({ data, scope, catalog, saved, canWrite, actions,
     </div>
     <FbaClassification data={data} scope={scope} catalog={catalog} canWrite={canWrite} saved={saved} onGuard={setClassificationGuard} /></>}
     {showStatus && <section className={`${styles.workspace} ${styles.dailyUpdate}`} aria-label="库存更新">
-      <header className={styles.updateHeader}><h2>库存更新</h2><div className={styles.actions}>
-        <LinkButton to="/ledger/published-details">查看已发布日报</LinkButton>
-        {canWrite && <Button variant="primary" disabled={sync.busy || sync.unknown} onClick={() => {
-          if (scope.sales_accounting_mode !== "FBA_REPORT_BOOK" && daily?.issues.some(issue => issue.code === "sales_stock_shortage")) { setAccounting(true); return; }
-          setSyncComplete(false); setSyncIssues([]); sync.submit(`${api}/daily/sync?scope_id=${scope.id}`, {});
-        }}>重试库存更新</Button>}
-      </div></header>
-      {daily && daily.report_count > 0 && <div>日报销售 {daily.sales_units} 件 · 最近报告 {daily.latest_report_on}</div>}
+      <header className={styles.updateHeader}><h2>库存更新</h2></header>
       {sync.feedback}
       {syncComplete && <StatusMessage kind={daily?.issues.length ? "warning" : "success"} title={daily?.issues.length ? "已核对，仍有待处理记录" : "库存同步已完成"} />}
       <FbaBookDeficits view={data.inventory_view?.[scope.id]} scope={scope} />
-      <DailyIssues key={scope.id} issues={daily?.issues ?? syncIssues} canWrite={canWrite} count={sku => {setStocktakeSku(sku);setStocktake(true);}} />
-      {!!daily?.covered_issues?.length && <section aria-label="历史资料问题">
-        <h3>历史资料 · {daily.covered_issues.length} 条</h3>
+      <DailyIssues review={setReturnReview} key={scope.id} issues={daily?.issues ?? syncIssues} canWrite={canWrite} count={sku => {setStocktakeSku(sku);setStocktake(true);}} />
+      {daily && daily.report_count > 0 && !daily.issues.length && <StatusMessage kind="success" title="没有待处理记录">已处理的退货和历史资料可在下方查看。</StatusMessage>}
+      {daily && !daily.report_count && <StatusMessage kind="info" title="尚无已发布日报">先在数据审核中导入并发布本店日报，再核对库存更新。</StatusMessage>}
+      {!!daily?.reviewed_returns?.length && <Disclosure className={styles.updateDetails}><summary>已处理的退货（{daily.reviewed_returns.length}）</summary><Table title="退货处理记录"><thead><tr><th>商品</th><th>结论</th><th>操作</th></tr></thead><tbody>{daily.reviewed_returns.map(issue => <tr key={`${issue.report_version_id}:${issue.source_row}`}><th>{issue.seller_sku}<p className={styles.returnMeta}>{issue.quantity}件 · {issue.report_date}</p></th><td>未入库</td><td><Button variant="quiet" onClick={() => setReturnReview(issue)}>{canWrite ? "查看或重新待核" : "查看核对记录"}</Button></td></tr>)}</tbody></Table></Disclosure>}
+      {!!daily?.covered_issues?.length && <Disclosure className={styles.updateDetails}><summary>已覆盖的历史资料（{daily.covered_issues.length}）</summary>
         <p>已由后续结存覆盖，不重复入库；原始资料保留。</p>
         <Table title="已覆盖的历史资料"><thead><tr><th>商品</th><th>原始问题</th><th>结存日期</th><th>来源</th></tr></thead><tbody>
-          {daily.covered_issues.map((issue,index) => <tr key={index}><th scope="row">{issue.seller_sku}</th><td>{issue.message}</td><td>{issue.snapshot_on}</td><td><IssueSources issue={issue} /></td></tr>)}
+          {daily.covered_issues.map((issue,index) => <tr key={index}><th scope="row">{issue.seller_sku}</th><td>{issue.message}</td><td>{issue.snapshot_on}</td><td><IssueSources issue={issue} />{((canWrite && issue.review_eligible) || Number(issue.review_revision) > 0) && <Button variant="quiet" onClick={() => setReturnReview(issue)}>{canWrite && issue.review_eligible ? "确认未入库" : "查看核对记录"}</Button>}</td></tr>)}
         </tbody></Table>
-      </section>}
+      </Disclosure>}
+      <div className={styles.updateTools}>
+        <Disclosure><summary>日报同步信息</summary>{daily && daily.report_count > 0 && <p>日报销售 {daily.sales_units} 件 · 最近报告 {daily.latest_report_on}</p>}<LinkButton to="/ledger/published-details">查看已发布日报</LinkButton></Disclosure>
+        {canWrite && <Button variant="secondary" disabled={sync.busy || sync.unknown} onClick={() => {
+          if (scope.sales_accounting_mode !== "FBA_REPORT_BOOK" && daily?.issues.some(issue => issue.code === "sales_stock_shortage")) { setAccounting(true); return; }
+          setSyncComplete(false); setSyncIssues([]); sync.submit(`${api}/daily/sync?scope_id=${scope.id}`, {});
+        }}>重试库存更新</Button>}
+      </div>
     </section>}
+    {returnReview && <FbaReturnReview scope={scope} issue={returnReview} canWrite={canWrite} close={() => setReturnReview(undefined)} saved={decision => { setReturnNotice({ sku: returnReview.seller_sku || "该笔退货", decision }); saved(); }} />}
     {accounting && canWrite && <FbaSalesAccounting open close={() => setAccounting(false)} scope={scope} catalog={catalog} saved={saved} onGuard={setAccountingGuard} />}
     <FbaStocktake open={stocktake} close={() => setStocktake(false)} data={data} scope={scope} catalog={catalog} saved={saved} onGuard={setCountGuard} initialSku={stocktakeSku} />
     <FbaQuality open={quality} close={() => setQuality(false)} data={data} scope={scope} catalog={catalog} saved={saved} onGuard={setQualityGuard} />
-  </>;
+    <Toast kind="success" open={!!returnNotice} onOpenChange={open => { if (!open) setReturnNotice(undefined); }} title={returnNotice?.decision === "REOPEN" ? "已重新列为待核" : "已记录未入库"}>{returnNotice?.sku} · 库存变化0件</Toast>
+  </ToastProvider>;
 }
 
-function DailyIssues({issues,canWrite,count}:{issues:FbaDailyIssue[];canWrite:boolean;count:(sku?:string)=>void}) {
+function DailyIssues({issues,canWrite,count,review}:{issues:FbaDailyIssue[];canWrite:boolean;count:(sku?:string)=>void;review:(issue:FbaDailyIssue)=>void}) {
   const [page,setPage]=useState(1); const [query,setQuery]=useState("");
   const groups=useMemo(()=>{
     const result=new Map<string,{sku:string;message:string;records:FbaDailyIssue[]}>();
@@ -93,12 +100,13 @@ function DailyIssues({issues,canWrite,count}:{issues:FbaDailyIssue[];canWrite:bo
   if(!issues.length)return null;
   const filtered=groups.filter(([,group])=>(group.sku+" "+group.message).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const pages=Math.max(1,Math.ceil(filtered.length/20)),current=Math.min(page,pages);
+  const hasStockAmounts=groups.some(([,group])=>group.records.some(item=>item.pending_units!==undefined || item.available_units!==undefined || item.shortage_units!==undefined));
   return <section className={styles.issueSummary} aria-label="库存待核">
     <h3>待处理 {issues.length} 条 · {groups.length} 组</h3>
-    <p>按实际结存盘点，或补登记真实入库后重试。不要按缺口补造库存。</p>
-    <Input type="search" aria-label="查找待处理SKU或问题" placeholder="SKU、问题" value={query} onChange={event=>{setQuery(event.target.value);setPage(1);}}/><Table className={styles.issueTable} title="日报待处理项目"><thead><tr><th>商品</th><th>问题</th><th>待扣</th><th>账面</th><th>缺口</th><th>来源</th>{canWrite && <th>处理</th>}</tr></thead><tbody>
-      {filtered.slice((current-1)*20,current*20).map(([key,group])=><tr key={key}><th scope="row">{group.sku}</th><td>{group.message}</td><td>{group.records[0]?.pending_units ?? "—"}</td><td>{group.records[0]?.available_units ?? "—"}</td><td>{group.records[0]?.shortage_units ?? "—"}</td><td>{group.records.map((record,index)=><IssueSources key={index} issue={record}/>)}</td>{canWrite && <td>{group.records[0]?.code === "sales_stock_shortage" && <Button variant="quiet" onClick={() => count(group.records[0]?.sku_id ?? undefined)}>核对库存</Button>}</td>}</tr>)}
-    </tbody></Table><Pagination page={current} totalItems={filtered.length} totalPages={pages} onPageChange={setPage} itemLabel="组"/>
+    <p>{issues.some(issue=>issue.code==="return_status") ? "逐笔核对退货；确认未入库只保存结论，库存不变。" : "按下面的提示处理当前问题，再重新同步日报。"}</p>
+    {(groups.length>5 || query) && <Input type="search" aria-label="查找待处理SKU或问题" placeholder="SKU、问题" value={query} onChange={event=>{setQuery(event.target.value);setPage(1);}}/>}<Table className={`${styles.issueTable} ${!hasStockAmounts ? styles.returnTasks : ""}`} aria-label="日报待处理项目"><thead><tr><th>商品</th><th>需要处理</th>{hasStockAmounts && <><th>待扣</th><th>账面</th><th>缺口</th></>}<th>下一步</th></tr></thead><tbody>
+      {filtered.slice((current-1)*20,current*20).map(([key,group])=><tr key={key}><th scope="row">{group.sku}{group.records.length===1 && group.records[0]?.quantity && <p className={styles.returnMeta}>{group.records[0].quantity}件</p>}</th><td>{group.records[0]?.code==="return_status" && group.records[0]?.original_status ? <>{[...new Set(group.records.map(item=>returnStatusLabel(item.original_status)))].join("、")}<p className={styles.returnMeta}>核对是否有本仓实收</p></> : group.message}<div className={styles.returnMeta}>{group.records.map((record,index)=><IssueSources key={index} issue={record}/>)}</div></td>{hasStockAmounts && <><td>{group.records[0]?.pending_units ?? "—"}</td><td>{group.records[0]?.available_units ?? "—"}</td><td>{group.records[0]?.shortage_units ?? "—"}</td></>}<td>{group.records.filter(item => (canWrite && item.review_eligible) || Number(item.review_revision) > 0).map(item => <Button key={`${item.report_version_id}:${item.source_row}`} variant={canWrite && item.review_eligible ? "primary" : "quiet"} onClick={() => review(item)}>{group.records.length>1 ? `${item.report_date || ""}第${item.source_row}行 · ` : ""}{canWrite && item.review_eligible ? "核对退货" : "查看核对记录"}</Button>)}{group.records[0]?.code === "return_status" && !group.records.some(item=>(canWrite && item.review_eligible) || Number(item.review_revision)>0) && <p className={styles.returnMeta}>{canWrite ? "先核实实收及原入账记录" : "请由有权限的管理员核对"}</p>}{canWrite && group.records[0]?.code === "sales_stock_shortage" && <Button variant="quiet" onClick={() => count(group.records[0]?.sku_id ?? undefined)}>核对库存</Button>}</td></tr>)}
+    </tbody></Table>{pages>1 && <Pagination page={current} totalItems={filtered.length} totalPages={pages} onPageChange={setPage} itemLabel="组"/>}
   </section>;
 }
 function IssueSources({issue}:{issue:FbaDailyIssue}) {

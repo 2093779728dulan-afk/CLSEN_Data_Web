@@ -15,6 +15,63 @@ from app.production.order_tables import (
 )
 
 
+def test_pending_code_export_roundtrip_uses_exact_ids_without_inventing_codes() -> None:
+    document = {
+        "id": "19",
+        "revision": "3",
+        "business_date": "2026-12-29",
+        "store_attribution": "UNASSIGNED",
+        "lines": [
+            {"sku_id": "11", "expected_units": "2"},
+            {"sku_id": "12", "expected_units": "3"},
+        ],
+    }
+    catalog = {
+        "11": {"style_code": "SIM-NEW", "code": None},
+        "12": {"style_code": "SIM-NEW", "code": None},
+    }
+    raw = render_order_table(document, catalog, site_id=1)
+    parsed = parse_order_table(raw, "pending.xlsx")
+    assert parsed is not None
+    assert parsed["issues"] == []
+    assert parsed["specification_ids"] is True
+    assert [row["sku_id"] for row in parsed["rows"]] == ["11", "12"]
+    assert [row["sku_code"] for row in parsed["rows"]] == ["", ""]
+    assert parsed["source_units"] == "5"
+    assert parsed["export_source"]["order_id"] == "19"
+    assert parsed["rows"][0]["source_ref"]["cells"]["sku_id"] == "E2"
+    book = openpyxl.load_workbook(BytesIO(standard_order_workbook(parsed)))
+    try:
+        assert book.active.title == "预计订单_v3"
+        assert book.active["C2"].value == "11"
+        assert book.active["C3"].value == "12"
+    finally:
+        book.close()
+
+
+@pytest.mark.parametrize("invalid_id", ["0", "01", "=1+1", "unknown"])
+def test_order_export_rejects_invalid_explicit_specification_ids(
+    invalid_id: str,
+) -> None:
+    raw = render_order_table(
+        {
+            "id": "19",
+            "revision": "1",
+            "business_date": "2026-12-29",
+            "lines": [{"sku_id": "11", "expected_units": "2"}],
+        },
+        {"11": {"style_code": "SIM-NEW", "code": None}},
+        site_id=1,
+    )
+    book = openpyxl.load_workbook(BytesIO(raw))
+    book.worksheets[0]["E2"] = invalid_id
+    output = BytesIO()
+    book.save(output)
+    book.close()
+    parsed = parse_order_table(output.getvalue(), "invalid.xlsx")
+    assert parsed is not None and parsed["issues"]
+
+
 def test_corrupted_worksheet_returns_a_localized_input_error() -> None:
     raw = source(four=True)
     stream = BytesIO()

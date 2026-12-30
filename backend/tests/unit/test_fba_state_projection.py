@@ -136,3 +136,52 @@ def test_state_route_keeps_requested_projection_after_daily_calculation(
     else:
         assert result["total"] == 123
         assert len(result["items"]) == 50
+
+
+def test_daily_sync_and_sales_preview_load_non_receipt_conclusions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from uuid import uuid4
+
+    scope = {"id": "7", "warehouse_id": "3", "report_source_scope_id": "5"}
+    current: dict[str, Any] = {"identities": [], "actions": [], "snapshot_cutoffs": {}}
+    reviews = [{"decision": "NOT_RECEIVED"}]
+    monkeypatch.setattr(
+        production_fba,
+        "read",
+        lambda _r, _c, path, *args: (
+            scope if path.startswith("fba-scopes/") else current
+        ),
+    )
+    monkeypatch.setattr(production_fba, "load_reports", lambda *args: [])
+    monkeypatch.setattr(production_fba, "load_return_reviews", lambda *args: reviews)
+    monkeypatch.setattr(production_fba, "load_sales_publications", lambda *args: [])
+
+    def project(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        assert kwargs["return_reviews"] is reviews
+        return {
+            "returns": [],
+            "sales": [],
+            "issues": [],
+            "sales_complete": True,
+            "report_version_ids": [],
+        }
+
+    monkeypatch.setattr(production_fba, "report_projection", project)
+    from app.production import fba_daily
+
+    monkeypatch.setattr(fba_daily, "prepare_stock_sync", lambda result, *args: result)
+    sent = MagicMock(return_value={})
+    monkeypatch.setattr(production_fba, "send", sent)
+    context = MagicMock(site_id=1)
+    production_fba._sync_daily_locked(
+        MagicMock(), context, MagicMock(), 7, uuid4(), False
+    )
+    assert sent.call_args.args[4]["_report_set_complete"] is True
+    assert sent.call_args.args[4]["_trusted_report_returns"] == []
+    assert (
+        production_fba.sales_accounting_input(MagicMock(), context, MagicMock(), 7)[
+            "_trusted_report_sales"
+        ]
+        == []
+    )

@@ -16,6 +16,7 @@ class StoreBusinessSourceTest {
         when(db.queryForObject("SELECT DATABASE()",String.class)).thenReturn("clsen_orders_qa_sku_20261015");
         when(db.queryForList(contains("store_activation"),eq(1L))).thenReturn(List.of(Map.of("enabled",1)));
         when(db.queryForObject(contains("store_actor"),eq(Long.class),eq(7L))).thenReturn(1L);
+        when(db.queryForObject(contains("h.operation_kind='ASSIGN_STORE'"),eq(Long.class),eq(1L),anyString(),anyLong())).thenReturn(0L);
         for(long store:List.of(11L,12L)){
             when(db.queryForList(contains("SELECT s.id"),eq(1L),eq(7L),eq(store))).thenReturn(List.of(Map.of("id",store,"report_source_scope_id",store+10,"legacy_default",0)));
             when(db.queryForObject(contains("store_legacy_defaults WHERE"),eq(Long.class),eq(1L),eq(store))).thenReturn(0L);

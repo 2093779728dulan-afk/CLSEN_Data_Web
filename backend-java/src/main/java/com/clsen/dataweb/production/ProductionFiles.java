@@ -115,6 +115,7 @@ public class ProductionFiles {
         String manual=ProductionService.text(input,"manual_source_note",2000);if(!manual.isBlank())command.put("manual_source_note",manual);
         command.put("overage_reason",ProductionService.text(input,"overage_reason",2000));
         if(kind.equals("orders")) {
+            if("UNASSIGNED".equals(input.path("store_attribution").asText()))command.put("store_attribution","UNASSIGNED");
             Set<String> seen=new HashSet<>();for(var l:parsed)if(!seen.add(l.get("sku_id").toString()))issues.add(Map.of("row",0,"message","同一订单存在重复SKU，请先合并明确数量。"));
             var orderLines=new ArrayList<Map<String,Object>>();
             for(var line:parsed){var value=new LinkedHashMap<String,Object>();value.put("sku_id",line.get("sku_id"));value.put("expected_units",line.get("expected_units"));
@@ -224,7 +225,7 @@ public class ProductionFiles {
     public Object confirm(ProductionContext context,String id,String key,JsonNode input) {
         context.requireWrite();
         var matches=db.queryForList("SELECT * FROM production_preview WHERE site_id=? AND actor_id=? AND id=? FOR UPDATE",context.site(),context.actor(),id);
-        if(matches.isEmpty())throw new ProductionError(404,"preview_not_found","预览不存在或不属于当前账号。");var preview=matches.getFirst();service.storeAccess().requireDocument(context,preview,false);
+        if(matches.isEmpty())throw new ProductionError(404,"preview_not_found","预览不存在或不属于当前账号。");var preview=matches.getFirst();service.storeAccess().requireDocument(context,preview,"orders".equals(preview.get("document_kind")));
         if(!json.readTree(preview.get("issues").toString()).isEmpty())throw new ProductionError(422,"preview_has_issues","请先处理预览问题并重新上传。");
         ObjectNode body=(ObjectNode)json.readTree(preview.get("command_value").toString());body.put("operation_token",ProductionService.text(input,"operation_token",36));body.set("_catalog",input.path("_catalog"));
         Long target=preview.get("target_id")==null?null:Long.valueOf(preview.get("target_id").toString());

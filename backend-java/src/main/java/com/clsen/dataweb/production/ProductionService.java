@@ -88,6 +88,11 @@ public class ProductionService {
         if(store==null)return legacy;
         boolean legacyAccess=db.queryForObject("SELECT COUNT(*) FROM `"+catalogAuthority.schema()+"`.store_legacy_defaults WHERE site_id=? AND store_id=?",Long.class,context.site(),store.id())==1;
         if(legacyAccess&&db.queryForObject("SELECT COUNT(*) FROM production_business_source source JOIN "+table(kind)+" original ON original.site_id=source.site_id AND original.id=source.document_id WHERE source.site_id=? AND source.document_kind=? AND source.source_key=? AND original.store_attribution='LEGACY_UNKNOWN'",Long.class,context.site(),kind,legacy)>0)return legacy;
+        if(kind.equals("orders")){
+            String unassigned=hash(List.of("unassigned_factory_order",legacy));
+            if(body.path("store_attribution").asText().equals("UNASSIGNED"))return unassigned;
+            if(db.queryForObject("SELECT COUNT(*) FROM production_business_source source JOIN production_order original ON original.site_id=source.site_id AND original.id=source.document_id WHERE source.site_id=? AND source.document_kind='orders' AND source.source_key=? AND original.store_attribution='BOUND' AND original.store_id=? AND EXISTS(SELECT 1 FROM production_revision h WHERE h.site_id=original.site_id AND h.document_kind='orders' AND h.document_id=original.id AND h.operation_kind='ASSIGN_STORE')",Long.class,context.site(),unassigned,store.id())>0)return unassigned;
+        }
         if(kind.equals("orders")&&body.path("store_attribution").asText().equals("MIXED"))return hash(List.of("order_stores",body.has("lines")?orderStores().requestedStores(context,body):orderStores().stores(context.site(),positive(body.get("id"),"订单")),legacy));
         return hash(List.of("store",store.id(),legacy));
     }
@@ -135,7 +140,7 @@ public class ProductionService {
             String child=kind.equals("orders")?"production_order_line":"production_shipment_source_line",parent=kind.equals("orders")?"order_id":"shipment_id";
             var args=new ArrayList<Object>(List.of(context.site(),date(text(input,"business_date",10)),signature,context.site(),totals.size()));
             String having="COUNT(DISTINCT sku_id)=?";for(var entry:totals.entrySet()){having+=" AND SUM(CASE WHEN sku_id=? THEN "+quantity+" ELSE 0 END)=?";args.add(entry.getKey());args.add(entry.getValue());}
-            result.put("candidates",rows("SELECT id,system_number,business_number,business_date,status FROM "+table(kind)+" WHERE site_id=? AND "+inventory.storeAccess().documentPredicate(context,table(kind),false)+" AND business_date=? AND status='CONFIRMED' AND (source_signature=? OR (source_signature IS NULL AND id IN (SELECT "+parent+" FROM "+child+" WHERE site_id=? AND is_active=TRUE GROUP BY "+parent+" HAVING "+having+"))) ORDER BY id DESC LIMIT 10",args.toArray()));
+            result.put("candidates",rows("SELECT id,system_number,business_number,business_date,status FROM "+table(kind)+" WHERE site_id=? AND "+(kind.equals("orders")?inventory.storeAccess().orderReadPredicate(context,table(kind)):inventory.storeAccess().documentPredicate(context,table(kind),false))+" AND business_date=? AND status='CONFIRMED' AND (source_signature=? OR (source_signature IS NULL AND id IN (SELECT "+parent+" FROM "+child+" WHERE site_id=? AND is_active=TRUE GROUP BY "+parent+" HAVING "+having+"))) ORDER BY id DESC LIMIT 10",args.toArray()));
         }
         return result;
     }
@@ -156,7 +161,7 @@ public class ProductionService {
     private List<Map<String,Object>> rows(String sql,Object... args){return db.query(sql,this::row,args);}
     private Map<String,Object> document(ProductionContext context,String kind,long id,boolean lock) {
         var values=rows("SELECT * FROM "+table(kind)+" WHERE site_id=? AND id=?"+(lock?" FOR UPDATE":""),context.site(),id);
-        if(values.isEmpty())throw new ProductionError(404,"document_not_found","记录不存在或不在当前站点。");if(kind.equals("orders")&&"MIXED".equals(values.getFirst().get("store_attribution")))inventory.storeAccess().requireOrderRead(context,id);else inventory.storeAccess().requireDocument(context,values.getFirst(),false);return values.getFirst();
+        if(values.isEmpty())throw new ProductionError(404,"document_not_found","记录不存在或不在当前站点。");if(kind.equals("orders"))inventory.storeAccess().requireOrderRead(context,id);else inventory.storeAccess().requireDocument(context,values.getFirst(),false);return values.getFirst();
     }
     private static String marks(int count){return String.join(",",Collections.nCopies(count,"?"));}
     List<Map<String,Object>> orderLinesFor(long site,List<Object> ids) {
@@ -267,6 +272,26 @@ public class ProductionService {
     public Map<String,Object> get(ProductionContext context,String kind,long id){return get(context,kind,id,false);}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> get(ProductionContext context,String kind,long id,boolean factory){var result=detail(context,kind,id);if(kind.equals("orders")){orderStores().attach(context,result);orderStores().project(context,result,factory);}return result;}
+
+    @Transactional(readOnly=true)
+    public Map<String,Object> orderStoreAssignmentPreview(ProductionContext context,long id) {
+        context.requireWrite();
+        return assignmentPreview(context,id);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String,Object> assignmentPreview(ProductionContext context,long id) {
+        var order=detail(context,"orders",id);orderStores().requireFull(context,id);
+        if(!"UNASSIGNED".equals(order.get("store_attribution"))||!"CONFIRMED".equals(order.get("status")))throw new ProductionError(409,"order_assignment_state","仅已确认的未归属加工单可办理首次归店。");
+        var access=inventory.storeAccess();var target=access.current(context);
+        if(target==null)throw new ProductionError(409,"store_selection_required","请先启用并选择目标店铺。");
+        var lines=new ArrayList<Map<String,Object>>();
+        for(var line:(List<Map<String,Object>>)order.get("lines")){
+            long sku=Long.parseLong(line.get("sku_id").toString());access.requireProduct(context,sku,target.id(),false);
+            lines.add(Map.of("order_line_id",line.get("id"),"sku_id",line.get("sku_id"),"expected_units",line.get("expected_units"),"ownership_revision",Long.toString(access.productOwnershipRevision(context,sku))));
+        }
+        var preview=new LinkedHashMap<String,Object>();preview.put("order_id",Long.toString(id));preview.put("expected_revision",order.get("revision"));preview.put("target_store_id",Long.toString(target.id()));preview.put("lines",lines);preview.put("expected_units",order.get("expected_units"));preview.put("received_units",order.get("received_units"));preview.put("inventory_delta","0");preview.put("preview_hash",hash(preview));return preview;
+    }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> chains(ProductionContext context,Map<String,String> query){return new ProductionChainStore(db,json,this,inventory).read(context,query);}
@@ -586,13 +611,13 @@ public class ProductionService {
     public Object command(ProductionContext context,String kind,Long id,String action,String key,JsonNode input) {
         context.requireWrite();inventory.storeAccess().current(context);String table=table(kind);inventory.lockSite(context.site());
         Set<String> allowed=new HashSet<>(Set.of("create","update","delete","confirm","correct","void"));
-        allowed.addAll(kind.equals("orders")?Set.of("demand-changes","close-tracking","reopen-tracking","production-progress","complete-production","reopen-production"):Set.of("allocation-corrections"));
+        allowed.addAll(kind.equals("orders")?Set.of("demand-changes","close-tracking","reopen-tracking","production-progress","complete-production","reopen-production","assign-store"):Set.of("allocation-corrections"));
         if(!allowed.contains(action))throw new ProductionError(404,"not_found","操作不存在。");
         if(!input.isObject())throw new ProductionError(422,"invalid_command","命令必须是JSON对象。");
         if(action.equals("create") && !Set.of("draft","confirm").contains(text(input,"save_mode",16)))throw new ProductionError(422,"invalid_save_mode","请选择草稿或确认。");
         String token=text(input,"operation_token",36);
         var stored=begin(context,kind+"/"+id+"/"+action,key,input);
-        if(stored.get("result")!=null){var prior=json.readTree(stored.get("result").toString());inventory.storeAccess().requireDocument(context,prior,false);return prior;}
+        if(stored.get("result")!=null){var prior=json.readTree(stored.get("result").toString());if(kind.equals("orders")&&prior.hasNonNull("id"))inventory.storeAccess().requireOrderRead(context,prior.path("id").asLong());else inventory.storeAccess().requireDocument(context,prior,false);return prior;}
         JsonNode provenance=action.equals("confirm")?json.valueToTree(detail(context,kind,id)):input;
         boolean binding=action.equals("confirm")||(action.equals("create")&&text(input,"save_mode",16).equals("confirm"));
         if(binding&&!(authorityMode.equals("demo_fixed")||authorityMode.equals("qa_catalog")||catalogAuthority.enabled()))throw new ProductionError(503,"catalog_confirmation_disabled","真实主档确认合同尚未接入；仅允许草稿。");
@@ -658,6 +683,17 @@ public class ProductionService {
         if(action.equals("confirm") && oldConfirmed)throw new ProductionError(409,"already_confirmed","记录已经确认。");
         if(kind.equals("orders")&&id!=null)orderStores().requireFull(context,id);
         Map<String,Object> oldSnapshot=id==null?null:detail(context,kind,id);if(oldSnapshot!=null)oldSnapshot.remove("history");
+        if(oldSnapshot!=null && "UNASSIGNED".equals(oldSnapshot.get("store_attribution")) && !Set.of("assign-store","void","delete").contains(action))orderStores().requestedStores(context,json.valueToTree(oldSnapshot));
+        if(action.equals("assign-store")) {
+            var preview=assignmentPreview(context,id);
+            if(reason.isBlank())throw new ProductionError(422,"reason_required","请填写此次首次归店的依据。");
+            if(!Objects.equals(preview.get("preview_hash"),text(input,"preview_hash",64)))throw new ProductionError(409,"order_assignment_stale","订单或商品归属已变化，请重新核对归店预览。");
+            var assigned=(tools.jackson.databind.node.ObjectNode)json.valueToTree(oldSnapshot);assigned.put("store_attribution","BOUND");assigned.put("store_id",preview.get("target_store_id").toString());
+            for(var line:assigned.path("lines"))((tools.jackson.databind.node.ObjectNode)line).remove("store_demands");
+            db.update("UPDATE production_order SET store_attribution='BOUND',store_id=?,revision=revision+1 WHERE site_id=? AND id=?",preview.get("target_store_id"),context.site(),id);
+            orderStores().save(context,id,assigned,true);
+            var result=detail(context,"orders",id);result.remove("history");record(context,"orders",id,token,reason,"ASSIGN_STORE","",oldSnapshot,result);var delivered=detail(context,"orders",id);complete(context,token,delivered);return delivered;
+        }
         if(Set.of("complete-production","reopen-production").contains(action)) {
             boolean completing=action.equals("complete-production");
             boolean completed="COMPLETED".equals(oldSnapshot.get("production_completion_state"));

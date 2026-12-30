@@ -30,12 +30,23 @@ final class OrderStores {
         if(rows.isEmpty())throw new ProductionError(404,"order_not_found","订单不存在。");
         var row=rows.getFirst();
         if("MIXED".equals(row.get("store_attribution")))requireAll(c,stores(c.site(),order),row.get("receipt_warehouse_id")==null?null:n(row.get("receipt_warehouse_id")));
-        else {var original=db.queryForMap("SELECT * FROM production_order WHERE site_id=? AND id=?",c.site(),order);access.requireDocument(c,original,false);}
+        else {var original=db.queryForMap("SELECT * FROM production_order WHERE site_id=? AND id=?",c.site(),order);boolean unassigned="UNASSIGNED".equals(original.get("store_attribution"));access.requireDocument(c,original,unassigned);if(unassigned)access.requireUnassignedOrderWarehouse(c,n(original.get("receipt_warehouse_id")));}
     }
 
     Set<Long> requestedStores(ProductionContext c,JsonNode body){
         var selected=access.current(c);var result=new TreeSet<Long>();
         if(selected==null)return result;
+        if("UNASSIGNED".equals(body.path("store_attribution").asText())){
+            access.newDocument(c,body,true);
+            ProductionService.positive(body.get("factory_id"),"生产工厂");
+            if(body.hasNonNull("destination_id")||!body.path("destination").asText().isBlank())throw invalid("unassigned_order_destination","未归属加工暂不指定店铺发货目的地，归店后再办理出货。");
+            access.requireUnassignedOrderWarehouse(c,ProductionService.positive(body.get("receipt_warehouse_id"),"计划入库仓库"));
+            for(var line:body.path("lines")){
+                if(line.has("store_demands")&&!line.path("store_demands").isEmpty())throw invalid("unassigned_order_demands","未归属加工不能填写店铺需求。");
+                access.requireProduct(c,ProductionService.positive(line.get("sku_id"),"SKU"),null,true);
+            }
+            return result;
+        }
         for(var line:body.path("lines"))if(line.has("store_demands")){
             if(!line.path("store_demands").isArray())throw invalid("order_store_demands_invalid","店铺需求必须是明确的明细集合。");
             for(var demand:line.path("store_demands"))result.add(ProductionService.positive(demand.get("store_id"),"需求店铺"));
@@ -47,6 +58,7 @@ final class OrderStores {
 
     StoreAccess.Attribution attribution(ProductionContext c,JsonNode body){
         var stores=requestedStores(c,body);
+        if("UNASSIGNED".equals(body.path("store_attribution").asText()))return access.newDocument(c,body,true);
         if(stores.isEmpty())return access.newDocument(c,body,false);
         boolean mixed=stores.size()>1||"MIXED".equals(body.path("store_attribution").asText());
         if(mixed)return new StoreAccess.Attribution("MIXED",null);
@@ -56,6 +68,11 @@ final class OrderStores {
     void save(ProductionContext c,long order,JsonNode body,boolean confirmed){
         var current=access.current(c);if(current==null)return;
         var involved=requestedStores(c,body);
+        if("UNASSIGNED".equals(body.path("store_attribution").asText())){
+            if(!"UNASSIGNED".equals(db.queryForObject("SELECT store_attribution FROM production_order WHERE site_id=? AND id=?",String.class,c.site(),order)))throw invalid("document_store_immutable","不能通过数量更正把店铺订单改为未归属加工。");
+            if(db.queryForObject("SELECT COUNT(*) FROM production_order_store_demand d JOIN production_order_line l ON l.site_id=d.site_id AND l.id=d.order_line_id WHERE l.site_id=? AND l.order_id=?",Long.class,c.site(),order)!=0)throw invalid("unassigned_order_demands","原单已有店铺需求，不能改为未归属加工。");
+            return;
+        }
         if(involved.isEmpty())throw invalid("order_store_demands_required","请至少明确一个店铺需求。");
         Long warehouse=body.hasNonNull("receipt_warehouse_id")?ProductionService.positive(body.get("receipt_warehouse_id"),"收货仓"):db.queryForObject("SELECT receipt_warehouse_id FROM production_order WHERE site_id=? AND id=?",Long.class,c.site(),order);
         requireAll(c,involved,warehouse);
@@ -121,6 +138,7 @@ final class OrderStores {
     Long allocation(ProductionContext c,long line,JsonNode input){
         var current=access.current(c);if(current==null)return null;
         var order=db.queryForMap("SELECT o.id,o.store_attribution FROM production_order o JOIN production_order_line l ON l.site_id=o.site_id AND l.order_id=o.id WHERE l.site_id=? AND l.id=?",c.site(),line);
+        if("UNASSIGNED".equals(order.get("store_attribution")))throw new ProductionError(409,"unassigned_order_dispatch_forbidden","未归属加工须先确认商品及订单店铺，不能直接关联店铺出货。");
         var choices=db.queryForList("SELECT id FROM production_order_store_demand WHERE site_id=? AND order_line_id=? AND store_id=? AND is_active=TRUE AND tracking_state='OPEN'",Long.class,c.site(),line,current.id());
         if(choices.isEmpty()){
             if("MIXED".equals(order.get("store_attribution")))throw new ProductionError(403,"store_demand_forbidden","当前店铺没有该订单行的有效需求。");
@@ -135,6 +153,7 @@ final class OrderStores {
     @SuppressWarnings("unchecked")
     void attach(ProductionContext c,Map<String,Object> document){
         if(access.current(c)==null)return;
+        if("UNASSIGNED".equals(document.get("store_attribution"))){document.put("order_view","factory");document.put("can_manage_order",true);}
         for(var line:(List<Map<String,Object>>)document.getOrDefault("lines",List.of()))line.put("store_demands",demands(c,n(line.get("id"))));
         if("MIXED".equals(document.get("store_attribution"))){document.put("store_ids",stores(c.site(),n(document.get("id"))).stream().map(Object::toString).toList());document.put("order_view","factory");document.put("can_manage_order",true);}
     }

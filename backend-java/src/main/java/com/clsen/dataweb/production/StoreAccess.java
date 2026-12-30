@@ -25,7 +25,13 @@ final class StoreAccess {
         return "("+table+".store_attribution='MIXED' AND EXISTS(SELECT 1 FROM production_order_line mixed_line JOIN production_order_store_demand mixed_demand ON mixed_demand.site_id=mixed_line.site_id AND mixed_demand.order_line_id=mixed_line.id WHERE mixed_line.site_id="+table+".site_id AND mixed_line.order_id="+table+".id AND mixed_line.is_active=TRUE AND mixed_demand.is_active=TRUE AND mixed_demand.store_id="+store.id()+"))";
     }
 
-    String orderReadPredicate(ProductionContext c,String table){return "("+documentPredicate(c,table,false)+" OR "+mixedOrderPredicate(c,table)+")";}
+    String orderReadPredicate(ProductionContext c,String table){return "("+documentPredicate(c,table,false)+" OR "+mixedOrderPredicate(c,table)+" OR ("+table+".store_attribution='UNASSIGNED' AND EXISTS(SELECT 1 FROM production_warehouse factory_wh WHERE factory_wh.site_id="+table+".site_id AND factory_wh.id="+table+".receipt_warehouse_id AND factory_wh.type<>'FBA' AND factory_wh.store_use_mode='ALL')))";}
+
+    void requireUnassignedOrderWarehouse(ProductionContext c,long warehouse) {
+        requireWarehouse(c,warehouse);
+        if(db.queryForObject("SELECT COUNT(*) FROM production_warehouse WHERE site_id=? AND id=? AND type<>'FBA' AND store_use_mode='ALL' AND status='ACTIVE'",Long.class,c.site(),warehouse)!=1)
+            throw new ProductionError(422,"unassigned_order_warehouse_required","未归属加工须选择共用的国内入库仓库，不能使用店铺专仓或FBA仓。");
+    }
 
     private String mixedFullPredicate(ProductionContext c,String table){
         return "NOT EXISTS(SELECT 1 FROM production_order_line whole_line JOIN production_order_store_demand whole_demand ON whole_demand.site_id=whole_line.site_id AND whole_demand.order_line_id=whole_line.id WHERE whole_line.site_id="+table+".site_id AND whole_line.order_id="+table+".id AND NOT EXISTS(SELECT 1 FROM "+authority("business_stores")+" whole_store JOIN "+authority("store_user_access")+" whole_access ON whole_access.site_id=whole_store.site_id AND whole_access.store_id=whole_store.id WHERE whole_store.site_id="+c.site()+" AND whole_store.id=whole_demand.store_id AND whole_store.status='active' AND whole_access.user_id="+c.actor()+" AND whole_access.enabled=1))";
@@ -198,6 +204,10 @@ final class StoreAccess {
         current(new ProductionContext(c.site(),c.actor(),c.roles(),c.actorName(),identity));
     }
 
+    long productOwnershipRevision(ProductionContext c,long sku) {
+        return db.queryForObject("SELECT revision FROM "+authority("product_sku_ownership")+" WHERE site_id=? AND sku_id=? FOR SHARE",Long.class,c.site(),sku);
+    }
+
     void requireFbaDestination(ProductionContext c,long warehouse,long owner) {
         long mismatch=db.queryForObject("SELECT COUNT(*) FROM production_warehouse w WHERE w.site_id=? AND w.id=? AND w.type='FBA' AND EXISTS(SELECT 1 FROM fba_scope s WHERE s.site_id=w.site_id AND s.warehouse_id=w.id) AND NOT EXISTS(SELECT 1 FROM fba_scope s WHERE s.site_id=w.site_id AND s.warehouse_id=w.id AND s.owner_id=?)",Long.class,c.site(),warehouse,owner);
         if(mismatch>0)throw new ProductionError(409,"destination_inventory_scope_conflict","目的FBA库存范围与本批来源不一致，请核对目的仓设置后再确认；本次未扣库存。");
@@ -231,7 +241,7 @@ final class StoreAccess {
     String sourcePredicate(ProductionContext c,String table) {
         Store store=current(c);
         if(store==null)return "1=1";
-        return "("+table+".store_id="+store.id()+" OR "+sourceStoresPredicate(c,table)+" OR ("+table+".store_id IS NULL AND "+table+".source_store_ids IS NULL AND EXISTS(SELECT 1 FROM "+authority("store_legacy_defaults")+" source_legacy WHERE source_legacy.site_id="+c.site()+" AND source_legacy.store_id="+store.id()+")))";
+        return "("+table+".store_id="+store.id()+" OR ("+table+".document_kind='orders' AND EXISTS(SELECT 1 FROM production_order source_order WHERE source_order.site_id="+table+".site_id AND source_order.id="+table+".document_id AND (source_order.store_attribution='UNASSIGNED' OR (source_order.store_attribution='BOUND' AND source_order.store_id="+store.id()+" AND EXISTS(SELECT 1 FROM production_revision assignment WHERE assignment.site_id=source_order.site_id AND assignment.document_kind='orders' AND assignment.document_id=source_order.id AND assignment.operation_kind='ASSIGN_STORE'))) AND "+orderReadPredicate(c,"source_order")+")) OR "+sourceStoresPredicate(c,table)+" OR ("+table+".store_id IS NULL AND "+table+".source_store_ids IS NULL AND EXISTS(SELECT 1 FROM "+authority("store_legacy_defaults")+" source_legacy WHERE source_legacy.site_id="+c.site()+" AND source_legacy.store_id="+store.id()+")))";
     }
 
     void requireDocument(ProductionContext c,Map<String,Object> document,boolean allowUnassigned) {

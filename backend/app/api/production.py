@@ -1449,7 +1449,23 @@ def summary(request: Request, context: CatalogReadContext) -> object:
 
 
 @router.get("/commands/{token}")
-def result(token: UUID, request: Request, context: CatalogReadContext) -> object:
+def result(
+    token: UUID, request: Request, context: CatalogReadContext, engine: CatalogEngine
+) -> object:
+    from app.production.fba_return_reviews import find_operation, operation_result
+
+    with engine.connect() as connection:
+        review = find_operation(
+            connection, context.site_id, context.principal_user_id, str(token)
+        )
+    if review is not None:
+        production_request(
+            request.app.state.settings,
+            context,
+            "GET",
+            f"inventory/fba-scopes/{review['scope_id']}",
+        )
+        return operation_result(review)
     return production_request(
         request.app.state.settings, context, "GET", f"commands/{token}"
     )
@@ -1931,6 +1947,7 @@ async def preview(
     manual_source_note: str = "",
     overage_reason: str = "",
     workbench_order: bool = False,
+    store_attribution: Literal["BOUND", "UNASSIGNED"] = "BOUND",
     factory_id: str = "",
     receipt_warehouse_id: str = "",
     receipt_owner_id: str = "",
@@ -1957,9 +1974,17 @@ async def preview(
         "overage_reason": overage_reason,
         "_catalog": catalog,
     }
+    if workbench_order and kind == "orders" and store_attribution == "UNASSIGNED":
+        catalog = {
+            key: item
+            for key, item in catalog.items()
+            if item.get("store_attribution") == "UNASSIGNED"
+        }
+        body["_catalog"] = catalog
     if workbench_order:
         body.update(
             workbench_order=True,
+            store_attribution=store_attribution,
             factory_id=factory_id,
             receipt_warehouse_id=receipt_warehouse_id,
             receipt_owner_id=receipt_owner_id,
@@ -1992,6 +2017,7 @@ async def preview(
                     422, "too_many_rows", "一份订单最多500条明细。请拆分文件。"
                 )
             codes = [row["sku_code"] for row in source["rows"]]
+            specification_ids = bool(source.get("specification_ids"))
             body["file_base64"] = base64.b64encode(
                 standard_order_workbook(source)
             ).decode("ascii")
@@ -2056,10 +2082,28 @@ async def preview(
                             principal=principal,
                             store_id=int(supplied),
                         )
-        resolved = cast(dict[str, dict[str, str | None]], body["_resolved_codes"])
+        resolved = cast(
+            dict[str, dict[str, str | None]],
+            catalog if specification_ids else body["_resolved_codes"],
+        )
         for row in source["rows"]:
-            identity = resolved.get(row["sku_code"])
+            identity = resolved.get(
+                str(row["sku_id"]) if specification_ids else row["sku_code"]
+            )
             if identity:
+                if (
+                    specification_ids
+                    and row["sku_code"]
+                    and identity.get("code") != row["sku_code"]
+                ):
+                    source["issues"].append(
+                        {
+                            "row": row["source_row"],
+                            "sheet": source["sheet"],
+                            "message": "商品规格ID与SKU编码不一致, "
+                            "请核对原行。不会自动替换身份。",
+                        }
+                    )
                 row["sku_id"] = identity["sku_id"]
                 row["sku_label"] = identity["label"]
                 row["mapping_status"] = "MATCHED"
@@ -2628,6 +2672,21 @@ def send_command(
     )
 
 
+@router.get("/orders/{document_id}/store-assignment")
+def order_store_assignment_preview(
+    document_id: int,
+    request: Request,
+    context: CatalogReadContext,
+) -> object:
+    require_catalog_manager(context)
+    return production_request(
+        request.app.state.settings,
+        context,
+        "GET",
+        f"orders/{document_id}/store-assignment",
+    )
+
+
 @router.post("/{kind}")
 def create(
     kind: Kind,
@@ -2700,6 +2759,7 @@ def change(
         "production-progress",
         "complete-production",
         "reopen-production",
+        "assign-store",
     ],
     request: Request,
     context: CatalogWriteContext,

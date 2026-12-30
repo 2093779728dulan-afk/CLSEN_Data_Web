@@ -3,6 +3,7 @@
 # ruff: noqa: RUF001 -- Chinese user-facing punctuation.
 import base64
 import hashlib
+import json
 import logging
 from collections.abc import Collection
 from dataclasses import replace
@@ -16,6 +17,7 @@ from fastapi import APIRouter, Body, Depends, Header, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from app.api.catalog_common import (
@@ -61,6 +63,18 @@ from app.production.fba_reconciliation import (
     export_reconciliation,
     inventory_view,
     reconcile,
+)
+from app.production.fba_return_reviews import (
+    find_operation as find_return_review_operation,
+)
+from app.production.fba_return_reviews import (
+    load_reviews as load_return_reviews,
+)
+from app.production.fba_return_reviews import (
+    operation_result as return_review_result,
+)
+from app.production.fba_return_reviews import (
+    save_review,
 )
 from app.production.identity import catalog_for_report_scope, production_skus
 from app.site_context import CurrentSiteContext
@@ -509,6 +523,9 @@ def state(
                     snapshot_cutoffs=result.get("snapshot_cutoffs", {}).get(
                         str(scope["id"]), {}
                     ),
+                    return_reviews=load_return_reviews(
+                        connection, context.site_id, str(scope["id"])
+                    ),
                 )
                 from app.production.fba_daily import prepare_stock_sync
 
@@ -529,6 +546,221 @@ def state(
     return project_state(
         result, projection, scope_id=scope_id, sku_id=sku_id, page=page
     )
+
+
+@router.post("/daily/return-reviews")
+def review_return(
+    request: Request,
+    context: CatalogWriteContext,
+    engine: CatalogEngine,
+    body: Annotated[dict[str, Any], Body()],
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> object:
+    require_catalog_manager(context)
+    allowed = {
+        "scope_id",
+        "version_id",
+        "source_row",
+        "source_fingerprint",
+        "expected_revision",
+        "decision",
+        "reason",
+        "operation_token",
+    }
+    if (
+        set(body) != allowed
+        or body.get("operation_token") != str(key)
+        or key.version != 4
+    ):
+        raise ApiError(
+            422, "fba_return_review_invalid", "请按当前预览提交完整核对信息和原操作ID。"
+        )
+    for field in ("scope_id", "version_id", "source_row"):
+        value = str(body[field])
+        if (
+            not value.isascii()
+            or not value.isdecimal()
+            or value.startswith("0")
+            or len(value) > 19
+            or int(value) > 9223372036854775807
+        ):
+            raise ApiError(422, "fba_return_review_invalid", "核对来源标识无效。")
+    scope = read(request, context, f"fba-scopes/{body['scope_id']}")
+    with engine.connect() as connection:
+        previous = find_return_review_operation(
+            connection, context.site_id, context.principal_user_id, str(key)
+        )
+    if previous:
+        request_hash = hashlib.sha256(
+            json.dumps(body, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()
+        if previous["request_hash"] != request_hash:
+            raise ApiError(
+                409, "idempotency_content_conflict", "同一操作ID不能提交不同内容。"
+            )
+        return return_review_result(previous)
+    current = read(
+        request,
+        context,
+        "fba-state",
+        [
+            ("warehouse_id", str(scope["warehouse_id"])),
+            ("stock_projection", "balances"),
+        ],
+    )
+    lock = (
+        "fba-return-review:"
+        + hashlib.sha256(
+            f"{context.site_id}:{body['scope_id']}:{body['version_id']}:{body['source_row']}".encode()
+        ).hexdigest()[:40]
+    )
+    with engine.connect() as connection:
+        if (
+            connection.execute(
+                text("SELECT GET_LOCK(:name,0)"), {"name": lock}
+            ).scalar()
+            != 1
+        ):
+            raise ApiError(
+                409, "fba_return_review_busy", "该行正在核对，请稍后重新读取。"
+            )
+        try:
+            previous = find_return_review_operation(
+                connection, context.site_id, context.principal_user_id, str(key)
+            )
+            if previous:
+                request_hash = hashlib.sha256(
+                    json.dumps(body, sort_keys=True, ensure_ascii=False).encode()
+                ).hexdigest()
+                if previous["request_hash"] != request_hash:
+                    raise ApiError(
+                        409,
+                        "idempotency_content_conflict",
+                        "同一操作ID不能提交不同内容。",
+                    )
+                return return_review_result(previous)
+            published = connection.execute(
+                text("""
+                SELECT p.version_id FROM dataset_publications p
+                JOIN daily_datasets d ON d.id=p.dataset_id
+                JOIN report_dataset_scope_assignments a
+                  ON a.dataset_id=d.id AND a.site_id=d.site_id
+                WHERE d.site_id=:site AND a.report_source_scope_id=:scope
+                AND p.version_id=:version AND d.report_type='return_report' FOR SHARE
+            """),
+                {
+                    "site": context.site_id,
+                    "scope": scope["report_source_scope_id"],
+                    "version": body["version_id"],
+                },
+            ).scalar()
+            if published is None:
+                raise ApiError(
+                    409,
+                    "fba_return_source_changed",
+                    "原版本已撤回或更换，请重新读取当前报告。",
+                )
+            source = next(
+                (
+                    row
+                    for row in load_reports(connection, context.site_id, scope)
+                    if str(row["version_id"]) == str(body["version_id"])
+                    and str(row["source_row"]) == str(body["source_row"])
+                    and row["report_type"] == "return_report"
+                ),
+                None,
+            )
+            identity = next(
+                (
+                    item
+                    for item in current["identities"]
+                    if str(item["scope_id"]) == str(body["scope_id"])
+                    and source is not None
+                    and seller_sku_match_v1(item["seller_sku"]).utf8
+                    == seller_sku_match_v1(source["sku"]).utf8
+                ),
+                None,
+            )
+            if (
+                source is None
+                or identity is None
+                or str(identity["tracked"]).lower() not in {"true", "1"}
+                or source["asin"] != identity["asin"]
+                or (source["fnsku"] and source["fnsku"] != identity["fnsku"])
+            ):
+                raise ApiError(
+                    409,
+                    "fba_return_source_changed",
+                    "当前来源或FBA商品身份不一致，请重新核对。",
+                )
+            result = save_review(
+                connection,
+                site=context.site_id,
+                actor=context.principal_user_id,
+                scope=str(body["scope_id"]),
+                token=str(key),
+                body=body,
+                row=source,
+                sku=str(identity["sku_id"]),
+                actions=current["actions"],
+            )
+            connection.commit()
+            return result
+        except IntegrityError:
+            connection.rollback()
+            previous = find_return_review_operation(
+                connection, context.site_id, context.principal_user_id, str(key)
+            )
+            if previous:
+                request_hash = hashlib.sha256(
+                    json.dumps(body, sort_keys=True, ensure_ascii=False).encode()
+                ).hexdigest()
+                if previous["request_hash"] == request_hash:
+                    return return_review_result(previous)
+                raise ApiError(
+                    409, "idempotency_content_conflict", "同一操作ID不能提交不同内容。"
+                ) from None
+            raise
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": lock})
+
+
+@router.get("/daily/return-reviews")
+def return_review_history(
+    request: Request,
+    context: CatalogReadContext,
+    engine: CatalogEngine,
+    scope_id: Annotated[int, Query(gt=0)],
+    version_id: Annotated[int, Query(gt=0)],
+    source_row: Annotated[int, Query(gt=0)],
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
+) -> object:
+    read(request, context, f"fba-scopes/{scope_id}")
+    with engine.connect() as connection:
+        rows = (
+            connection.execute(
+                text("""SELECT * FROM fba_return_reviews
+            WHERE site_id=:site AND scope_id=:scope AND version_id=:version
+            AND source_row=:row ORDER BY revision DESC LIMIT 21 OFFSET :offset"""),
+                {
+                    "site": context.site_id,
+                    "scope": scope_id,
+                    "version": version_id,
+                    "row": source_row,
+                    "offset": (page - 1) * 20,
+                },
+            )
+            .mappings()
+            .all()
+        )
+    return {
+        "items": [return_review_result(dict(row)) for row in rows[:20]],
+        "page": page,
+        "has_more": len(rows) > 20,
+    }
 
 
 def sync_daily(
@@ -582,6 +814,9 @@ def _sync_daily_locked(
             current["actions"],
             snapshot_cutoffs=current.get("snapshot_cutoffs", {}).get(
                 str(scope["id"]), {}
+            ),
+            return_reviews=load_return_reviews(
+                connection, context.site_id, str(scope_id)
             ),
         )
         publications = load_sales_publications(connection, context.site_id, scope)
@@ -645,6 +880,9 @@ def sales_accounting_input(
             current["identities"],
             current["actions"],
             snapshot_cutoffs=current.get("snapshot_cutoffs", {}).get(str(scope_id), {}),
+            return_reviews=load_return_reviews(
+                connection, context.site_id, str(scope_id)
+            ),
         )
         publications = load_sales_publications(connection, context.site_id, scope)
     return {

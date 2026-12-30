@@ -308,7 +308,7 @@ public class InventoryService {
                 sourceIndex++;
                 var match=sourceRows.get(lineId);
                 if(validate&&(match==null||!match.get("order_status").equals("CONFIRMED")||!Boolean.parseBoolean(match.get("is_active").toString())||n(match.get("sku_id"))!=positive(line,"sku_id")))throw error(409,"receipt_source_invalid","来源订单行不存在、不在当前站点、未确认、已移除或商品不同；请重新核对。");
-                if(match!=null&&checkedOrders.add(n(match.get("order_id"))))storeAccess.requireDocument(c,match,false);
+                if(match!=null&&checkedOrders.add(n(match.get("order_id"))))storeAccess.requireOrderRead(c,n(match.get("order_id")));
                 var source=match==null?new LinkedHashMap<String,Object>():new LinkedHashMap<>(match);
                 source.put("order_line_id",Long.toString(lineId));source.put("line_number",Integer.toString(index));source.put("units",Long.toString(amount));result.add(source);
             }
@@ -716,6 +716,11 @@ public class InventoryService {
     }
     private Object createDocument(ProductionContext c,JsonNode b,String token){
         var sourceOrders=productionSources(c,text(b,"kind",8),b.path("lines"),true);
+        if(sourceOrders.stream().anyMatch(source->"UNASSIGNED".equals(source.get("store_attribution")))){
+            if(sourceOrders.stream().anyMatch(source->!"UNASSIGNED".equals(source.get("store_attribution"))))throw error(422,"receipt_attribution_mixed","未归属加工与已有店铺的订单须分开入库，保留各自来源。");
+            if(b.hasNonNull("store_id")||b.hasNonNull("store_attribution")&&!text(b,"store_attribution",24).equals("UNASSIGNED"))throw error(422,"receipt_store_inherited","未归属加工实收须保留未归属状态，不能借入库指定店铺。");
+            var inherited=(ObjectNode)b.deepCopy();inherited.put("store_attribution","UNASSIGNED");b=inherited;
+        }
         String kind=text(b,"kind",8);if(!Set.of("IN","OUT","MOVE","ADJUST").contains(kind))throw error(422,"invalid_movement_kind","请选择四类变动之一。");String date=text(b,"business_date",10),why=reason(b);day(date);var lines=b.path("lines");if(!lines.isArray()||lines.isEmpty()||lines.size()>500)throw error(422,"invalid_lines","变动需要1至500行。");for(var line:lines)identity(c.site(),b,positive(line,"sku_id"));Key k=key(b,0);
         String system=text(b,"source_system",120),external=text(b,"external_event_id",120);String source=null;if(!system.isEmpty()||!external.isEmpty()){if(system.isBlank()||external.isBlank())throw error(422,"source_key_incomplete","来源系统和外部事件号需同时填写。");Long sourceStore=storeAccess.selectedStoreId(c);source=hashValue(sourceStore==null||text(b,"store_attribution",24).equals("UNASSIGNED")?List.of(system,external,kind):List.of(system,external,kind,sourceStore));}
         String fingerprint=hashValue(List.of(kind,k.warehouse,k.owner,date,canonical(lines)));if(source!=null){var known=rows("SELECT id,source_fingerprint FROM inventory_document WHERE site_id=? AND source_key=?",c.site(),source);if(!known.isEmpty()){if(!known.getFirst().get("source_fingerprint").equals(fingerprint))throw error(409,"business_source_conflict","同一外部事件存在不同内容，请更正原单。");return document(c,n(known.getFirst().get("id")));}}

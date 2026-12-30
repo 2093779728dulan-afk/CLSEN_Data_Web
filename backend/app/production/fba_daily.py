@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Connection
 
 from app.catalog.normalization import seller_sku_match_v1
+from app.production.fba_return_reviews import fingerprint, has_receipt
 
 
 def report_projection(
@@ -22,6 +23,7 @@ def report_projection(
     *,
     snapshot_cutoffs: dict[str, str] | None = None,
     as_of: date | None = None,
+    return_reviews: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Published sales deduct stock; accepted physical returns restore stock."""
     by_code = {
@@ -37,6 +39,11 @@ def report_projection(
     issues = []
     sales_complete = True
     covered_issues = []
+    reviewed_returns = []
+    reviews = {
+        (str(item["version_id"]), str(item["source_row"])): item
+        for item in return_reviews or []
+    }
     report_ids = set()
     report_types: dict[str, set[str]] = defaultdict(set)
     report_dates = set()
@@ -149,11 +156,51 @@ def report_projection(
             continue
 
         if str(row["status"]).strip().casefold() != "unit returned to inventory":
+            review = reviews.get((str(row["version_id"]), str(row["source_row"])))
+            source_fingerprint = fingerprint(row, str(scope["id"]), sku)
+            eligible = (
+                str(row["status"]).strip().casefold()
+                in {"reimbursed", "immediate_liquidation"}
+                and int(row["quantity"]) > 0
+                and row["asin"] == identity["asin"]
+                and (not row["fnsku"] or row["fnsku"] == identity["fnsku"])
+                and not has_receipt(actions, str(scope["id"]), sku, row["order_id"])
+            )
+            review_context = {
+                **issue_context,
+                "source_fingerprint": source_fingerprint,
+                "review_revision": str(review["revision"]) if review else "0",
+                "review_eligible": eligible,
+                "original_status": row["status"],
+                "original_disposition": row["detailed_disposition"],
+                "quantity": str(row["quantity"]),
+            }
+            if (
+                eligible
+                and review
+                and review["source_fingerprint"] == source_fingerprint
+                and review["decision"] == "NOT_RECEIVED"
+            ):
+                reviewed_returns.append(
+                    {
+                        **review_context,
+                        **{
+                            key: str(review[key])
+                            for key in ("decision", "reason", "actor_id", "created_at")
+                        },
+                    }
+                )
+                continue
+            if str(row["status"]).strip().casefold() not in {
+                "reimbursed",
+                "immediate_liquidation",
+            }:
+                review_context = issue_context
             add_return_issue(
                 row,
                 sku,
                 identity,
-                issue_context
+                review_context
                 | {
                     "code": "return_status",
                     "message": "实物退回状态待核",
@@ -402,6 +449,7 @@ def report_projection(
         "returns": list(returns.values()),
         "issues": issues,
         "covered_issues": covered_issues,
+        "reviewed_returns": reviewed_returns,
         "report_version_ids": sorted(report_ids),
         "report_count": len(report_ids),
         "business_report_count": len(report_types["business_report"]),

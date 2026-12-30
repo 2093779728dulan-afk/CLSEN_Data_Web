@@ -40,6 +40,75 @@ def project(rows: Any, actions: Any = None) -> Any:
     return report_projection(rows, SCOPE, IDENTITIES, actions or [])
 
 
+def test_non_receipt_conclusion_removes_only_exact_source_issue_without_stock() -> None:
+    from app.production.fba_return_reviews import fingerprint
+
+    row = returned(status="Reimbursed")
+    review = {
+        "version_id": 1,
+        "source_row": 2,
+        "source_fingerprint": fingerprint(row, "1", "2"),
+        "decision": "NOT_RECEIVED",
+        "revision": 1,
+        "reason": "SIM reimbursed, not received",
+        "actor_id": 1,
+        "created_at": "2026-12-30",
+    }
+    result = report_projection([row], SCOPE, IDENTITIES, [], return_reviews=[review])
+    assert result["issues"] == []
+    assert result["returns"] == []
+    assert result["reviewed_returns"][0]["decision"] == "NOT_RECEIVED"
+    revised = report_projection(
+        [returned(status="Reimbursed", quantity=2)],
+        SCOPE,
+        IDENTITIES,
+        [],
+        return_reviews=[review],
+    )
+    assert revised["issues"][0]["code"] == "return_status"
+    assert revised["reviewed_returns"] == []
+
+
+def test_reopened_non_receipt_and_later_real_receipt_remain_visible() -> None:
+    from app.production.fba_return_reviews import fingerprint
+
+    row = returned(
+        status="IMMEDIATE_LIQUIDATION", detailed_disposition="CUSTOMER_DAMAGED"
+    )
+    review = {
+        "version_id": 1,
+        "source_row": 2,
+        "source_fingerprint": fingerprint(row, "1", "2"),
+        "decision": "REOPEN",
+        "revision": 2,
+    }
+    result = report_projection([row], SCOPE, IDENTITIES, [], return_reviews=[review])
+    assert result["issues"][0]["code"] == "return_status"
+    assert result["returns"] == []
+    review["decision"] = "NOT_RECEIVED"
+    action = {
+        "scope_id": "1",
+        "kind": "RETURN",
+        "status": "POSTED",
+        "payload": {
+            "lines": [
+                {
+                    "sku_id": "2",
+                    "customer_order_ref": "ORDER1",
+                    "units": "1",
+                    "quality": "QUALIFIED",
+                    "occurred_at": "2026-11-04T00:00:00-08:00",
+                }
+            ]
+        },
+    }
+    result = report_projection(
+        [row], SCOPE, IDENTITIES, [action], return_reviews=[review]
+    )
+    assert result["issues"][0]["code"] == "return_status"
+    assert result["reviewed_returns"] == []
+
+
 def test_returns_default_sellable_and_honor_explicit_damage_without_double_counting() -> (  # noqa: E501 -- Preserve the existing test identity.
     None
 ):
@@ -434,3 +503,33 @@ def test_return_issue_does_not_hide_known_sales_withdrawal_but_unknown_sale_does
         "units_ordered": 1,
     }
     assert project([unknown])["sales_complete"] is False
+
+
+def test_non_receipt_requires_text_evidence_before_any_database_write() -> None:
+    from unittest.mock import MagicMock
+
+    import pytest
+    from app.api.errors import ApiError
+    from app.production.fba_return_reviews import fingerprint, save_review
+
+    row = returned(status="Reimbursed")
+    connection = MagicMock()
+    for reason in (None, 0, {}, " ", "x" * 2001):
+        with pytest.raises(ApiError) as rejected:
+            save_review(
+                connection,
+                site=1,
+                actor=1,
+                scope="1",
+                token="SIM",
+                body={
+                    "source_fingerprint": fingerprint(row, "1", "2"),
+                    "decision": "NOT_RECEIVED",
+                    "reason": reason,
+                },
+                row=row,
+                sku="2",
+                actions=[],
+            )
+        assert rejected.value.status_code == 422
+    connection.execute.assert_not_called()

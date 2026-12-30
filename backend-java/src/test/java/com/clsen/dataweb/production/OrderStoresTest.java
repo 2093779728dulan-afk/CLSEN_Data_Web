@@ -12,6 +12,38 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class OrderStoresTest {
+    @Test void unassignedFactoryOrderRequiresCommonWarehouseAndExplicitlyUnassignedProducts() {
+        var db=mock(JdbcTemplate.class);var access=mock(StoreAccess.class);var json=new ObjectMapper();
+        var context=new ProductionContext(1,7,Set.of("data_manager"),"SIM",11L);
+        when(access.current(context)).thenReturn(new StoreAccess.Store(11L,21L));
+        when(access.newDocument(eq(context),any(),eq(true))).thenReturn(new StoreAccess.Attribution("UNASSIGNED",null));
+        when(db.queryForObject(contains("SELECT store_attribution"),eq(String.class),eq(1L),eq(9L))).thenReturn("UNASSIGNED");
+        when(db.queryForObject(contains("COUNT(*) FROM production_order_store_demand"),eq(Long.class),eq(1L),eq(9L))).thenReturn(0L);
+        var body=json.readTree("{\"store_attribution\":\"UNASSIGNED\",\"factory_id\":\"1\",\"receipt_warehouse_id\":\"1\",\"lines\":[{\"sku_id\":\"1001\",\"expected_units\":\"3\"}]}");
+        var orders=new OrderStores(db,access,json);
+        assertEquals("UNASSIGNED",orders.attribution(context,body).state());
+        orders.save(context,9,body,true);
+        verify(access,atLeastOnce()).requireUnassignedOrderWarehouse(context,1L);
+        verify(access,atLeastOnce()).requireProduct(context,1001L,null,true);
+        verify(db,never()).update(startsWith("INSERT INTO production_order_store_demand"),any(Object[].class));
+    }
+
+    @Test void unassignedOrderCannotHideStoreDemandOrDestination() {
+        var access=mock(StoreAccess.class);var context=new ProductionContext(1,7,Set.of("data_manager"),"SIM",11L);
+        when(access.current(context)).thenReturn(new StoreAccess.Store(11L,21L));
+        var json=new ObjectMapper();var orders=new OrderStores(mock(JdbcTemplate.class),access,json);
+        var body=(tools.jackson.databind.node.ObjectNode)json.readTree("{\"store_attribution\":\"UNASSIGNED\",\"factory_id\":\"1\",\"receipt_warehouse_id\":\"1\",\"lines\":[{\"sku_id\":\"1001\",\"expected_units\":\"3\",\"store_demands\":[{\"store_id\":\"11\",\"expected_units\":\"3\"}]}]}");
+        assertEquals("unassigned_order_demands",assertThrows(ProductionError.class,()->orders.attribution(context,body)).code);
+        body.put("destination_id","21");
+        assertEquals("unassigned_order_destination",assertThrows(ProductionError.class,()->orders.attribution(context,body)).code);
+    }
+
+    @Test void unassignedOrderCannotBeAllocatedToAnOutboundShipment() {
+        var access=mock(StoreAccess.class);var context=new ProductionContext(1,7,Set.of("data_manager"),"SIM",11L);
+        when(access.current(context)).thenReturn(new StoreAccess.Store(11L,21L));
+        var db=mock(JdbcTemplate.class);when(db.queryForMap(contains("SELECT o.id,o.store_attribution"),eq(1L),eq(100L))).thenReturn(Map.of("id",9L,"store_attribution","UNASSIGNED"));
+        assertEquals("unassigned_order_dispatch_forbidden",assertThrows(ProductionError.class,()->new OrderStores(db,access,new ObjectMapper()).allocation(context,100,new ObjectMapper().createObjectNode())).code);
+    }
     @Test void ordinaryOrderRetainsItsCurrentStoreWithoutExplicitDemandRows() {
         var db=mock(JdbcTemplate.class);
         var access=mock(StoreAccess.class);

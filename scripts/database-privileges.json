@@ -2,6 +2,7 @@
   "version": 6,
   "runtime": {
     "insert_only": [
+      "fba_return_reviews",
       "site_config_versions",
       "raw_files",
       "parse_operation_tokens",

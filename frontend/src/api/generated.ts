@@ -2,7 +2,7 @@
  * Generated from FastAPI OpenAPI. Do not edit by hand.
  * Run: pwsh ./scripts/generate-api-client.ps1
  */
-// OpenAPI SHA-256: eda97d82f440e04f46a63b4cb324c69534b0013aec1601386821195c8ffa13f8
+// OpenAPI SHA-256: 8501325f94f43fee9457d41c8c910ce098050b352819c835309f7be257ef5124
 
 export interface components {
   schemas: {
@@ -926,6 +926,8 @@ export const API_OPERATIONS = {
   "classifications_api_production_fba_classifications_get": { method: "GET", path: "/api/production/fba/classifications" },
   "command_api_production_fba_commands__command__post": { method: "POST", path: "/api/production/fba/commands/{command}" },
   "enable_sales_accounting_api_production_fba_daily_negative_enable_post": { method: "POST", path: "/api/production/fba/daily/negative-enable" },
+  "return_review_history_api_production_fba_daily_return_reviews_get": { method: "GET", path: "/api/production/fba/daily/return-reviews" },
+  "review_return_api_production_fba_daily_return_reviews_post": { method: "POST", path: "/api/production/fba/daily/return-reviews" },
   "preview_sales_accounting_api_production_fba_daily_sales_preview_get": { method: "GET", path: "/api/production/fba/daily/sales-preview" },
   "published_daily_status_api_production_fba_daily_status_get": { method: "GET", path: "/api/production/fba/daily/status" },
   "update_daily_api_production_fba_daily_sync_post": { method: "POST", path: "/api/production/fba/daily/sync" },
@@ -986,6 +988,7 @@ export const API_OPERATIONS = {
   "order_source_samples_api_production_order_source_drafts_get": { method: "GET", path: "/api/production/order-source-drafts" },
   "order_source_detail_api_production_order_source_drafts__sample_id__get": { method: "GET", path: "/api/production/order-source-drafts/{sample_id}" },
   "order_source_save_api_production_order_source_drafts__sample_id__post": { method: "POST", path: "/api/production/order-source-drafts/{sample_id}" },
+  "order_store_assignment_preview_api_production_orders__document_id__store_assignment_get": { method: "GET", path: "/api/production/orders/{document_id}/store-assignment" },
   "workbench_table_preview_api_production_orders__document_id__tables__operation__preview_post": { method: "POST", path: "/api/production/orders/{document_id}/tables/{operation}/preview" },
   "workbench_template_api_production_orders__document_id__tables__operation__template_get": { method: "GET", path: "/api/production/orders/{document_id}/tables/{operation}/template" },
   "order_table_export_api_production_orders__order_id__table_get": { method: "GET", path: "/api/production/orders/{order_id}/table" },
@@ -3216,6 +3219,28 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "return_review_history_api_production_fba_daily_return_reviews_get": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "scope_id": number; "version_id": number; "source_row": number; "page"?: number; "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
+  "review_return_api_production_fba_daily_return_reviews_post": {
+    security: "SessionCookie";
+    path: Record<string, never>;
+    query: { "store_id"?: number | null; };
+    headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
+    requestBody: Record<string, unknown>;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "preview_sales_accounting_api_production_fba_daily_sales_preview_get": {
     security: "SessionCookie";
     path: Record<string, never>;
@@ -3439,7 +3464,7 @@ export interface operations {
   "preview_api_production_files__kind__preview_post": {
     security: "SessionCookie";
     path: { "kind": "orders" | "shipments"; };
-    query: { "mode": "create" | "correct"; "filename"?: string; "target_id"?: string; "reason"?: string; "manual_source_note"?: string; "overage_reason"?: string; "workbench_order"?: boolean; "factory_id"?: string; "receipt_warehouse_id"?: string; "receipt_owner_id"?: string; "destination"?: string; "destination_id"?: string; "destination_type"?: string; "store_id"?: number | null; };
+    query: { "mode": "create" | "correct"; "filename"?: string; "target_id"?: string; "reason"?: string; "manual_source_note"?: string; "overage_reason"?: string; "workbench_order"?: boolean; "store_attribution"?: "BOUND" | "UNASSIGNED"; "factory_id"?: string; "receipt_warehouse_id"?: string; "receipt_owner_id"?: string; "destination"?: string; "destination_id"?: string; "destination_type"?: string; "store_id"?: number | null; };
     headers: { "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: never;
     responses: {
@@ -3876,6 +3901,17 @@ export interface operations {
       422: components["schemas"]["ApiErrorResponse"];
     };
   };
+  "order_store_assignment_preview_api_production_orders__document_id__store_assignment_get": {
+    security: "SessionCookie";
+    path: { "document_id": number; };
+    query: { "store_id"?: number | null; };
+    headers: { "X-Store-Id"?: number | null; };
+    requestBody: never;
+    responses: {
+      200: unknown;
+      422: components["schemas"]["ApiErrorResponse"];
+    };
+  };
   "workbench_table_preview_api_production_orders__document_id__tables__operation__preview_post": {
     security: "SessionCookie";
     path: { "document_id": number; "operation": "receipt" | "packing"; };
@@ -4263,7 +4299,7 @@ export interface operations {
   };
   "change_api_production__kind___document_id___action__post": {
     security: "SessionCookie";
-    path: { "kind": "orders" | "shipments"; "document_id": number; "action": "confirm" | "correct" | "void" | "demand-changes" | "close-tracking" | "reopen-tracking" | "allocation-corrections" | "production-progress" | "complete-production" | "reopen-production"; };
+    path: { "kind": "orders" | "shipments"; "document_id": number; "action": "confirm" | "correct" | "void" | "demand-changes" | "close-tracking" | "reopen-tracking" | "allocation-corrections" | "production-progress" | "complete-production" | "reopen-production" | "assign-store"; };
     query: { "store_id"?: number | null; };
     headers: { "Idempotency-Key": string; "X-Store-Id"?: number | null; "X-CSRF-Token"?: string | null; };
     requestBody: Record<string, unknown>;

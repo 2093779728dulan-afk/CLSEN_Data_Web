@@ -25,6 +25,7 @@ FIELDS = ("order_date", "style_code", "sku_code", "expected_units")
 VERSION = "order-table-v4"
 MIXED_VERSION = "order-table-v5"
 STORE_HEADER = "店铺ID"
+SPECIFICATION_HEADER = "商品规格ID"
 
 
 def value(raw: Any) -> str:
@@ -124,6 +125,18 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
                 "找到多个下单业务页，请每份文件只保留一张下单明细页，避免混单。",
             )
         sheet, columns = candidates[0]
+        specification_columns = [
+            cell.column
+            for cell in sheet[1]
+            if value(cell.value) == SPECIFICATION_HEADER
+        ]
+        if len(specification_columns) > 1:
+            raise ApiError(
+                422, "order_duplicate_header", "商品规格ID表头重复，请只保留一列。"
+            )
+        specification_column = (
+            specification_columns[0] if specification_columns else None
+        )
         if sheet.max_row > 1001 or sheet.max_column > 80:
             raise ApiError(
                 422, "order_region_limit", "下单表最多1000行明细、80列，请拆分文件。"
@@ -199,7 +212,24 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
             problems = []
             if any(c.data_type == "f" for c in cells[:3]):
                 problems.append("下单日期、款号和SKU不能使用公式，请提供明确原值。")
-            if not style or not code or cells[2].data_type != "s":
+            specification = (
+                value(sheet.cell(n, specification_column).value)
+                if specification_column
+                else ""
+            )
+            if specification_column and (
+                not specification.isascii()
+                or not specification.isdecimal()
+                or specification.startswith("0")
+                or len(specification) > 19
+                or sheet.cell(n, specification_column).data_type != "s"
+            ):
+                problems.append(
+                    "商品规格ID须为有效的数字文字，请从当前商品目录或规格ID模板核对，不猜填。"
+                )
+            if not style or (
+                not specification_column and (not code or cells[2].data_type != "s")
+            ):
                 problems.append("款号及文字SKU必须填写完整；不根据编码猜测商品身份。")
             try:
                 if date.fromisoformat(dt).isoformat() != dt:
@@ -224,7 +254,8 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
                 or sheet.cell(n, store_column).data_type == "f"
             ):
                 problems.append("多店下单须填写有效的店铺ID；空白不自动归当前店铺。")
-            identity_key = (code, store_id) if mixed else code
+            product_key = specification if specification_column else code
+            identity_key = (product_key, store_id) if mixed else product_key
             if identity_key in seen:
                 problems.append(
                     "同一张下单表存在重复SKU，请核对明确数量；不会自动合并。"
@@ -245,6 +276,8 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
                 "row": n,
                 "cells": dict(zip(FIELDS, [c.coordinate for c in cells], strict=True)),
             }
+            if specification_column:
+                ref["cells"]["sku_id"] = sheet.cell(n, specification_column).coordinate
             row: dict[str, Any] = dict(zip(FIELDS, vals, strict=True))
             if mixed:
                 row["store_id"] = store_id
@@ -256,7 +289,7 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
                 product_name="",
                 color="",
                 source_note="",
-                sku_id=None,
+                sku_id=specification if specification_column else None,
                 mapping_status="UNRESOLVED",
             )
             rows.append(row)
@@ -291,6 +324,7 @@ def parse_order_table(raw: bytes, filename: str) -> dict[str, Any] | None:
             "filename": filename,
             "format_version": MIXED_VERSION if mixed else VERSION,
             "mixed_stores": mixed,
+            "specification_ids": specification_column is not None,
             "source_digest": hashlib.sha256(raw).hexdigest(),
             "sheet": sheet.title,
             "excluded_sheets": [s for s in book.sheetnames if s != sheet.title],
@@ -311,11 +345,20 @@ def standard_order_workbook(source: dict[str, Any]) -> bytes:
     """Feed the existing Java preview while retaining the original attachment."""
     book = openpyxl.Workbook()
     sheet = book.active
-    sheet.title = "预计订单_v1"
-    sheet.append(["业务订单号（可选）", "下单日期", "SKU", "预计数量", "备注"])
+    use_ids = bool(source.get("specification_ids"))
+    sheet.title = "预计订单_v3" if use_ids else "预计订单_v1"
+    sheet.append(
+        [
+            "业务订单号（可选）",
+            "下单日期",
+            SPECIFICATION_HEADER if use_ids else "SKU",
+            "预计数量",
+            "备注",
+        ]
+    )
     values: dict[str, dict[str, Any]] = {}
     for row in source["rows"]:
-        key = row["sku_code"]
+        key = row["sku_id"] if use_ids else row["sku_code"]
         if source.get("mixed_stores") and key in values:
             if (
                 str(values[key]["expected_units"]).isdecimal()
@@ -328,7 +371,13 @@ def standard_order_workbook(source: dict[str, Any]) -> bytes:
             values[key if source.get("mixed_stores") else str(len(values))] = dict(row)
     for row in values.values():
         sheet.append(
-            ["", row["order_date"], row["sku_code"], row["expected_units"], ""]
+            [
+                "",
+                row["order_date"],
+                row["sku_id"] if use_ids else row["sku_code"],
+                row["expected_units"],
+                "",
+            ]
         )
         for cell in sheet[sheet.max_row]:
             cell.data_type = "s"
@@ -349,8 +398,17 @@ def render_order_table(
     book = openpyxl.Workbook()
     sheet = book.active
     mixed = mixed_stores or (document or {}).get("store_attribution") == "MIXED"
+    use_ids = any(
+        not catalog.get(str(line["sku_id"]), {}).get("code")
+        for line in (document or {}).get("lines", [])
+    )
     sheet.title = "下单明细_v5" if mixed else "下单明细_v4"
-    sheet.append((*HEADERS, STORE_HEADER) if mixed else HEADERS)
+    headers = [
+        *HEADERS,
+        *([STORE_HEADER] if mixed else []),
+        *([SPECIFICATION_HEADER] if use_ids else []),
+    ]
+    sheet.append(headers)
     missing = []
     if mixed and stores:
         guide = book.create_sheet("店铺说明")
@@ -376,15 +434,27 @@ def render_order_table(
             for demand in demands:
                 demand_values = list(values)
                 demand_values[3] = str(demand["expected_units"])
-                sheet.append([*demand_values, str(demand["store_id"])])
+                sheet.append(
+                    [
+                        *demand_values,
+                        str(demand["store_id"]),
+                        *([str(line["sku_id"])] if use_ids else []),
+                    ]
+                )
         else:
-            sheet.append(values)
+            sheet.append(
+                [
+                    *values,
+                    *([None] if mixed else []),
+                    *([str(line["sku_id"])] if use_ids else []),
+                ]
+            )
         for c in (2, 3):
             sheet.cell(sheet.max_row, c).data_type = "s"
             sheet.cell(sheet.max_row, c).number_format = "@"
         sheet.cell(sheet.max_row, 1).number_format = "yyyy-mm-dd"
         sheet.cell(sheet.max_row, 4).number_format = "#,##0" if len(qty) <= 15 else "@"
-        if not identity.get("style_code") or not identity.get("code") or not dt:
+        if not identity.get("style_code") or not dt:
             missing.append(
                 f"第{sheet.max_row}行（商品规格ID {line['sku_id']}）"
                 "身份编码或日期待核，保留原数量"
@@ -393,6 +463,9 @@ def render_order_table(
         for column in (2, 3, *((5,) if mixed else ())):
             row[column - 1].data_type = "s"
             row[column - 1].number_format = "@"
+        if use_ids:
+            row[-1].data_type = "s"
+            row[-1].number_format = "@"
         row[0].number_format = "yyyy-mm-dd"
     if document:
         plan = book.create_sheet("生产计划")

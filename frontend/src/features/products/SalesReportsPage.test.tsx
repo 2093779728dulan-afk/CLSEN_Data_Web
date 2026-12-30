@@ -17,6 +17,41 @@ vi.mock("../../app/AuthzGenerationContext", () => ({ useAuthzGeneration: () => (
 import { SalesReportsPage } from "./SalesReportsPage";
 import { SalesCenterNavigation } from "./SalesCenterNavigation";
 
+it("keeps a whole style on aggregate while curve choices are drafted and bounded at five", async () => {
+  api.report.mockImplementation((q: Partial<ReportQuery>) => {
+    const value = leanSkuReport(q);
+    value.selected_entity_count = 54;
+    value.entities = Array.from({ length: 6 }, (_, i) => ({ ...value.entities[0]!, entity_id: `sku:${201 + i}`, sku_id: String(201 + i), standard_size: `S${i}` }));
+    return Promise.resolve(value);
+  });
+  show("/products/reports?cycle=month&anchor_date=2026-09-15&style_ids=10&dimension=sku&chart_view=trend");
+  expect(await screen.findByLabelText("图表显示范围")).toHaveTextContent("范围合计");
+  expect(screen.getByLabelText("图表显示范围")).toHaveTextContent("54个SKU");
+  const before = api.report.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: /选择图中曲线/ }));
+  const dialog = await screen.findByRole("dialog", { name: "选择图中曲线" });
+  for (let i = 0; i < 5; i++) fireEvent.click(within(dialog).getByRole("checkbox", { name: `DEMO-10 · White / S${i}` }));
+  expect(within(dialog).getByRole("checkbox", { name: "DEMO-10 · White / S5" })).toBeDisabled();
+  expect(api.report.mock.calls.length).toBe(before);
+  fireEvent.click(within(dialog).getByRole("button", { name: "应用曲线" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "选择图中曲线" })).not.toBeInTheDocument());
+  expect(screen.getByLabelText("图表显示范围")).toHaveTextContent("5条SKU曲线");
+  expect(screen.getByLabelText("current-url")).toHaveTextContent("style_ids=10");
+  expect(screen.getByLabelText("current-url")).not.toHaveTextContent("sku_ids=");
+});
+
+it("labels a whole style SKU report without borrowing the first variant's colour or size", async () => {
+  api.report.mockImplementation((q: Partial<ReportQuery>) => Promise.resolve(leanSkuReport(q)));
+  show("/products/reports?cycle=month&anchor_date=2026-09-15&style_ids=10&dimension=sku");
+  expect(await screen.findByRole("button", { name: "移除 DEMO-10 · 全部SKU" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "移除 DEMO-10 · White / XS" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "选择款式 / SKU" }));
+  const picker = await screen.findByRole("dialog", { name: "选择款式与SKU" });
+  expect(await within(picker).findByRole("button", { name: "DEMO-10 · 全部SKU" })).toBeVisible();
+  fireEvent.click(within(picker).getByRole("button", { name: "关闭选择款式与SKU" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "选择款式与SKU" })).not.toBeInTheDocument());
+});
+
 function report(query: Partial<ReportQuery>): SalesReport {
   const facts = (n: number | null): components["schemas"]["ReportFacts"] => {
     const q: components["schemas"]["ReportMetricQuality"] = { value_state: n === null ? "missing_report" : n === 0 ? "zero" : "observed", null_reason: n === null ? "no_observed_reports" : null, is_partial: true, observed_days: n === null ? 0 : 1, expected_days: 7, source_completeness: "partial" };
@@ -50,7 +85,7 @@ it("loads only the highlighted SKU's missing daily facts before showing its curv
   fireEvent.click(within(card).getByRole("button", { name: /联动 DEMO-10/ }));
   await waitFor(() => expect(api.report).toHaveBeenCalledWith(expect.objectContaining({ sku_ids: ["201"], entity_trend: true, entity_periods: "all" }), expect.any(AbortSignal)));
   type Chart = { series: { name: string; data: (number | null)[] }[] };
-  await waitFor(() => expect(api.charts.mock.calls.some(([props]) => (props as Chart).series.some(series => series.name.includes("White / XS") && series.data[0] === 1))).toBe(true));
+  await waitFor(() => expect(api.charts.mock.calls.some(([props]) => (props as Chart).series.some(series => typeof series.name === "string" && series.name.includes("White / XS") && series.data[0] === 1))).toBe(true));
   expect(screen.getByLabelText("current-url")).not.toHaveTextContent("sku_ids=201");
   fireEvent.click(screen.getByRole("button", { name: "查看图表数值" }));
   const values = screen.getByRole("dialog", { name: "经营周期趋势 · 退货量" });

@@ -217,7 +217,7 @@ function ReceiptEditor({ order: sourceOrder, stock, stockError, canWrite, compac
     if (lines.length > 500) { setError("本次超过500条商品质量明细，请减少本次实收行并分批入库。"); return; }
     const [warehouse_id, owner_id] = warehouse.split(":"); setError("");
     previewAfterSave.current = andPreview;
-    command.submit(`/api/production/inventory/documents${draft ? `/${draft.id}/update` : ""}`, { kind: "IN", warehouse_id, owner_id, business_date: date, reason:auditedReason, lines, ...(draft ? { expected_revision: draft.revision } : {}) });
+    command.submit(`/api/production/inventory/documents${draft ? `/${draft.id}/update` : ""}`, { ...(order.store_attribution === "UNASSIGNED" ? {store_attribution:"UNASSIGNED",store_id:null} : {}), kind: "IN", warehouse_id, owner_id, business_date: date, reason:auditedReason, lines, ...(draft ? { expected_revision: draft.revision } : {}) });
   }
   if (guided && (!canWrite || !stock?.writes_enabled || stockError)) return <StatusMessage kind="info" title={!canWrite ? "当前账号只读" : "当前环境的库存写入未就绪"}>请关闭向导，核对库存资料后再操作。</StatusMessage>;
   if (guided) {

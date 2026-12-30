@@ -14,6 +14,83 @@ import type { FbaState } from "./fbaTypes";
 import type { DirectoryRecord } from "./directoryTypes";
 const api=vi.hoisted(()=>({read:vi.fn<typeof import("../../api/client").requestApi>(),write:vi.fn<typeof import("../../api/client").writeApi>()}));
 const NativeRequest = globalThis.Request;
+function returnReviewState(): FbaState {
+ const value=structuredClone(state);
+ const pending={code:"return_status",message:"实物退回状态待核",label:"SIM pending",sku_id:"11",seller_sku:"SIM-S",quantity:"1",report_date:"2026-11-04",source_row:2,report_version_id:"4",source_fingerprint:"a".repeat(64),review_revision:"0",review_eligible:true,original_status:"Reimbursed",original_disposition:"SELLABLE"};
+ value.daily={"7":{report_count:2,business_report_count:1,return_report_count:1,latest_report_on:"2026-11-04",sales_units:"54",return_units:"0",issues:[pending],reviewed_returns:[{...pending,source_row:3,review_revision:"1",decision:"NOT_RECEIVED",reason:"SIM already reviewed"}]}};
+ return value;
+}
+function useReturnReviewState() {
+ const original=api.read.getMockImplementation()!;
+ api.read.mockImplementation((path,options)=>path.includes("fba/state")?Promise.resolve(returnReviewState()):path.includes("daily/return-reviews")?Promise.resolve({items:[],has_more:false}):original(path,options));
+}
+it("002 prioritises the next return action without empty sales columns or expanded completed history",async()=>{
+ useReturnReviewState();mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>,true,"/production/warehouses/2?fba_view=updates");
+ expect(await screen.findByRole("button",{name:"核对退货"})).toBeVisible();
+ const table=screen.getByRole("table",{name:"日报待处理项目"});
+ expect(within(table).queryByRole("columnheader",{name:"待扣"})).not.toBeInTheDocument();
+ expect(within(table).queryByRole("columnheader",{name:"缺口"})).not.toBeInTheDocument();
+ expect(within(table).getByText("已赔付")).toBeVisible();
+ expect(screen.getByText("已处理的退货（1）",{selector:"summary"}).closest("details")).not.toHaveAttribute("open");
+ expect(screen.getByText("日报同步信息",{selector:"summary"}).closest("details")).not.toHaveAttribute("open");
+ expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+ expect(screen.queryByRole("button",{name:"下一页"})).not.toBeInTheDocument();
+ expect(api.write).not.toHaveBeenCalled();
+});
+it("002 keeps evidence and zero stock impact visible while preserving the original confirmation command",async()=>{
+ useReturnReviewState();const saved=vi.fn();api.write.mockResolvedValue({id:"1",decision:"NOT_RECEIVED",inventory_delta:"0"});
+ mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={saved}/>,true,"/production/warehouses/2?fba_view=updates");
+ await userEvent.click(await screen.findByRole("button",{name:"核对退货"}));
+ const dialog=await screen.findByRole("dialog",{name:"确认未入库"});
+ expect(within(dialog).getByText(/库存不变/)).toBeVisible();
+ expect(within(dialog).getByText("查看原报告与来源",{selector:"summary"}).closest("details")).not.toHaveAttribute("open");
+ expect(within(dialog).getByRole("button",{name:"确认未入库"})).toBeDisabled();
+ await userEvent.type(within(dialog).getByRole("textbox",{name:/本次核对依据/}),"SIM 已赔付且无本仓实收");
+ await userEvent.click(within(dialog).getByRole("button",{name:"确认未入库"}));
+ await waitFor(()=>expect(saved).toHaveBeenCalledOnce());
+ expect(await screen.findByText("已记录未入库",{exact:true})).toBeVisible();
+ expect(api.write).toHaveBeenCalledOnce();
+ expect(api.write.mock.calls[0]?.[0]).toBe("/api/production/fba/daily/return-reviews");
+ expect(api.write.mock.calls[0]?.[1]?.body).toMatchObject({scope_id:"7",version_id:"4",source_row:"2",source_fingerprint:"a".repeat(64),expected_revision:"0",decision:"NOT_RECEIVED",reason:"SIM 已赔付且无本仓实收"});
+});
+it("002 keeps a viewer's next step explicit without offering a write action",async()=>{
+ useReturnReviewState();mount(<FbaWorkspace record={record} owner="1" canWrite={false} refresh={0} reload={()=>undefined}/>,false,"/production/warehouses/2?fba_view=updates");
+ expect(await screen.findByText("请由有权限的管理员核对")).toBeVisible();
+ expect(screen.queryByRole("button",{name:"核对退货"})).not.toBeInTheDocument();
+ await userEvent.click(screen.getByText("已处理的退货（1）",{selector:"summary"}));
+ await userEvent.click(screen.getByRole("button",{name:"查看核对记录"}));
+ expect(await screen.findByRole("dialog",{name:"退货核对记录"})).toBeVisible();
+ expect(screen.queryByRole("textbox",{name:/本次核对依据/})).not.toBeInTheDocument();
+ expect(api.write).not.toHaveBeenCalled();
+});
+it("002 shows success only after an unknown receipt is recovered using the original key",async()=>{
+ useReturnReviewState();const original=api.read.getMockImplementation()!;
+ api.read.mockImplementation((path,options)=>path.includes("/commands/")?Promise.resolve({decision:"NOT_RECEIVED",inventory_delta:"0"}):original(path,options));
+ api.write.mockRejectedValue(new Error("SIM response lost"));const saved=vi.fn();
+ mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={saved}/>,true,"/production/warehouses/2?fba_view=updates");
+ await userEvent.click(await screen.findByRole("button",{name:"核对退货"}));const dialog=await screen.findByRole("dialog",{name:"确认未入库"});
+ await userEvent.type(within(dialog).getByRole("textbox",{name:/本次核对依据/}),"SIM 无实收");
+ await userEvent.click(within(dialog).getByRole("button",{name:"确认未入库"}));
+ expect(await within(dialog).findByText("保存结果待核实，已锁定当前输入")).toBeVisible();
+ expect(within(dialog).getByRole("button",{name:"取消"})).toBeDisabled();
+ expect(screen.queryByText("已记录未入库",{exact:true})).not.toBeInTheDocument();
+ const key=(api.write.mock.calls[0]?.[1]?.body as Record<string,unknown> | undefined)?.operation_token;
+ if(typeof key!=="string") throw new Error("Expected the original operation token");
+ await userEvent.click(within(dialog).getByRole("button",{name:"查询原操作结果"}));
+ expect(await screen.findByText("已记录未入库",{exact:true})).toBeVisible();
+ expect(api.read.mock.calls.some(([path])=>path.includes(`/commands/${key}`))).toBe(true);
+ expect(api.write).toHaveBeenCalledOnce();expect(saved).toHaveBeenCalledOnce();
+});
+it("002 keeps changed-source input visible without a success message or another write",async()=>{
+ useReturnReviewState();api.write.mockRejectedValue(new ApiRequestError(409,"fba_return_source_changed","SIM source changed"));
+ mount(<FbaWorkspace record={record} owner="1" canWrite refresh={0} reload={()=>undefined}/>,true,"/production/warehouses/2?fba_view=updates");
+ await userEvent.click(await screen.findByRole("button",{name:"核对退货"}));const dialog=await screen.findByRole("dialog",{name:"确认未入库"});
+ const field=within(dialog).getByRole("textbox",{name:/本次核对依据/});await userEvent.type(field,"SIM 待复核依据");
+ await userEvent.click(within(dialog).getByRole("button",{name:"确认未入库"}));
+ expect(await within(dialog).findByText("请关闭后刷新来源再核对")).toBeVisible();
+ expect(field).toHaveValue("SIM 待复核依据");expect(within(dialog).getByRole("button",{name:"确认未入库"})).toBeDisabled();
+ expect(screen.queryByText("已记录未入库",{exact:true})).not.toBeInTheDocument();expect(api.write).toHaveBeenCalledOnce();
+});
 beforeEach(() => { Object.defineProperties(HTMLDialogElement.prototype, { showModal: { configurable: true, value: function(this: HTMLDialogElement) { this.setAttribute("open", ""); } }, close: { configurable: true, value: function(this: HTMLDialogElement) { this.removeAttribute("open"); } } }); vi.stubGlobal("Request", class extends NativeRequest { constructor(input: RequestInfo | URL, init?: RequestInit) { const { signal, ...options } = init ?? {}; super(input, options); if (signal) Object.defineProperty(this, "signal", { value: signal }); } }); });
 afterEach(() => vi.unstubAllGlobals());
 vi.mock("../../api/client",async original=>({...await original<typeof import("../../api/client")>(),requestApi:api.read,writeApi:api.write}));
@@ -389,6 +466,8 @@ it.each([true,false])("shows compact published daily results with write access %
   expect(screen.queryByText("点击数量，查看库存变动")).not.toBeInTheDocument();
   expect(screen.queryByText("库存说明（模拟）")).not.toBeInTheDocument();
   await openView("库存更新");
+  expect(screen.getByText(/最近报告 2026-11-04/)).not.toBeVisible();
+  await userEvent.click(screen.getByText("日报同步信息",{selector:"summary"}));
   expect(screen.getByText(/最近报告 2026-11-04/)).toBeVisible();
   expect(screen.getByText("第2行实物退回状态待核")).toBeVisible();
   expect(screen.getByRole("heading", {name:"待处理 1 条 · 1 组"})).toBeVisible();
@@ -645,6 +724,7 @@ it("explains pending stock quantities and preserves covered source gaps without 
   const row=within(screen.getByRole("table",{name:"日报待处理项目"})).getAllByRole("row")[1]!;
   expect(within(row).getAllByRole("cell").map(cell=>cell.textContent)).toEqual(expect.arrayContaining(["4","3","1"]));
   expect(within(row).getByRole("link",{name:"2026-11-04 · 第8行"})).toHaveAttribute("href","/review/2026-11-04?report_type=business_report");
+  await userEvent.click(screen.getByText("已覆盖的历史资料（1）",{selector:"summary"}));
   expect(screen.getByRole("table",{name:"已覆盖的历史资料"})).toHaveTextContent("缺少LPN");
   await userEvent.click(within(row).getByRole("button",{name:"核对库存"}));
   expect(await screen.findByRole("dialog",{name:"调整库存"})).toBeVisible();

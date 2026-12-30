@@ -19,6 +19,26 @@ CATALOG = {
 }
 
 
+def test_unassigned_receipt_batch_keeps_its_explicit_attribution(
+    order: dict[str, Any],
+) -> None:
+    source = {**order, "store_attribution": "UNASSIGNED", "store_id": None}
+    batch = receipt_batch_order([source])
+    assert batch["store_attribution"] == "UNASSIGNED"
+    assert batch["store_id"] is None
+    assert len(batch["lines"]) == len(order["lines"])
+
+
+def test_unassigned_and_store_orders_cannot_share_a_receipt_batch(
+    order: dict[str, Any],
+) -> None:
+    unassigned = {**order, "store_attribution": "UNASSIGNED", "store_id": None}
+    assigned = {**order, "id": "11", "store_attribution": "BOUND", "store_id": "1"}
+    with pytest.raises(ApiError) as failure:
+        receipt_batch_order([unassigned, assigned])
+    assert cast(dict[str, str], failure.value.detail)["code"] == "receipt_attribution_mixed"
+
+
 def test_hidden_packing_quantity_is_not_silently_applied(order: dict[str, Any]) -> None:
     book = openpyxl.load_workbook(
         BytesIO(filled(order, "packing", [["BOX-A", "1001", "2301-Blue-M", "7"]]))

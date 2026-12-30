@@ -54,7 +54,7 @@ final class ProductionDirectory {
         var result=entity(c,kind,id);
         if(kind.equals("warehouses"))stores.requireWarehouse(c,id);
         if(kind.equals("factories")){
-            String orders=stores.documentPredicate(c,"o",false);
+            String orders=stores.orderReadPredicate(c,"o");
             result.put("order_count",db.queryForObject("SELECT COUNT(*) FROM production_order o WHERE site_id=? AND factory_id=? AND "+orders,Long.class,c.site(),id).toString());
             result.put("open_order_count",db.queryForObject("SELECT COUNT(*) FROM production_order o WHERE site_id=? AND factory_id=? AND status='CONFIRMED' AND "+orders+" AND EXISTS(SELECT 1 FROM production_order_line l WHERE l.site_id=o.site_id AND l.order_id=o.id AND l.is_active=TRUE AND l.tracking_state='OPEN')",Long.class,c.site(),id).toString());
             result.put("warehouse_ids",rows("SELECT warehouse_id FROM production_factory_warehouse WHERE site_id=? AND factory_id=? ORDER BY warehouse_id",c.site(),id).stream().map(r->r.get("warehouse_id")).toList());
@@ -66,7 +66,7 @@ final class ProductionDirectory {
             boolean fbaConnected=result.get("type").equals("FBA")&&db.queryForObject("SELECT COUNT(*) FROM fba_scope WHERE site_id=? AND warehouse_id=?",Long.class,c.site(),id)>0;
             result.put("inventory_state",result.get("type").equals("FBA")?(fbaConnected?"FBA_READY":"NOT_CONNECTED"):result.get("type").equals("LOCATION")?"NOT_APPLICABLE":scopes.isEmpty()?"UNINITIALIZED":"READY");
             result.put("factory_ids",rows("SELECT factory_id FROM production_factory_warehouse WHERE site_id=? AND warehouse_id=? ORDER BY factory_id",c.site(),id).stream().map(r->r.get("factory_id")).toList());
-            if(history){result.put("receipt_orders",rows("SELECT id,system_number,business_number,receipt_owner_id FROM production_order o WHERE site_id=? AND receipt_warehouse_id=? AND status='CONFIRMED' AND "+stores.documentPredicate(c,"o",false)+" ORDER BY id DESC LIMIT 50",c.site(),id));}
+            if(history){result.put("receipt_orders",rows("SELECT id,system_number,business_number,receipt_owner_id FROM production_order o WHERE site_id=? AND receipt_warehouse_id=? AND status='CONFIRMED' AND "+stores.orderReadPredicate(c,"o")+" ORDER BY id DESC LIMIT 50",c.site(),id));}
         }
         if(history){boolean scopedFactory=kind.equals("factories")&&stores.current(c)!=null;var revisions=rows("SELECT revision,actor_id,actor_name,reason,before_value,after_value,created_at FROM production_directory_revision WHERE site_id=? AND entity_kind=? AND entity_id=? ORDER BY revision DESC LIMIT 100",c.site(),kind,id);for(var r:revisions)for(String key:List.of("before_value","after_value"))if(r.get(key)!=null){var value=json.readTree(r.get(key).toString());if(scopedFactory)stripFactoryMetrics(value);r.put(key,value);}result.put("history",revisions);}
         return result;

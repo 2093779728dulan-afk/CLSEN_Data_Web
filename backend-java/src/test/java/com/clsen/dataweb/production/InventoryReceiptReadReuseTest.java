@@ -43,12 +43,12 @@ class InventoryReceiptReadReuseTest {
     @Test void checksEachSourceOrderOnceWhileRetainingAllFiveHundredAllocations() throws Exception {
         var result=sources(500);assertEquals(500,result.size());assertEquals("500",result.getLast().get("order_line_id"));
         verify(db,times(1)).query(startsWith("SELECT o.store_id,o.store_attribution"),org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<Map<String,Object>>>any(),any(Object[].class));
-        verify(access,times(1)).requireDocument(eq(actor),anyMap(),eq(false));
-        sources(500);verify(access,times(2)).requireDocument(eq(actor),anyMap(),eq(false));
+        verify(access,times(1)).requireOrderRead(eq(actor),anyLong());
+        sources(500);verify(access,times(2)).requireOrderRead(eq(actor),anyLong());
         verify(db,times(2)).query(startsWith("SELECT o.store_id,o.store_attribution"),org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<Map<String,Object>>>any(),any(Object[].class));
     }
     @Test void stillChecksAnotherOrderAndPropagatesItsRejection() throws Exception {
-        doAnswer(call->{if(((Number)((Map<?,?>)call.getArgument(1)).get("order_id")).longValue()==11L)throw new ProductionError(403,"document_store_forbidden","SIM other store");return null;}).when(access).requireDocument(eq(actor),anyMap(),eq(false));
+        doAnswer(call->{if(((Number)call.getArgument(1)).longValue()==11L)throw new ProductionError(403,"document_store_forbidden","SIM other store");return null;}).when(access).requireOrderRead(eq(actor),anyLong());
         var failure=assertThrows(InvocationTargetException.class,()->sources(501));assertInstanceOf(ProductionError.class,failure.getCause());assertEquals(403,((ProductionError)failure.getCause()).status);
     }
     @Test void boundsEachReadToFiveHundredAndKeepsAllocationOrder() throws Exception {

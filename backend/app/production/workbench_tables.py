@@ -88,6 +88,13 @@ def receipt_batch_order(orders: list[dict[str, Any]]) -> dict[str, Any]:
             422, "invalid_receipt_orders", "每批请选择1至20张不同的已确认订单。"
         )
     orders = sorted(orders, key=lambda o: int(str(o["id"])))
+    unassigned = [order.get("store_attribution") == "UNASSIGNED" for order in orders]
+    if any(unassigned) and not all(unassigned):
+        raise ApiError(
+            422,
+            "receipt_attribution_mixed",
+            "未归属加工与已有店铺的订单须分开入库，保留各自来源。",
+        )
     lines = []
     for order in orders:
         reference = order.get("business_number") or order.get("system_number") or ""
@@ -120,6 +127,11 @@ def receipt_batch_order(orders: list[dict[str, Any]]) -> dict[str, Any]:
         "status": "CONFIRMED",
         "lines": lines,
         "receipt_batch": True,
+        **(
+            {"store_attribution": "UNASSIGNED", "store_id": None}
+            if all(unassigned)
+            else {}
+        ),
     }
 
 
