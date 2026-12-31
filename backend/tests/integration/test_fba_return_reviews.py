@@ -228,7 +228,8 @@ def test_source_bound_non_receipt_replay_reopen_and_permissions(
             )
             connection.execute(
                 text(
-                    "DELETE FROM report_dataset_scope_assignments WHERE dataset_id=:dataset"
+                    "DELETE FROM report_dataset_scope_assignments "
+                    "WHERE dataset_id=:dataset"
                 ),
                 {"dataset": staged.dataset_id},
             )

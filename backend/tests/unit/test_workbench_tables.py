@@ -36,7 +36,9 @@ def test_unassigned_and_store_orders_cannot_share_a_receipt_batch(
     assigned = {**order, "id": "11", "store_attribution": "BOUND", "store_id": "1"}
     with pytest.raises(ApiError) as failure:
         receipt_batch_order([unassigned, assigned])
-    assert cast(dict[str, str], failure.value.detail)["code"] == "receipt_attribution_mixed"
+    assert cast(dict[str, str], failure.value.detail)["code"] == (
+        "receipt_attribution_mixed"
+    )
 
 
 def test_hidden_packing_quantity_is_not_silently_applied(order: dict[str, Any]) -> None:

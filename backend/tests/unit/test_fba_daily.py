@@ -514,6 +514,7 @@ def test_non_receipt_requires_text_evidence_before_any_database_write() -> None:
 
     row = returned(status="Reimbursed")
     connection = MagicMock()
+    reason: Any
     for reason in (None, 0, {}, " ", "x" * 2001):
         with pytest.raises(ApiError) as rejected:
             save_review(

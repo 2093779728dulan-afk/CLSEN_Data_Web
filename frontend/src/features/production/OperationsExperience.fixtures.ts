@@ -30,6 +30,7 @@ export async function fictionalOperationsFetch(input: RequestInfo | URL, init?: 
  const path=url.pathname; const method=init?.method || (input instanceof Request?input.method:"GET");
  const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
  const page=(items:unknown[])=>({items,total:items.length,page:1,page_size:50});
+ if(path==="/api/stores")return json({configured:true,items:[{store_id:1,display_name:"示例店铺",report_source_scope_id:1}]});
  if(receiptCase==="stocktake"){
   if(path==="/api/production/inventory/availability")return json({...demoStock,items:demoSkus.slice(0,3).map(sku=>{
    const quantities={QUALIFIED:"30",PENDING:"0",DEFECTIVE:"0",...stocktakeUnits.get(sku.sku_id)};

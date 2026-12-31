@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "source_repository": "dulanjy/CLSEN_Data_Web",
-  "source_sha": "5dd620c75e945e4101a14eccdfca266135387b45",
-  "source_tree": "1793b36039efe62a963fd66b822c5f93d98ad0dd",
+  "source_sha": "e2682d2721adf54039640cc03bf4b8fb8a8c2be7",
+  "source_tree": "38bb134acc0861ecbcc600d21a2d68e43f03cadd",
   "publication_repository": "2093779728dulan-afk/CLSEN_Data_Web",
   "history_exported": false,
   "workflow_policy": "public-ci.yml only; private references restored only for source contracts",
@@ -614,8 +614,8 @@
     },
     {
       "path": "backend-java/src/test/java/com/clsen/dataweb/production/WarehouseTransitSummaryDatabaseTest.java",
-      "git_blob": "0af0461687e7ab7055da84c87cb681d4bf753641",
-      "sha256": "5493515f4d14ded03b86e70b0c32edb048e9223b807a0660ac41cfa5de51b7f6"
+      "git_blob": "0cadc477d9ae5e06f4ed769a437f267ba8705b2b",
+      "sha256": "1cfea3e4bbf3c6443c4c2b38f6ce836e230d95f121082c3839818fed27862871"
     },
     {
       "path": "backend/Dockerfile",
@@ -1549,8 +1549,8 @@
     },
     {
       "path": "backend/app/catalog/scope_correction.py",
-      "git_blob": "3b8557abac4398b10913e5b5f876fffaa3cbf8fb",
-      "sha256": "ee998239e3ddbdd98a68f4154a9e4a1ba1a788849b7549b19074b57c43a506df"
+      "git_blob": "6c82e0d7e8a2b8f74e458555fd4b04c5d38a4f54",
+      "sha256": "403f458bfc1d97191c0e9dc0a5b2e0a9ffb1eb448d0233d25ef5138fb8b633c7"
     },
     {
       "path": "backend/app/catalog/scope_projection.py",
@@ -2389,8 +2389,8 @@
     },
     {
       "path": "backend/tests/contracts/test_database_bootstrap_script.py",
-      "git_blob": "07f2e03d3ac61aeabf4d3c4abef64ce19bdc6ad4",
-      "sha256": "a5f184afcba2d2b8e2ab97ac001329f214edbde4da90aead0c1b2c85c5becdfd"
+      "git_blob": "807290ec2bb61b6de72c4fb7959d208a82f4a772",
+      "sha256": "77a4bd6fe684531fb04b35d52c17ab3cab93137be1211a006168b0299c8fee9c"
     },
     {
       "path": "backend/tests/contracts/test_docker_resource_cleanup.py",
@@ -2404,8 +2404,8 @@
     },
     {
       "path": "backend/tests/contracts/test_migration_contract.py",
-      "git_blob": "c539d9baea40b1fb179b9c4d29c7011c0411f1f9",
-      "sha256": "c0882caa6a3e9374c27a5ba326b776f4bb98eeadcf5bb76ebb46459583633b31"
+      "git_blob": "226ebcd162991c56d122ab905c0884a776b21b9c",
+      "sha256": "1e8b98283123d32dc54648a8abf855c6948067079ba983a55a86e974943d1f6b"
     },
     {
       "path": "backend/tests/contracts/test_project_optimization_baseline_contract.py",
@@ -2749,8 +2749,8 @@
     },
     {
       "path": "backend/tests/integration/test_fba_return_reviews.py",
-      "git_blob": "d7ff0647a21bc997d8991d4baaa42c7ddca16bee",
-      "sha256": "c55b29ec0353558c044fdefd459d107221faadf99512a075ca9a6bb8a8c96f72"
+      "git_blob": "a864db8bfd72b674b0fd17d40674b3e7f69b8259",
+      "sha256": "5d75b11596f72be0bf86b9e3880dd043fbae596e965dff30b7b3984b468f544f"
     },
     {
       "path": "backend/tests/integration/test_file_ingest.py",
@@ -3594,8 +3594,8 @@
     },
     {
       "path": "backend/tests/unit/test_fba_daily.py",
-      "git_blob": "04d1b9916a659b737e4800f120a015272a1da3bc",
-      "sha256": "c464f666559e2660f978aabcc4442c233b42be26c7fe18a3db6399ab331b3902"
+      "git_blob": "34edb6af73f2f749e92a8aa9f9aac4c971048f60",
+      "sha256": "3279bcf9cddc71d24cd1ca46b85327fea68f3f79e54f31300a8100c5936ca645"
     },
     {
       "path": "backend/tests/unit/test_fba_historical.py",
@@ -3879,8 +3879,8 @@
     },
     {
       "path": "backend/tests/unit/test_workbench_tables.py",
-      "git_blob": "cc7c17aac26d56a65d7eb1a2dc774418ee0267bc",
-      "sha256": "a3af2505e03c673ad15d079640683616abe4f614b3af66a503e20a8db5c8db8e"
+      "git_blob": "7ff27b3e9e9b0f31bd0b67883fdcb0c79813918e",
+      "sha256": "d490a81ccbd8a6d00a673b005e5563e1a353c0e081d6ae192885ad66dbe54851"
     },
     {
       "path": "backend/tests/unit/validation/__init__.py",
@@ -6879,8 +6879,8 @@
     },
     {
       "path": "frontend/src/features/production/OperationsExperience.fixtures.ts",
-      "git_blob": "fbaf1013f7efefb855462fdb0b46bace080e9999",
-      "sha256": "85c9e045641026ecbd558685eac37404d62d90e65187485174dc5b5a4cc1b23d"
+      "git_blob": "6fbb71e90e7649ce99d1088952a28405ac487d6f",
+      "sha256": "9f1f6acfd06816424264a07ce7e884211b7dff5df452eba6294e4ebc1d912cd5"
     },
     {
       "path": "frontend/src/features/production/OperationsExperience.module.css",
@@ -12034,18 +12034,18 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--correct-order-desktop.png",
-      "git_blob": "a841b853a4a0fdb1d8b606a73d8f1cbc5dfdfd54",
-      "sha256": "df6eec4a930da342f0c02a7c2611a76f49bda78883b8345a2eb72b5274f76624"
+      "git_blob": "7ebde160549311b84b26e81a11797db1ff8d8683",
+      "sha256": "4e070a83530c5c6216c3f6b41834cc934c0ba435a05141808342d045f1c7d593"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--correct-order-mobile.png",
-      "git_blob": "4802c5740ce6a6e50d38f32099c51d73aed70519",
-      "sha256": "11b7282276fbc6d3b9bf6d2d23e73ed53f49c0d73822dbdc61f515bac4d0dcd4"
+      "git_blob": "13cc34b4963ad83c5d3acb56c49282827fd40cf4",
+      "sha256": "48504c982be14e81379c2c96e196be0126b5e6443c78e1134ef2a55e5d72ca2d"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--correct-order-tablet.png",
-      "git_blob": "4dc79f18a63937aecef12f30877498c36ee037fe",
-      "sha256": "46b000d791dc089d261af2fd79675e93e80072fc92560c0035da9eaf74ccecdc"
+      "git_blob": "83c1eeca69f53f89ddc186a3fc5930c3700cb645",
+      "sha256": "b69cdf2fc1fafc3c0ecb56361080b7f3d584a1bf1b9fdb0c937ecca718bfe90e"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--demand-change-desktop.png",
@@ -12514,48 +12514,48 @@
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-desktop.png",
-      "git_blob": "f52d3743286799c6ffb85d7186df7c9583e07c18",
-      "sha256": "e59ef5a1a28e429895836a63795f4207e9789436aa1dfc79d6aa01661e318efe"
+      "git_blob": "b3545574b228d24d87d6e9cb7a1770013c2ca9aa",
+      "sha256": "24d6dc47756de442cbbb2e46c0340afd6232513e19a21e3526bd8a9483e50b58"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-dialog-desktop.png",
-      "git_blob": "8455e7412a8163e2e6bd18528992b1c039db3621",
-      "sha256": "26fb5b37b196af7108a62af05a188e1ad274ebd2ae49fa97545ce2f674c113f0"
+      "git_blob": "a3e2ad52ef9fafde5a6cc1de47af2bd29b72ebd6",
+      "sha256": "f036b79c7401a95e3c0c3712bdc699b7912006a500b217c22b3298577256d0a6"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-dialog-mobile.png",
-      "git_blob": "9531098904bc53e5c01894bbc15acc2ded2880cd",
-      "sha256": "a5976edd7eb7440d45576711e9fb412b03b65e100c18731b995a401578c28d79"
+      "git_blob": "04e96c4081ca776cd64e2a273416ee32ab625ea0",
+      "sha256": "18117b79623910e25f2844c3dcac22e9e550cebf6a38258c02fae8989e2676e1"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-dialog-tablet.png",
-      "git_blob": "539c6f8eb3c0e6e19e1eb8bab84b1e9bd82d1db9",
-      "sha256": "bf99fd2640d8424e38774f34634983f100ec4b9b1020bdef10bc22489daf6cbe"
+      "git_blob": "d8506a79e1ec44bacb34f38c03c552bfedfde56f",
+      "sha256": "bb8f6d3fc7c421c6d6a27dcf60485bb6029fed48f7ca8cb5e970cd4885ca6985"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-filled-desktop.png",
-      "git_blob": "0a8d47f3cbd23f9973a80b54016c423108ed7e24",
-      "sha256": "db3674928a70e789ea565d3d52b2a6ac5248581fccca908a920d74bcf106f771"
+      "git_blob": "75b9f1b54d88b4592fe267879a5535c02db85d49",
+      "sha256": "708f3a2203ee7c2537acaf847a8310dc21ff48f6ded918338aa243440f5cdbbb"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-filled-mobile.png",
-      "git_blob": "31b2035442d64df7cf6a921c42f3ae5e38212a06",
-      "sha256": "3a3c20e11a8f7d82f71099c917f5060fe009cd32b1e42c108b30d23fd1580725"
+      "git_blob": "dc12645d5475089faa97ac1fc273c604b42f27bf",
+      "sha256": "07881e3a50e3e8cd0aa576e6dd98ee3385c9ca5e0c9a30a02d42ddf23ca4b8a0"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-filled-tablet.png",
-      "git_blob": "d42fead94e147da3c904cb3b52428761a2a5c45d",
-      "sha256": "37c5afbb03e241614f3e97a98696965601e8a68cc5218279fa281cd32725342f"
+      "git_blob": "075d5e762469dc7ee34d7b9b6b8018c9b8fb040f",
+      "sha256": "d6c986d39fcd10390e7fb0002b60ce0c16b7104f49afda9e79ec89ddde48f751"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-mobile.png",
-      "git_blob": "b9d305c128d321c32edaab95e984560c4b5cc25a",
-      "sha256": "e1d071ac3f0d5a1f423fab9c1e87b7e5e379f8af44c7b13d1ad5530e9a262ffc"
+      "git_blob": "5748a236d9ca276964742167dc351c346a593aa9",
+      "sha256": "7f52149ff8f42e7e6888add6e142825d04c4fa171504d39047b5863ddf1f94e8"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--new-order-tablet.png",
-      "git_blob": "5250ebd9e7d47868c3208ad79f7e9010c4381a06",
-      "sha256": "752db64a709f0d44e1142a7d321a1cd3e07d74c63567431fc6e16c750cbfe098"
+      "git_blob": "901a589153844474e73fb83f0276249151dff3c2",
+      "sha256": "c43d6905e507a1fd5827a3b7c829a89e421eb36e3dea41d87e6b208d62a171f0"
     },
     {
       "path": "frontend/tests/storybook/__screenshots__/pages-operations-experience--opening-transit-reconciliation-desktop.png",
@@ -18389,8 +18389,8 @@
     },
     {
       "path": "frontend/tests/storybook/visual-baseline-approval.json",
-      "git_blob": "d3bd2db443fdc8b7a0481df4e47b3aae33ec147e",
-      "sha256": "9bd0fca72b82aa8a1a4ef6429982024e7f1a0240ecc850651d3f9e793de86124"
+      "git_blob": "02493f4fac912fe129d29e9b6c4e0683ae6faa0d",
+      "sha256": "6b1c4aa2a0851632d1ad5b0a4816155b63e835603f28f338dd8c7a13ee2b3d80"
     },
     {
       "path": "frontend/tests/storybook/visual.spec.ts",

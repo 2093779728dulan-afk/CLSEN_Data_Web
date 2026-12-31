@@ -358,7 +358,7 @@ def test_every_migration_table_has_exactly_one_insert_classification() -> None:
     )
     created_tables = _migration_created_table_names()
     assert created_tables == classified_tables
-    assert len(created_tables) == 132
+    assert len(created_tables) == 133
     assert "analytics_mcp_grants" in mutable_insert
     assert "analytics_mcp_grants" not in runtime["update"]
     assert "analytics_mcp_grants" not in runtime["delete"]

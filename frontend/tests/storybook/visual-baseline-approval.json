@@ -1113,6 +1113,14 @@
         "pages-catalog-product-list--batch-table-mobile.png"
       ],
       "thresholds_changed": false
+    },
+    {
+      "approved_by": "user-current-conversation",
+      "reason": "2026-12-30 explicit approval: accepted processing ownership UI; repaired fictional stores response; only four order stories",
+      "generated_at": "2026-12-30T10:04:02.445Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--(correct-order|new-order|new-order-dialog|new-order-filled) matches"
     }
   ]
 }
