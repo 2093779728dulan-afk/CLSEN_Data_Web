@@ -115,8 +115,18 @@ describe("multi-store order mode", () => {
 
   it("omits retained multi-store demands from a single-store draft command", async () => {
     mount("/production/orders?new=1");
-    await selectChoice(await screen.findByLabelText(/生产工厂（一单一家）/), "3");
-    await selectChoice(screen.getByLabelText(/生产完成后入库仓库/), "900:1");
+    const factory = await screen.findByLabelText(/生产工厂（一单一家）/);
+    await waitFor(() => {
+      expect(factory).toBeEnabled();
+      expect(within(factory).getByRole("option", { name: "青禾示例厂" })).toHaveValue("3");
+    });
+    await selectChoice(factory, "3");
+    const warehouse = screen.getByLabelText(/生产完成后入库仓库/);
+    await waitFor(() => {
+      expect(warehouse).toBeEnabled();
+      expect(within(warehouse).getByRole("option", { name: /虚构仓900/ })).toHaveValue("900:1");
+    });
+    await selectChoice(warehouse, "900:1");
     const toggle = await screen.findByRole("checkbox", { name: "同单多店需求" });
     await waitFor(() => expect(toggle).toBeEnabled());
     await userEvent.click(toggle);

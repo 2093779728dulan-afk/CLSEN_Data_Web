@@ -65,7 +65,7 @@ it('retries an uncertain workflow command with its original operation key',async
  const imported={import_id:1,status:'in_review',workflow_revision:2,permissions:{can_validate:true}} as CatalogImportSummary;
  render(<MemoryRouter><CatalogWorkflowActions imported={imported} onChanged={vi.fn()} command={execute} onGuardChange={guard}/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'重新校验'}));await screen.findByRole('button',{name:'核实原操作结果'});
- expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({unknown:true}));expect(screen.getByRole('button',{name:'重新校验'})).toBeDisabled();
+ await waitFor(()=>expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({unknown:true,busy:false})));expect(screen.getByRole('button',{name:'重新校验'})).toBeDisabled();
  fireEvent.click(screen.getByRole('button',{name:'核实原操作结果'}));await waitFor(()=>expect(execute).toHaveBeenCalledTimes(2));
  expect(execute.mock.calls[0]?.[4]).toEqual(expect.any(String));expect(execute.mock.calls[1]).toEqual(execute.mock.calls[0]);await waitFor(()=>expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({unknown:false})));
 });

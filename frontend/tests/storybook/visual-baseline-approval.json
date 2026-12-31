@@ -1121,6 +1121,14 @@
       "font": "Noto Sans SC Variable 5.3.0",
       "playwright": "1.62.1",
       "story_filter": "pages-operations-experience--(correct-order|new-order|new-order-dialog|new-order-filled) matches"
+    },
+    {
+      "approved_by": "user-current-conversation",
+      "reason": "2026-12-31 explicit supplementary approval: demand-change only, fictional stores response fixed; previous twelve PNGs unchanged",
+      "generated_at": "2026-12-31T01:28:49.758Z",
+      "font": "Noto Sans SC Variable 5.3.0",
+      "playwright": "1.62.1",
+      "story_filter": "pages-operations-experience--demand-change matches"
     }
   ]
 }
